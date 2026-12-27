@@ -64,9 +64,9 @@ def assess(raw: dict[str, Any], clock: int | None) -> Participation:
     user_result = to_count(raw.get("userResult"))
     left_early = None if user_result is None else user_result != 0
     if seconds is None:
-        return Participation("unknown", None, "unchecked", None)
+        return Participation("unknown", None, "unchecked", left_early)
     if seconds == 0:
-        return Participation("unrecorded", 0.0, "none", left_early)
+        return Participation("unrecorded", None, "none", left_early)
     share = round(seconds / clock, 4) if clock else None
     status, comparisons = _compare_sources(raw, named)
     return Participation("played", share, status, left_early, comparisons)

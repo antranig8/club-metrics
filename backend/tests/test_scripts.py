@@ -189,6 +189,28 @@ def test_people_seen_once_are_readable_but_not_used():
     assert (found["rows"], found["people"]) == (6, 3)
 
 
+def test_replays_are_not_new_evidence_and_conflicts_need_resolution():
+    single = [(p, "1", float(ord(p))) for p in "abc"]
+    assert evidence.reliability(single * 2) is None
+    with pytest.raises(ValueError, match="conflicting values"):
+        evidence.reliability([*single, ("a", "1", 0.0)])
+    squad = {str(i): row(f"P{i}", i + 5) for i in range(4)}
+    rows = appearances(1, squad) + appearances(2, squad)
+    assert evidence.readiness(rows + rows[:2] + rows, CLUB_ID, 2) == evidence.readiness(
+        rows, CLUB_ID, 2
+    )
+    with pytest.raises(ValueError, match="conflicting rows"):
+        evidence.readiness(rows + appearances(1, {"1": row("P1", 99)}), CLUB_ID, 2)
+
+
+def test_zero_time_is_reported_separately_from_reliability(collector, engine, settings, ea):
+    ea.responses[LEAGUE][0]["players"][CLUB_ID]["501"]["secondsPlayed"] = "0"
+    collector.run()
+    report = evidence.report(engine, settings)
+    assert sum(report["lost_evidence"]["unrecorded_by_role"].values()) == 1
+    assert sum(report["our_rows_by_role"].values()) == 3
+
+
 def test_a_row_within_tolerance_is_not_counted_as_exact():
     found = passing(appearances(1, {"1": row("P1", 10, surplus=1)}), "reconciled_rows_only")
     assert (found["readable_rows"], found["exact_rows"]) == (1, 0)

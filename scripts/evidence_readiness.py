@@ -46,8 +46,8 @@ DEFINITIONS = {
 }
 SELECTION = (
     "Every stored league and playoff match of the configured club, over all history. Everyone "
-    "with positive playing time on either side. Withheld rows and goalkeepers are left out of "
-    "reliability."
+    "with positive playing time on either side, including technical pilots for research only. "
+    "Count zero-time club rows separately. Reliability excludes withheld rows and goalkeepers."
 )
 # People seen once who fix a role average as well as 30 people seen ten times, if one
 # appearance has a reliability of 0.2. A planning input, not a requirement.
@@ -65,10 +65,14 @@ def tool_version() -> str:
 
 
 def repeated(values: Iterable[Observation]) -> list[Observation]:
-    """Values of people seen more than once. Others say nothing about reliability."""
-    values = list(values)
-    seen = Counter(person for person, _, _ in values)
-    return [v for v in values if seen[v[0]] > 1]
+    """Only distinct matches can provide another observation of a person."""
+    unique = {}
+    for observation in values:
+        key = observation[:2]
+        if unique.setdefault(key, observation) != observation:
+            raise ValueError("conflicting values for one appearance")
+    seen = Counter(person for person, _ in unique)
+    return [v for v in unique.values() if seen[v[0]] > 1]
 
 
 def reliability(values: Iterable[Observation]) -> float | None:
@@ -175,6 +179,19 @@ def estimate(name: str, read: Reader, rows: list[Row], own: str) -> dict[str, An
 
 
 def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
+    # Resolve identity before fitting norms or counting outside players. The caller
+    # selects a single edition/platform and the current revision of each match.
+    unique = {}
+    for row in rows:
+        key = (row.match_id, row.player_id)
+        if unique.setdefault(key, row) != row:
+            raise ValueError("conflicting rows for one appearance")
+    unrecorded = Counter(
+        r.role
+        for r in unique.values()
+        if r.club_id == own and r.participation.status == "unrecorded"
+    )
+    rows = [r for r in unique.values() if r.participation.status == "played"]
     outfield = [
         row
         for row in rows
@@ -202,6 +219,7 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
             for name, read in readers().items()
         },
         "lost_evidence": {
+            "unrecorded_by_role": unrecorded,
             "by_role": {
                 role: Counter(r.participation.statistics for r in ours if r.role == role)
                 for role in sorted({r.role for r in ours})
@@ -242,7 +260,9 @@ def report(engine: Engine, settings: Settings) -> dict[str, Any]:
             .limit(1)
         ).first()
     chosen = [match for kind, match in stored if kind in ("league", "playoff")]
-    rows = [row for match in chosen for side in _sides(match).values() for row in side]
+    rows = [
+        row for match in chosen for side in _sides(match, unrecorded=True).values() for row in side
+    ]
     snapshot = counter and {
         "id": counter.id,
         "observed_at": counter.observed_at,

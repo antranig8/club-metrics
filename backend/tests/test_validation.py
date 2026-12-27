@@ -142,7 +142,12 @@ def test_a_screen_for_a_row_without_playing_time_is_kept(
 
 def test_a_later_screen_replaces_or_withdraws_an_earlier_one(stored, engine, settings):
     match_id = match(FRESH)["matchId"]
-    for entry, compared in ((screen(goals=1), 1), (screen(goals=2), 1), (None, 0)):
+    for entry, compared in (
+        (screen(goals=1), 1),
+        (screen(goals=2), 1),
+        (screen(goals=2), 1),
+        (None, 0),
+    ):
         record_baseline(engine, settings, {"screens": {match_id: {"501": entry}}}, RECORDED)
         report = validation_report(engine, stored)["screens"]
         assert report["players_compared"] == compared

@@ -79,7 +79,8 @@ its phase. Neither implies that a classification was known at kickoff.
 
 - **Zero seconds** came with rating 3.00 in the sample. It supplies no performance and does not
   prove absence. In the [pilot](phase-3b.md#pilot-result) the game showed a full match for such a
-  row, so `evidence` reports it as undecided.
+  character. Participation remains undecided. The [pilot exemption](judging-methodology.md#approved-decisions)
+  independently excludes everyone in that match from awards.
 - **Possible early departures** (positive `userResult`, meaning unverified) were associated
   with missing statistics. In the original study, 187 of
   204 such rows had eight zero counts despite event activity. These counts cover goals,

@@ -30,8 +30,11 @@ fits the approved policy but may still change. **Open** means nobody has decided
 
 **One match is set aside.** On 27 December 2026 the owner limited the
 [first pilot match](phase-3b.md#pilot-result) to technical validation. It counts toward no individual
-award and stays in the history. This covers that match only. The reports do not enforce it yet, and
-whether matches may be set aside at all is [open](#owner-decisions-still-open).
+award and stays in the history. The [evidence policy](../backend/app/judging/policy.py) identifies
+this match alone by a digest of edition, platform and EA match ID. Every participant is excluded
+even after a correction or policy file change. Validation and readiness retain it for research.
+Future award inputs must use this gate, including for confidence, norms and secondary credit.
+A general exception rule remains [open](#owner-decisions-still-open).
 
 ## Award windows
 
@@ -65,7 +68,7 @@ The middle column is binding. The right column names what still needs a decision
 | 5. Interpret the role | Impact relative to the role actually played, alongside universal contribution. An unknown role stays unknown. | Reference group open. If outside norms are used, measure them after any cap and carry their uncertainty forward. |
 | 6. Form one result per match | Judge actual playing time. No projection. | How a match with unreadable fields becomes one result is open. Proposed: one cap per match. |
 | 7. Apply context | Symmetric, recorded before kickoff, inside one combined limit | Definitions, limit and matches with unknown stakes open |
-| 8. Summarize the window | The same record repeated must give the same merit. Sustained quality counts, empty periods do not. | Summary, cap and treatment of a slump open. A cap alone [cannot see a slump](phase-3a.md#what-the-scenarios-showed). |
+| 8. Summarize the window | Replaying evidence changes neither merit nor confidence. Sustained quality counts, empty periods do not. | Summary, cap and treatment of a slump open. A cap alone [cannot see a slump](phase-3a.md#what-the-scenarios-showed). |
 | 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Sizes open, and whether they share a limit with context. Proposed: measure quality, not the number of occasions. |
 | 10. Assess the evidence | Separate from merit, per field, role and session | Standard open |
 | 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | Bounds open. The [simulated check](phase-3a.md#exploratory-methods) assumes normal variation and is no worst case. |
@@ -112,12 +115,12 @@ time limits.
 |---|---|---|
 | **Time zone and annual dates** | Best fixed before 1 January, so nobody chooses knowing the results. Under UTC a late evening match can fall in the next month. | One named zone for all windows, the squad's own. Annual start at the first reliable match. Cutoff announced ahead. |
 | **When contenders are reliably distinguished** | In simulations a leader was separated in 0–5% of cases with 8 matches each and 7–32% with 40. A strict standard defers most months. A loose one rewards chance. | Agree the acceptable chance of a wrong winner, then compare award and deferral rates on synthetic data |
-| **Who is a contender** | Without a minimum, a player seen once could hold up every award | Someone whose evidence is thin because they played little is reported as unknown and blocks nothing. Lost records of matches actually played can block. |
+| **Who is a contender** | Ignoring every thin record risks an implicit attendance cutoff. A missing match can affect several rivals. | Test opportunity and reliability across roles without an appearance threshold. Keep thin evidence unknown. Check whether plausible gaps change the result for anyone under decision 5. |
 | **A single contender** | There is nobody to compare with | Defer |
 | **Roles that cannot be judged** | Defending and goalkeeping are barely measured. Article 2 requires a credible path for every position. | No cross-role award while the result depends on such a role. Test a single appearance in one with plausible values, as in decision 5. |
 | **Size of each influence** | Peaks, slumps, context, cover and achievement pull against each other. One promotion match can qualify for several. | Choose them together after synthetic tests, before seeing real results |
 | **Definitions** | What is decisive, how strong an opponent is, which successes are comparable, and what proves a contribution | Record stakes before kickoff. Describe a contribution by actions, not presence. |
-| **Work through AI teammates** | A person on "Any" controls AI teammates. EA seems to add those actions to that person. In half of one untypical match, video showed the person making the AI teammates' passes. | Decide after recording a normal line-up. Until then, count only what each person's own character did, disclose the rest, and never treat it as poor or missing work. |
+| **Manual control through ANY** | Character, account and person can differ. [First-half evidence](phase-3b.md#pilot-result) supports manual passes through other characters. The API does not isolate those actions. | Test credit for demonstrated manual actions once, across characters, accounting for opportunity and role. Separate autonomous play and unresolved control. Neither owning the character nor receiving an aggregate settles credit. Test plausible alternatives under decision 5. No default exclusion or award. |
 | **Setting a match aside** | The pilot match was excluded after its result was known. As a habit, that could remove poor matches or a rival's best one. | Only when declared before kickoff, for every player in the match, with a recorded reason |
 | **Player of the Month rules** | Sharing, release date and how long a deferral stays open | One winner or none |
 | **Role of EA's rating** | Decision 2 allows it as supporting evidence | Show it beside a result, without credit |
@@ -149,8 +152,10 @@ The owner cannot settle these by choice. Each needs data or simulation.
 | **3D · Blind trial** | Reviewed evidence, frozen rules, a finished window nobody has evaluated, hidden names | Blocked by the gates above |
 | **3E · Release** | Independent review and a separate decision by the owner | Blocked |
 
-Until 3D, the only result on real data is "not supported". In 3C every undecided number is a
-required parameter without a default. The code must refuse real matches while any is unset.
+Until 3D, the only result on real data is "not supported". Synthetic 3C experiments can run
+alongside 3B using artificial fixtures only, without a database, collector or real-match adapter.
+Every undecided number is a required parameter without a default. Filling in those parameters
+does not authorize a real-data trial.
 
 ### What 3C must show
 
@@ -163,8 +168,14 @@ Run the whole procedure together on synthetic data. The first four need an agree
 - **No gain from losing records.** Cover several players at once, whole matches, a fully lost field
   and yes-or-no statistics.
 - **No attendance bonus through cover or achievements.** More occasions alone must not raise merit.
-- Repeating the same record changes confidence and leaves merit unchanged. Greater confidence never
-  lifts a player of lower merit above the leader.
+- Replaying an appearance, capture or import changes neither merit nor confidence. A correction
+  replaces the effective observation and preserves its history. Multiple views of one action
+  may resolve a dispute but cannot multiply its sample size. New independent appearances of
+  equivalent quality may improve confidence. Volume alone cannot affect merit or promote a
+  lower-merit player.
+- Switch controllers mid-match, include autonomous actions, vary the number of open slots, and
+  let a character continue after a departure. Test for duplicate credit or an advantage from
+  access to more characters alone.
 - The agreed treatment of a long slump shows against steady play with the same average. An empty
   period changes nothing.
 - Good and poor decisive performances move merit symmetrically. Every approved limit holds when
