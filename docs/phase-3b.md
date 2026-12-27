@@ -29,12 +29,16 @@ only anonymized totals through a reviewed PR.
    setups do not average it away.
 
 No threshold is approved. The owner chooses a tolerable error first, and the sample follows.
-If every independent session agrees, the true error rate could still be as high as this, with
-95% confidence:
+First define what counts as an informative session and as an error. If every one of a fixed
+number of independent sessions then passes, the true share of failing sessions could still be as
+high as this, with 95% confidence:
 
 | Sessions without an error | 5 | 10 | 20 | 30 | 59 |
 |---|---|---|---|---|---|
-| Error rate not ruled out | 45% | 26% | 14% | 10% | 5% |
+| Failure rate not ruled out | 45% | 26% | 14% | 10% | 5% |
+
+This covers one yes-or-no question. The same players returning, or several fields tested at
+once, need their own allowance.
 
 ## Workstreams
 
@@ -58,18 +62,26 @@ uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
 ```
 
 The report reads the database once, names nobody and changes nothing. It gives reliability by
-statistic with and without disputed rows, the range when any one person or match is left out,
-lost evidence by role, outside players by role, and season coverage. It carries fingerprints of
-its inputs and of the statistics catalogue. Two runs on the same data are identical.
+statistic with and without disputed rows, lost evidence by role and outside players by role.
+Readable, exactly agreeing, unusable and fitted rows are counted separately. Two ranges show the
+effect of leaving out one person or match, with role norms kept or measured again. **Neither is a
+confidence interval.** A manifest records the club's local row, edition, platform, selection
+rules, season snapshot and code version. The fingerprint changes when any input does.
 
 First result, from ten matches and 68 of the club's rows from ten people:
 
 - **Reliability is too uncertain to use.** The rating gives 0.20, with 0.12–0.28 when one person
-  or match is left out. Passing gives 0.62, and 0.05 without disputed rows.
+  or match is left out. Completed passes give 0.62, and 0.05 without disputed rows. Leaving out
+  one match and measuring norms again moves the 0.62 anywhere from 0.37 to 0.71.
+- **Reconciled does not mean exact.** Of 58 reconciled rows, one still differs on completed
+  passes and five on attempted passes.
 - **Lost evidence is concentrated.** All ten disputed rows belong to two people. Eight of them
   are midfield rows. One person has no undisputed row at all.
 - **Roles are thin.** There are 28 forward, 29 midfield and 11 defender rows, and no keeper. No
   opponent appears twice.
+
+An independent recount gave the same rows, estimates and ranges. These are associations, not
+findings about any player.
 
 *Stop:* never raise a statistic's status from this report. *Next use:* sample sizes, then
 repeated estimates once attribution is settled.
@@ -89,7 +101,8 @@ explanations predict different things:
 tackles, separately from those of AI teammates. Give players different targets so that totals
 cannot match by accident. Change one condition at a time:
 
-1. Every slot filled by a person.
+1. Every slot filled by a person, if eleven consenting players are available. Otherwise skip it,
+   and draw no conclusion about full teams.
 2. The same people with one slot open.
 3. The same open slot with another person as captain or controller of the spare players.
 4. One planned exit, agreed beforehand by everyone in the match.
@@ -117,8 +130,17 @@ and the [unsupported-role decision](phase-3a.md#decisions-for-approval) applies.
 
 ### 4. Roles played
 
-In every capture record the position played and any switch, before looking at EA's label. Compare
-the two. Note separately whether a midfielder held or attacked, because EA gives both one label.
+Before looking at EA's label or any statistic, record for each player:
+
+- the position played, any switch, and the minutes in each
+- their usual role, stated in advance
+- whether covering another role was requested or their own choice
+- who controlled spare players
+- whether a midfielder held or attacked, because EA gives both one label
+
+Then compare with EA's label. Once norms exist, compare a person's play in each role with that
+role's norm. This is the only way to learn what covering a role costs here. The cost used in the
+simulations is assumed.
 
 *Fails if* labels are wrong often enough to matter for the result, using the agreed error, or if
 switches within a match are common. Those appearances then have an unknown role. Never correct a
@@ -126,9 +148,11 @@ label from a player's statistics, because that would build the answer into the c
 
 ### 5. Role norms
 
-An outside norm needs many different people. At the stored rate, about 107 people seen once per
-role would take roughly 50 matches for forwards or midfielders, 214 for defenders and 1,070 for
-keepers. Opponents of one club also reflect whoever that club is matched with.
+An outside norm needs many different people. As an illustration, 107 people seen once per role
+would take roughly 50 matches for forwards or midfielders, 214 for defenders and 1,070 for
+keepers at the stored rate. That is a planning figure under assumed reliability, not a quota.
+Review feasibility at fixed checkpoints instead. Opponents of one club also reflect whoever that
+club is matched with.
 
 - **Within current permission:** update the rate after each collection. Measure spread as well as
   averages, and whether opponents of different strength give different norms.
@@ -155,13 +179,17 @@ match, recorded or not. Context then stays switched off.
 
 ### 7. Lost evidence and continuity
 
-Report privately who loses evidence by role, person, exit and session. Compare league matches
-stored with the season count EA reports. Fewer than one in five of this season's reported
-matches are stored, and EA only serves recent ones, so the rest cannot be recovered. A
-missing match is not a poor or a missed one.
+Report privately who loses evidence by role, person, exit and session. EA only serves recent
+matches, so anything not collected in time is lost. A missing match is not a poor or a missed
+one.
 
-*Fails if* losses follow a role, a person or a result. The lost-record test then matters more,
-and the owner should expect deferred awards. *Before any season award*, agree how complete a
+**Coverage of a window is unknown.** EA's season counter and the stored history cover different
+periods, and the start of EA's season is not verified. The report shows both and compares
+neither. To measure coverage, note the counter and the time at the start and end of a declared
+period, then compare the increase with the matches stored in between.
+
+*Fails if* losses follow a role, a person or a result. The lost-record check cannot correct for
+that, and the owner should expect deferred awards. *Before any season award*, agree how complete a
 stored season must be. Continuous collection would help and needs separate approval.
 
 ### 8. Overlapping credit
@@ -174,15 +202,16 @@ measure how strongly fields move together within each role.
 
 ## First batch
 
-Small enough to show whether the procedure works. It confirms nothing.
+A feasibility exercise with whoever is available and willing. It confirms nothing.
 
 1. Agree who takes part, who records, and how to withdraw. Write the declaration.
 2. Play the four friendlies in workstream 2, in one or two sessions. Record roles as well.
 3. For the next five league matches, save the phase, kickoff and final whistle, and capture
    the performance screens of everyone who agreed.
 4. Collect once after each session. Fill in the forms **before** viewing EA's values.
-5. Report time spent, missed captures and every mismatch. Revise the procedure, then declare
-   confirmation on new sessions.
+5. Report the setup and time of each session, missed captures, exits, conflicting fields and how
+   much work it took. Limit every conclusion to the setups tried. Revise the procedure, then
+   declare confirmation on new sessions.
 
 ## What each result allows
 
@@ -191,7 +220,7 @@ Small enough to show whether the procedure works. It confirms nothing.
 | Attribution fails for a field | It stays disputed. No method change can restore it. |
 | Attribution passes, defending or goalkeeping does not | Trials within supported roles only, if the owner allows them |
 | All roles measured, norms missing | Descriptive reports only. No cross-role comparison. |
-| Everything passes review | Phase 3C may be tried on real data, still without publishing results |
+| Everything passes review | The method from Phase 3C may be tried privately on real data, once the owner has approved its rules |
 
 Every status change needs a reviewed PR with anonymized evidence. Approval of this plan is not
 approval of a statistic, a threshold or an award.
