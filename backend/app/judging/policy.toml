@@ -1,16 +1,12 @@
-# Proposed evidence rules for the Ballon d'Or. Reasons: docs/phase-2.md.
-# Nothing here is approved, and nothing here scores or ranks anyone. A decision that is left
-# out is reported as undecided and filters nothing.
+# Which stored appearances count as evidence. Nothing here scores or ranks anyone.
+# Approved rules and open decisions: docs/judging-methodology.md.
 
-name = "evidence-proposal-1"
-status = "proposal" # Set to "approved" only with the owner's agreement.
+name = "evidence-2"
+status = "proposal" # Award dates are open. Set to "approved" only with the owner's agreement.
 
-# Undecided: the evaluation period.
-# period_start = 2026-01-01T00:00:00Z
-# period_end = 2026-02-01T00:00:00Z
+# Open: the time zone of monthly windows and the dates of the annual one. The end is exclusive.
+# period_start = 2027-01-01T00:00:00Z
+# period_end = 2027-02-01T00:00:00Z
 
+# Approved. Friendlies stay stored and reported, outside any award.
 categories = ["league", "playoff"]
-# Seconds of match clock. A full match lasts about 5400.
-minimum_forfeit_seconds = 2700
-minimum_player_seconds = 900
-minimum_appearances = 10

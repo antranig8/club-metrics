@@ -216,7 +216,7 @@ def test_evidence_report_counts_without_ranking(promoted, engine):
     assert [p["player_id"] for p in report["players"]] == [1, 2]
     first = report["players"][0]
     assert first["appearances"] == {"eligible": 5}
-    assert (first["enough_evidence"], first["equivalent_full_matches"]) == (False, 5.0)
+    assert first["equivalent_full_matches"] == 5.0
     again = evidence_report(engine, promoted, PROPOSAL)
     assert again["input_fingerprint"] == report["input_fingerprint"]
     text = json.dumps(report, default=str)
@@ -233,16 +233,26 @@ def judge(policy, raw=None, **changes):
 def test_policy_separates_excluded_from_undecided():
     assert judge(PROPOSAL) == ("eligible", None)
     assert judge(PROPOSAL, player(secondsPlayed="0")) == ("excluded", "did_not_play")
-    assert judge(PROPOSAL, player(secondsPlayed="600"))[0] == "excluded"
     assert judge(PROPOSAL, category="friendly") == ("excluded", "category_not_included")
     assert judge(PROPOSAL, category=None)[0] == "undecided"
-    assert judge(PROPOSAL, completion="club_forfeit", clock=600)[1] == "forfeited_too_early"
-    assert judge(PROPOSAL, completion="club_forfeit", clock=4000)[0] == "eligible"
     assert judge(PROPOSAL, seconds=None)[0] == "undecided"
     period = PROPOSAL.model_copy(update={"period_start": NOW + timedelta(days=1)})
     assert judge(period) == ("excluded", "outside_period")
     open_policy = Policy(name="empty", status="proposal")
     assert judge(open_policy, category="friendly", completion=None)[0] == "eligible"
+
+
+def test_early_endings_and_short_play_count_unless_a_test_filters_them():
+    short, left_early = player(secondsPlayed="600"), player(secondsPlayed="600", userResult="6")
+    for ending in ("completed", "club_forfeit", "opponent_forfeit", None):
+        assert judge(PROPOSAL, short, completion=ending, clock=600) == ("eligible", None)
+        assert judge(PROPOSAL, left_early, completion=ending) == ("eligible", None)
+    limits = {"minimum_forfeit_seconds": 2700, "minimum_player_seconds": 900}
+    filtered = PROPOSAL.model_copy(update=limits)
+    assert judge(filtered, short) == ("excluded", "too_little_playing_time")
+    assert judge(filtered, completion="club_forfeit", clock=600)[1] == "forfeited_too_early"
+    assert judge(filtered, completion="club_forfeit", clock=4000)[0] == "eligible"
+    assert judge(filtered, completion=None) == ("undecided", "completion_unknown")
 
 
 def test_policy_files_are_strict(tmp_path):
@@ -253,8 +263,20 @@ def test_policy_files_are_strict(tmp_path):
     path.write_text('name = "x"\nstatus = "approved"\n')
     with pytest.raises(ValueError, match="must decide"):
         load_policy(path)
-    changed = PROPOSAL.model_copy(update={"minimum_appearances": 11})
+    path.write_text('name = "x"\nstatus = "proposal"\nminimum_appearances = 10\n')
+    with pytest.raises(ValueError, match="minimum_appearances"):
+        load_policy(path)
+    changed = PROPOSAL.model_copy(update={"minimum_player_seconds": 1})
     assert changed.fingerprint != PROPOSAL.fingerprint
+
+
+def test_a_policy_is_complete_with_a_period_and_categories():
+    assert (PROPOSAL.status, PROPOSAL.categories) == ("proposal", {"league", "playoff"})
+    window = {"period_start": NOW, "period_end": NOW + timedelta(days=31)}
+    approved = Policy(name="x", status="approved", categories=["league"], **window)
+    assert approved.undecided == []
+    with pytest.raises(ValueError, match="categories"):
+        Policy(name="x", status="approved", **window)
 
 
 def test_policy_identity_distinguishes_no_filter_from_empty_selection():

@@ -22,10 +22,11 @@ from app.judging.participation import Participation
 DEFAULT_POLICY = Path(__file__).with_name("policy.toml")
 
 ELIGIBLE, EXCLUDED, UNDECIDED = "eligible", "excluded", "undecided"
+REQUIRED = ("period_start", "period_end", "categories")
 
 
 class Policy(BaseModel):
-    """None means the decision has not been made."""
+    """None means no filter. For a required field it means the decision has not been made."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -34,11 +35,10 @@ class Policy(BaseModel):
     period_start: AwareDatetime | None = None
     period_end: AwareDatetime | None = None  # Exclusive.
     categories: frozenset[Literal["league", "playoff", "friendly"]] | None = None
-    # A match that a side did not finish counts once this much had been played.
+    # For testing whether short play distorts evidence. Approved policy has no minimum time, and
+    # none may be added without validation. No appearance count can decide sufficiency.
     minimum_forfeit_seconds: Annotated[StrictInt, Field(ge=0)] | None = None
     minimum_player_seconds: Annotated[StrictInt, Field(ge=0)] | None = None
-    # Below this, a player's evidence is reported as insufficient. It never adds merit.
-    minimum_appearances: Annotated[StrictInt, Field(gt=0)] | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "Policy":
@@ -50,7 +50,7 @@ class Policy(BaseModel):
 
     @property
     def undecided(self) -> list[str]:
-        return [name for name in type(self).model_fields if getattr(self, name) is None]
+        return [name for name in REQUIRED if getattr(self, name) is None]
 
     @property
     def fingerprint(self) -> str:

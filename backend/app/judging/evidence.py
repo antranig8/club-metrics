@@ -26,7 +26,7 @@ from app.judging.statistics import FINGERPRINT, VERIFIED
 NOTICE = (
     "Coverage only. No scores, no ranking. Phases are retrospective and can depend on later "
     "results. Opponent observations are post-match. Neither is pre-match evidence. "
-    "Eligibility and enough_evidence refer only to the selected appearance filters. "
+    "Eligible means admitted by the policy. It does not mean the evidence is sufficient. "
     "Clock shares use the longest observed duration. Conflicts never invalidate an entire role. "
     "Measurements show exact internal agreement only. Individual attribution is unverified. "
     "An inflated row denotes a pass surplus, not a known cause. Never credit disputed counts."
@@ -194,7 +194,7 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
         "classification_needed": bool(pending),
         "coverage": _coverage(matches),
         "players": [
-            {"player_id": player_id, **player.report(policy)}
+            {"player_id": player_id, **player.report()}
             for player_id, player in sorted(players.items())
         ],
         "matches": matches,
@@ -247,15 +247,13 @@ class _PlayerEvidence:
         self.missing.update(missing)
         self.invalid.update(invalid)
 
-    def report(self, policy: Policy) -> dict[str, Any]:
-        minimum = policy.minimum_appearances
+    def report(self) -> dict[str, Any]:
         return {
             "gamertag": self.gamertag,
             "appearances": self.appearances,
             "not_counted": self.excluded,
             "possible_early_exits": self.left_early,
             "equivalent_full_matches": round(self.full_matches, 2),
-            "enough_evidence": None if minimum is None else self.appearances[ELIGIBLE] >= minimum,
             "roles": self.roles,
             "phases": self.phases,
             "statistics": self.statistics,
