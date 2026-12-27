@@ -18,6 +18,7 @@ untested.
 | Statistics evidence, readiness for judging | [Phase 2B notes](docs/phase-2b.md) |
 | Simulations behind the methodology | [Phase 3A research](docs/phase-3a.md) |
 | Evidence still needed, how to collect it | [Phase 3B plan](docs/phase-3b.md) |
+| Proposed private application, awaiting approval | [Proposal](docs/private-app.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup

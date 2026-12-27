@@ -110,4 +110,5 @@ Measure runtime and memory on longer archives before using it for interactive re
 Capture private in-game observations across regular league, promotion, relegation,
 transitions, failed attempts and resets to confirm the inferred rules. Approved policy does not
 open scoring, which stays behind its prerequisites. API and dashboard work needs separate
-approval by the owner.
+approval by the owner. A [proposal](docs/private-app.md) would start a private descriptive
+version earlier, alongside Phase 3B.

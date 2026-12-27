@@ -115,7 +115,7 @@ time limits.
 | **Player of the Month rules** | Sharing, release date and how long a deferral stays open | One winner or none |
 | **Role of EA's rating** | Decision 2 allows it as supporting evidence | Show it beside a result, without credit |
 | **Governance** | Consent, retention, sharing, corrections after release, conflicts of interest and the review questions above. Whoever sets the rules may be a contender. | Independent review of the frozen rules. Release as a separate owner decision. |
-| **Permissions** | Other clubs, continuous or hosted collection, and the private application each need their own approval | Manual collection for the intended club only |
+| **Permissions** | Other clubs, continuous or hosted collection, and the [private application](private-app.md) each need their own approval | Manual collection for the intended club only |
 
 ## Questions for evidence
 
