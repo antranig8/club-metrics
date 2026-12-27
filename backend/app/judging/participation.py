@@ -10,14 +10,17 @@ from app.judging.statistics import CATALOGUE, VERIFIED, total
 
 @dataclass(frozen=True)
 class Participation:
-    status: str  # played, not_played or unknown
+    # played       EA recorded playing time
+    # unrecorded   EA recorded zero seconds. The pilot showed that the person may have played.
+    # unknown      no usable playing time
+    status: str
     clock_share: float | None  # Of the longest time any player spent in the match.
     # reconciled   within the diagnostic tolerance, not necessarily exact
     # withheld     every named count is zero although events show activity
     # inflated     positive discrepancies including completed passes. Cause unknown.
     # conflicting  the two sources disagree in some other way
     # unchecked    no informative comparison or a missing named value
-    # none         the player did not play, so zeros describe no performance
+    # none         no playing time was recorded, so zeros describe no performance
     statistics: str
     # EA's userResult was nonzero. In research this marked early departures. Inferred.
     left_early: bool | None
@@ -40,7 +43,8 @@ def match_clock(raw_match: dict[str, Any]) -> int | None:
 
 
 def human_players(raw_match: dict[str, Any], club_id: str | None) -> int | None:
-    """People who actually played for a club. EA fills the other places with AI players."""
+    """People with recorded playing time. EA fills the other places with AI players. A row with
+    zero seconds may still have taken part, so this can be too low."""
     squads = raw_match.get("players")
     squad = squads.get(club_id) if isinstance(squads, dict) else None
     if not isinstance(squad, dict) or not squad:
@@ -62,7 +66,7 @@ def assess(raw: dict[str, Any], clock: int | None) -> Participation:
     if seconds is None:
         return Participation("unknown", None, "unchecked", None)
     if seconds == 0:
-        return Participation("not_played", 0.0, "none", None)
+        return Participation("unrecorded", 0.0, "none", left_early)
     share = round(seconds / clock, 4) if clock else None
     status, comparisons = _compare_sources(raw, named)
     return Participation("played", share, status, left_early, comparisons)

@@ -76,8 +76,6 @@ class Policy(BaseModel):
         participation: Participation,
     ) -> tuple[str, str | None]:
         """Whether an appearance counts as evidence, and the reason if it does not."""
-        if participation.status == "not_played":
-            return EXCLUDED, "did_not_play"
         if not self.in_period(played_at):
             return EXCLUDED, "outside_period"
         if self.categories is not None:
@@ -90,6 +88,8 @@ class Policy(BaseModel):
                 return UNDECIDED, "completion_unknown"
             if clock < self.minimum_forfeit_seconds:
                 return EXCLUDED, "forfeited_too_early"
+        if participation.status == "unrecorded":
+            return UNDECIDED, "no_playing_time_recorded"
         if seconds is None:
             return UNDECIDED, "playing_time_unknown"
         if self.minimum_player_seconds is not None and seconds < self.minimum_player_seconds:

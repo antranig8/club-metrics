@@ -234,7 +234,8 @@ def judge(policy, raw=None, **changes):
 
 def test_policy_separates_excluded_from_undecided():
     assert judge(PROPOSAL) == ("eligible", None)
-    assert judge(PROPOSAL, player(secondsPlayed="0")) == ("excluded", "did_not_play")
+    # Zero seconds is missing evidence. It proves neither absence nor a poor performance.
+    assert judge(PROPOSAL, player(secondsPlayed="0")) == ("undecided", "no_playing_time_recorded")
     assert judge(PROPOSAL, category="friendly") == ("excluded", "category_not_included")
     assert judge(PROPOSAL, category=None)[0] == "undecided"
     assert judge(PROPOSAL, seconds=None)[0] == "undecided"
