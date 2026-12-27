@@ -84,6 +84,7 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 | 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings and open policy decisions](docs/phase-2.md). |
 | 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
 | 3A · Methodology | [Proposed method](docs/phase-3a.md), synthetic comparisons, owner decisions and validation needs. No scoring. |
+| 3B · Evidence | [Validation plan](docs/phase-3b.md) for attribution, roles, norms and lost evidence, within manual collection for the intended club. |
 | 3 · Judging | Agree on season boundaries, participation, position handling, match inclusion and explainability. Keep policy versioned and reproducible. |
 | 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later standings. |
 | 5 · Dashboard | Add a private web client for profiles, comparisons, match history and the competition. |

@@ -1,0 +1,197 @@
+# Phase 3B: evidence validation plan
+
+**2026-12-27 · Plan. It changes no rule, status or award.** It answers factual questions that the
+[proposed method](phase-3a.md) depends on, whichever version of the method is approved. The
+[in-game procedure](in-game-validation.md) explains how to capture and compare a match.
+
+## Scope
+
+| Within the current permission | Needs separate permission |
+|---|---|
+| Manual collection for the intended club | Collecting any other club, even once |
+| Private, consented captures by club members | A worker, schedule or hosted collection |
+| Rows already stored, including opponents in those matches | Third-party datasets |
+| Synthetic tests | Sharing named results, even inside the group |
+
+Keep recordings, declarations with identities and reports in ignored `private/` storage. Publish
+only anonymized totals through a reviewed PR.
+
+## Rules for every test
+
+1. **Declare first.** Write down the question, population, matches or sessions, comparison,
+   failure rule and stopping point before seeing any EA value. A new mapping also needs a new
+   catalogue date.
+2. **Separate discovery from confirmation.** A match that suggested an idea cannot confirm it.
+3. **Count sessions, not rows.** Matches played together and people seen repeatedly are related.
+4. **Keep failures.** Missed captures, unreadable fields and withdrawn consent stay in the count.
+   Do not restart a batch because it failed.
+5. **One repeatable failure is enough** to rule a field out for that setup. Successes in other
+   setups do not average it away.
+
+No threshold is approved. The owner chooses a tolerable error first, and the sample follows.
+If every independent session agrees, the true error rate could still be as high as this, with
+95% confidence:
+
+| Sessions without an error | 5 | 10 | 20 | 30 | 59 |
+|---|---|---|---|---|---|
+| Error rate not ruled out | 45% | 26% | 14% | 10% | 5% |
+
+## Workstreams
+
+| # | Question | Can start | Unlocks |
+|---|---|---|---|
+| [1](#1-stored-baseline) | What do stored matches already show? | Done once, repeat after each collection | Planning |
+| [2](#2-personal-attribution) | Do recorded actions belong to the person? | Now, with consenting players | Everything else |
+| [3](#3-defending-and-goalkeeping) | Which statistics measure defending and goalkeeping? | Now | Any award with those roles |
+| [4](#4-roles-played) | Is the listed role the role played? | Now, in the same captures | Role comparison |
+| [5](#5-role-norms) | Can we learn what is normal for each role? | Estimate now. Outside clubs need permission. | Cross-role awards |
+| [6](#6-decisive-matches) | Can stakes be recorded before kickoff? | Now | Any context weight |
+| [7](#7-lost-evidence-and-continuity) | Who loses evidence, and how much of a season is stored? | Now | Minimum evidence, deferral rules |
+| [8](#8-overlapping-credit) | Which statistics count the same action? | Now | One credit per action |
+
+### 1. Stored baseline
+
+With the local database running, from the repository root:
+
+```sh
+uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
+```
+
+The report reads the database once, names nobody and changes nothing. It gives reliability by
+statistic with and without disputed rows, the range when any one person or match is left out,
+lost evidence by role, outside players by role, and season coverage. It carries fingerprints of
+its inputs and of the statistics catalogue. Two runs on the same data are identical.
+
+First result, from ten matches and 68 of the club's rows from ten people:
+
+- **Reliability is too uncertain to use.** The rating gives 0.20, with 0.12–0.28 when one person
+  or match is left out. Passing gives 0.62, and 0.05 without disputed rows.
+- **Lost evidence is concentrated.** All ten disputed rows belong to two people. Eight of them
+  are midfield rows. One person has no undisputed row at all.
+- **Roles are thin.** There are 28 forward, 29 midfield and 11 defender rows, and no keeper. No
+  opponent appears twice.
+
+*Stop:* never raise a statistic's status from this report. *Next use:* sample sizes, then
+repeated estimates once attribution is settled.
+
+### 2. Personal attribution
+
+Seventeen of 116 rows show many more passes in the named field than in events. The leading
+explanations predict different things:
+
+| Explanation | Named count | Event count |
+|---|---|---|
+| AI teammates are credited to a designated account | Own actions plus AI actions, and it moves when that account changes | Own actions only |
+| One person controlled several players | Everything they did | Everything they did, or only part |
+| Events are missing | Own actions | Fewer than own actions |
+
+**Discovery, in scripted friendlies.** Record video and count each person's passes, shots and
+tackles, separately from those of AI teammates. Give players different targets so that totals
+cannot match by accident. Change one condition at a time:
+
+1. Every slot filled by a person.
+2. The same people with one slot open.
+3. The same open slot with another person as captain or controller of the spare players.
+4. One planned exit, agreed beforehand by everyone in the match.
+
+**Confirmation, in competitive matches.** Freeze one explanation. Record later sessions with
+ordinary play and compare them once. Friendlies may be recorded differently, so they cannot
+confirm anything about league matches.
+
+*Fails if* a person is repeatedly credited with actions they did not perform, or loses actions
+they did. The field then stays disputed in that setup. *Passes only* for the setups tested, with
+the tolerable error the owner chose. A screen that matches one source shows what EA displays. It
+does not show who acted. Only the video can.
+
+### 3. Defending and goalkeeping
+
+Pair the performance screens with stored fields for tackles, interceptions, blocks, possession
+won, saves and shots faced. A keeper who faced no shots is a valid observation, separate from one
+whose shots are unreadable. Blocks appeared on 8 of 116 rows, so ordinary play may take around 60
+matches to give 29 examples. Scripted friendlies with agreed shots and blocks are faster for
+discovery.
+
+*Fails if* the screen and the field disagree without an explanation declared beforehand, or the
+field exists only for some roles. *If no source gives shots faced*, goalkeeping stays unjudgeable
+and the [unsupported-role decision](phase-3a.md#decisions-for-approval) applies.
+
+### 4. Roles played
+
+In every capture record the position played and any switch, before looking at EA's label. Compare
+the two. Note separately whether a midfielder held or attacked, because EA gives both one label.
+
+*Fails if* labels are wrong often enough to matter for the result, using the agreed error, or if
+switches within a match are common. Those appearances then have an unknown role. Never correct a
+label from a player's statistics, because that would build the answer into the comparison.
+
+### 5. Role norms
+
+An outside norm needs many different people. At the stored rate, about 107 people seen once per
+role would take roughly 50 matches for forwards or midfielders, 214 for defenders and 1,070 for
+keepers. Opponents of one club also reflect whoever that club is matched with.
+
+- **Within current permission:** update the rate after each collection. Measure spread as well as
+  averages, and whether opponents of different strength give different norms.
+- **Decision gate:** if defenders and keepers remain out of reach, the owner chooses between a
+  panel of other clubs, recognition within supported roles, or no cross-role award.
+- **A panel, only if approved:** agree request limits and retention. Match game version,
+  competition and human or AI control. Count each person and match once. Keep whole clubs aside to
+  test the norm on. Start with a small pilot and stop if keepers remain rare.
+
+*Fails if* norms from one half of the clubs do not fit the other half within the agreed error.
+
+### 6. Decisive matches
+
+Save the phase shown in game with the [baseline command](../README.md#in-game-observations)
+**before** kickoff. Its import time is the audit record. A statement added later can still
+describe the match, but it cannot show what was known beforehand.
+
+Also record the actual kickoff and final whistle for a few matches. EA gives one time per match,
+and it is unknown whether that marks the start or the end. Until then, "before kickoff" cannot be
+checked exactly.
+
+*Fails if* phases are missed often, or more often after certain results. Count every league
+match, recorded or not. Context then stays switched off.
+
+### 7. Lost evidence and continuity
+
+Report privately who loses evidence by role, person, exit and session. Compare league matches
+stored with the season count EA reports. Fewer than one in five of this season's reported
+matches are stored, and EA only serves recent ones, so the rest cannot be recovered. A
+missing match is not a poor or a missed one.
+
+*Fails if* losses follow a role, a person or a result. The lost-record test then matters more,
+and the owner should expect deferred awards. *Before any season award*, agree how complete a
+stored season must be. Continuous collection would help and needs separate approval.
+
+### 8. Overlapping credit
+
+List every pair of statistics that can describe the same action. An assist is normally also a
+completed pass. A goal is also a shot. Check on video whether one action raises both counts, then
+measure how strongly fields move together within each role.
+
+*Fails if* overlap cannot be separated. Only one of the two may then earn credit.
+
+## First batch
+
+Small enough to show whether the procedure works. It confirms nothing.
+
+1. Agree who takes part, who records, and how to withdraw. Write the declaration.
+2. Play the four friendlies in workstream 2, in one or two sessions. Record roles as well.
+3. For the next five league matches, save the phase, kickoff and final whistle, and capture
+   the performance screens of everyone who agreed.
+4. Collect once after each session. Fill in the forms **before** viewing EA's values.
+5. Report time spent, missed captures and every mismatch. Revise the procedure, then declare
+   confirmation on new sessions.
+
+## What each result allows
+
+| Result | Then |
+|---|---|
+| Attribution fails for a field | It stays disputed. No method change can restore it. |
+| Attribution passes, defending or goalkeeping does not | Trials within supported roles only, if the owner allows them |
+| All roles measured, norms missing | Descriptive reports only. No cross-role comparison. |
+| Everything passes review | Phase 3C may be tried on real data, still without publishing results |
+
+Every status change needs a reviewed PR with anonymized evidence. Approval of this plan is not
+approval of a statistic, a threshold or an award.

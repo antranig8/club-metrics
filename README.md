@@ -16,6 +16,7 @@ untested.
 | Classification evidence, decisions awaiting approval | [Phase 2 findings](docs/phase-2.md) |
 | Statistics evidence, readiness for judging | [Phase 2B notes](docs/phase-2b.md) |
 | Proposed judging method, decisions awaiting approval | [Phase 3A proposal](docs/phase-3a.md) |
+| Evidence still needed, how to collect it | [Phase 3B plan](docs/phase-3b.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup
@@ -133,4 +134,5 @@ uv run ruff format --check .
 In PowerShell use `$env:TEST_DATABASE_URL = 'postgresql://clubmetrics:clubmetrics@localhost:5432/clubmetrics_test'`.
 The optional live check reads `EA_LIVE_CLUB_ID` and `EA_PLATFORM` from the process environment.
 Use a recently active public club and run `uv run pytest backend/tests/test_live.py`.
-The [inventory query](scripts/data_inventory.sql) checks stored data without contacting EA.
+The [inventory query](scripts/data_inventory.sql) and [readiness report](scripts/evidence_readiness.py)
+check stored data without contacting EA. Keep their output private.

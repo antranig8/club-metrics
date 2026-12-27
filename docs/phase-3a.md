@@ -1,172 +1,213 @@
 # Phase 3A: judging methodology proposal
 
-**2026-12-27 · Proposal. Nothing here is approved, active or implemented.** The
-[Constitution](judging-constitution.md) governs. It contains no weights, thresholds or
-rankings. Awards stay blocked by the [Phase 2B limits](phase-2b.md#attribution).
+**2026-12-27 · Second version, for review. Nothing here is approved, active or implemented.**
+The [Constitution](judging-constitution.md) governs. This document contains no weights,
+thresholds or rankings. An independent review of `3b421ec` asked for changes before adoption.
+[What changed](#what-changed-after-review) answers each finding. Awards stay blocked by the
+[Phase 2B limits](phase-2b.md#attribution). [Phase 3B](phase-3b.md) plans the evidence work.
 
-**In short.** Compare each appearance with what is normal for the role played. Average over
-the matches a player actually played. State how firmly the evidence separates the leader.
-Let secondary evidence decide only between close candidates. Ballon d'Or and Player of the
-Month use the same method on different windows.
+**In short.** Compare each appearance with what is normal for the role played. Average over the
+matches played. Judge how unusual that average is for a record of its length. Test whether lost
+evidence or a reasonable change of rules would name someone else. Say plainly when the matches
+cannot separate the candidates. Both awards use the same method on different windows.
 
-## The question an award answers
+## What an award recognizes
 
-*How well did this player perform, for the role they were playing, in the matches they
-played in this window?* This describes what happened. It does not estimate who is the better
-player, and it does not count how often anyone turned up.
+*How well did this player perform, for the role they were playing, in the matches they played
+in this window?* It does not count attendance and does not claim who is the better player.
+
+Plain averages cannot answer this fairly. A short record swings further by luck, in both
+directions, so the highest average too often belongs to someone who played little. The method
+therefore orders candidates by a **balanced score**:
+
+> (player's average − candidates' average) ÷ √(real variation between candidates + variation
+> expected by luck in a record of that length)
+
+The real variation is estimated from the candidates themselves, not assumed. The plain average is
+always shown beside it. When the two name different leaders, the report says so.
 
 ## Method
 
-| Step | Rule | Main safeguard |
+| Step | Rule | Protects against |
 |---|---|---|
-| 1. Admit | Apply the approved [evidence policy](phase-2.md#decisions-for-approval). Each field of each appearance is a number, disputed, unknown or not applicable. Only approved statistics enter. | Unknown is never zero. A keeper who faced no shots has no shot-stopping result for that match. |
-| 2. Credit once | Use one credit per action. Split overlapping counts into separate parts, such as goals and shots that did not score. | EA rating, man of the match, clean sheets, goals conceded and results stay out of merit. They repeat goals or describe the team. |
-| 3. Compare with the role | Take the difference from the norm for the role played in that match and the minutes played, in units of that role's normal spread. Cap each difference. | Norms come from people outside the club and are fixed before the window opens. |
-| 4. Combine | Average a universal part, with the same questions for everyone (keeping the ball, creating, winning it back, discipline), and a position-specific part. | Scale the result so that no role varies more by construction. A missing part is not filled in or redistributed. |
-| 5. Average | Take the mean over appearances, weighted by share of the match played and by importance known before kickoff. | Volume adds confidence, never merit. |
-| 6. Test | Resample whole matches and norms to see which candidates are comparable. Then repeat with each source of disputed fields, the approved weight ranges, partial pooling and a comparison with teammates in the same match. | One result never hides the others. |
-| 7. Decide | **Clear leader** if nobody is comparable and the repeats agree. **Leader among comparable candidates** if the repeats agree but others are close. **Unresolved** if the repeats name different leaders. Secondary evidence adds a small capped amount within the comparable group only. | Too little evidence means "not evaluated", never last place. |
-| 8. Explain | Report the contributions, tests, exclusions and the fingerprints of inputs, policy, catalogue and norms. | The same inputs reproduce the same report. |
+| 1. Admit | Apply the approved [evidence policy](phase-2.md#decisions-for-approval). Each field is measured, a true zero, missing, invalid, disputed or not applicable. These states never merge. | Treating unknown as zero. A keeper who faced no shots differs from one whose shots are unknown. |
+| 2. Credit once | One action earns credit in one place only, across statistics, universal and role parts, and secondary evidence. EA rating, man of the match, clean sheets and results stay out. | Double counting |
+| 3. Compare with the role | Use the role played in that match. Subtract the outside norm and divide by its normal spread. | Attacking bias, penalties for covering a role |
+| 4. Combine and cap | Combine the parts into one result per match and cap it once. Measure the norm **after** the cap. | One freak match. Capping against an uncapped norm costs an exactly ordinary player 0.1 of a spread on rare actions. |
+| 5. Weigh the evidence | Count matches' worth of evidence for each field, reduced for lost records, unequal weights and matches in the same session. | Presenting eight readable matches as twenty |
+| 6. Score | Average the readable records. Compute the balanced score. | Rewarding or punishing attendance |
+| 7. Test | Resample sessions and norms together for joint confidence against all rivals at once. Separately apply a fixed list of alternative rules, and the lost-record test, to every contender. | Confusing luck, unreliable norms and policy choices |
+| 8. Decide and explain | Report one outcome from the table below, with contributions, evidence counts, exclusions and fingerprints. | False certainty |
 
-**Consistency** is the capped average itself. Also show the share of matches above the role
-norm and the result per month. Neither adds points. **Decisive matches** count more whether
-they went well or badly, and only if the phase was recorded before kickoff. They are credited
-here and nowhere else. **Collective achievements** and **adaptability** are secondary evidence.
-Scale an achievement by the player's average in the matches that earned it, not by how many they
-played. That average is already part of merit, so the cap must stay small. Absence of an
-achievement is "not applicable", never a deduction. Adaptability means holding a
-level in more than one role, not the number of roles tried.
+**Lost-record test.** Readable records are averaged as they are, with their smaller evidence
+count. Then ask two questions. Would the leader still lead if their lost records had been their
+weakest? Could anyone behind lead if theirs had been their strongest? Neither EA source is
+assumed correct, and nobody is accused of anything.
 
-**Opposition strength** is not used. The only ratings available were read after the match.
-A future adjustment should change what is expected of a player, within a cap. It should not
-add merit for a hard fixture.
+**Fixed alternatives.** Every corner of the approved weight ranges, both cap limits, context on
+and off, each source of disputed fields, plain averages, and comparison with teammates in the
+same matches. The list is frozen before the window opens and contains no random draws. An
+alternative can cast doubt on a leader. It cannot hand anyone a share of the award.
+
+| Outcome | Meaning |
+|---|---|
+| Separated | One player is best with the approved joint confidence, under every alternative and the lost-record test |
+| Close, stable | The same player leads throughout, but others are statistically comparable |
+| Reversal | Approved alternatives name different leaders |
+| Not supported | Lost evidence or an unjudgeable role could change the answer, or no difference is detectable |
+| Exact tie | Equal results, never broken by the order of names or records |
+
+What each outcome awards is an [owner decision](#decisions-for-approval).
+
+**Unsupported roles.** One disputed appearance in a role nobody can judge yet should neither
+cancel an award nor disappear. Test whether any plausible value for it changes the outcome. If
+not, disclose it and continue. If so, the approved deferral rule applies.
+
+**Consistency** is sustained quality, so it is the average itself. Results for each part of the
+window are shown, and variation is never deducted. **Decisive matches** count more whether they
+went well or badly, and only if the stakes were recorded before kickoff. **Achievements and
+adaptability** are reported beside the result without points, because the matches behind them
+are already in the average. **Opposition strength** is not used until a rating from before the
+match exists.
 
 | | Player of the Month | Ballon d'Or |
 |---|---|---|
 | Window | Calendar month, UTC | Fixed season dates, UTC, announced in advance |
-| Method, norms, weight ranges | Same version | Same version |
-| Minimum evidence | Set separately | Set separately |
-| Typical outcome | Leader among several comparable players | Clear leader more often, not guaranteed |
-| Relation | None | Recalculated from appearances. Monthly awards and scores never feed into it, because a two-match month would count as much as a twenty-match month. |
+| Method, norms, alternatives | Same version | Same version |
+| Minimum evidence | Set separately | Set separately. A monthly trial cannot validate it. |
+| Typical outcome | Close or not supported | Separated more often, not guaranteed |
+| Relation | None | Recalculated from appearances. Monthly awards never feed into it. |
+
+## What changed after review
+
+| Finding | Response | Status |
+|---|---|---|
+| 1. Attribution and coverage | No method can repair this. [Phase 3B](phase-3b.md) plans controlled sessions, separate holdouts, observed roles and shots faced. | **Open, blocks awards** |
+| 2. Losing weak records pays | Reproduced: 33% instead of 10%. States stay separate, evidence counts are shown, and the lost-record test covers every contender. It returns the figure to 10%. | Resolved in design. Honest losses pay a price, see below. |
+| 3. Attendance neutrality | Reproduced: 78% instead of 50% among equal players. The balanced score gives 48–53% in the same tests. Admission is separate from the evidence count. Sessions count as related matches. | Resolved within the limits below |
+| 4. Positional fairness assumed | Wrong weights, wrong spreads and correlated skills were tested, and all of them hurt. The mislabelling control is corrected to 1%. The outside sample was badly understated and is corrected. | **Open, needs outside norms** |
+| 5. Caps and context interact | One cap, with norms measured after it. One context channel, credited once. Achievements no longer add points. | Resolved in design. Sizes are owner decisions. |
+| 6. Undefined outcomes | Joint confidence, a fixed list of alternatives and five defined outcomes. The first version called one of ten equal players clear in 1–2% of trials. Now below 0.5%. | Resolved in design |
+| Reliability query absent | [`evidence_readiness.py`](../scripts/evidence_readiness.py) reproduces it with exclusions, ranges and fingerprints. | Resolved |
 
 ## What the scenarios showed
 
 [The script](../scripts/methodology_scenarios.py) uses synthetic players only. Run it with
 `uv run --frozen python scripts/methodology_scenarios.py`. Unless stated, there are ten
-candidates and 30 matches, and one appearance has a reliability of 0.2, meaning one fifth of its
-variance reflects lasting differences between players.
+candidates. They either do not differ at all, or differ so that one appearance has a
+reliability of 0.2, meaning a fifth of its variation reflects the player.
 
-That matches EA's rating in the 68 stored club rows from ten people, using one-way variance
-components after removing outfield role means and spreads. Six counts ranged from 0 to 0.6.
-**Disputed rows can pass for skill.** Without them passing fell from 0.62 to 0.05, tackles from
-0.37 to 0.13 and the rating to 0.15. One person's data left entirely. These figures are
-exploratory and imprecise, and 0.2 may be optimistic.
+**Score, evidence count and lost-record test together, with one unusual candidate among ten.**
+A fair result is 10%. Norms and the cap are tested separately below.
+
+| One candidate, all players equal | First version | Now leads | Lead survives the test | Same three when players differ |
+|---|---|---|---|---|
+| Plays 10 matches, others 30 | 21% | 11% | 11% | 12 / 10 / 10% |
+| Stops after a strong run of 10 or more | 17% | 15% | 15% | 13 / 11 / 11% |
+| Loses the 12 weakest of 30 passing records | 66% | 62% | 8% | 25 / 25 / 10% |
+| Loses 12 of 30 passing records at random | 12% | 10% | **0%** | 11 / 10 / **3%** |
+| Has six decisive matches at weight 3 | 13% | 10% | 10% | 11 / 10 / 10% |
+| Pads one count by one normal spread | 93% | 93% | **93%** | 38 / 38 / **38%** |
+
+The figures in bold are real weaknesses. The test cannot tell honest losses from convenient
+ones, so honest players pay for it. No calculation detects padding. Only statistics that resist
+it do, so rates and volumes must be checked together before either is approved.
 
 | Question | Result | Consequence |
 |---|---|---|
-| Can attendance decide it? | Half the field played 10 matches and half 40. The 10-match half should win 50%. It won 0% on totals, 56% on plain averages, 44% on pooled averages and 34% on a cautious lower bound. | Use the plain average. Pooling and lower bounds quietly reward attendance. Report when pooling names someone else. |
-| How much evidence is enough? | Against 40 matches, the plain-average advantage of a small sample was 62% at 5, 56% at 10, 53% at 15 and 51% at 20. | A minimum limits luck. Ten is a tolerance choice, not a statistical fact. |
-| What can a month show? | With 8 matches each, the truly best player led 54% of the time and a clear leader emerged in 8%. With 30, 72% and 31%. At a reliability of 0.1 these fall to 41% and 1%, then 61% and 16%. | Expect comparable groups. Say so with every award. |
-| Can every position win? | On raw totals, a truly best defender won 11% and keeper 6%. With role norms but only today's cross-checked fields, awards were spread fairly, yet the best defender won 29% and keeper 20%. With evidence for every role, all won 71–72%. | Equal representation can hide a lottery. Judge fairness by whether the best player in each role can win. |
-| Can the club be its own norm? | A lone keeper never won, because they are compared with themselves. | Use outside norms. With 10 reference people per role, forwards' share of awards still moved by ±14 points, and ±8 with 30. |
-| Can a role label be exploited? | An average forward listed as a defender always won on today's fields, and still won 47% with capped differences. With defending measured, never. | Do not judge a role before its own work is measured. Check labels against observed roles. |
-| How should disputed fields count? | With 12 of 20 matches disputed, dropping them removed the candidate. The higher source won 30% instead of 10% if wrong, the lower source 2%. Leaving only the disputed field unknown gave 10–11%. | Keep the appearance, leave the field unknown, then check both sources. Requiring agreement left 10–22% unresolved. |
-| Does double counting matter? | Counting shooting three ways raised the best shooter's wins from 32% to 57% and cut the truly best player's from 72% to 54%. | One credit per action. |
-| How should peaks count? | Rare huge games beat steady quality in 20% of plain averages and 0% of capped ones. Subtracting variance ranked an average player above a better but streaky one 62% of the time. | Cap each match. Do not penalize variance. |
-| How should decisive matches count? | Extra weight left equal players at 50%. A bonus per good decisive match gave 72% to whoever played them. Labelling matches decisive only after winning them gave 68%. Three heroic matches overtook a much better season 23% of the time at weight 2 and 53% at weight 3. | Small symmetric weight, recorded in advance. |
-| Who covers another role? | A player covering a second role for a third of matches won 5% against an equal when judged by their usual role, 35% when judged by the role played, and 65% with a bonus per role. | Judge by the role played. The remaining cost of unfamiliarity must be measured. |
-| Can players pick easy matches? | Playing only the easier half gave 77% when difficulty varied widely and 44% when mildly, against 22% for missing matches at random. Comparing with teammates in the same match restored 22%. | Run that comparison as a test. Make it the main result if match difficulty proves material. |
-| How strong can secondary evidence be? | Up to half a standard deviation changed the winner in 13–15% of cases at little cost in merit. Choosing freely within the comparable group changed 69% at 8 matches. | Cap it. The group limit alone is not enough. |
-| How much do weights matter? | Other plausible weights kept the winner about 80% of the time. Replaying the matches kept it 40% at 8 and 67% at 40. | Approve ranges. Better evidence matters more than exact weights. |
+| Is attendance neutral? | Half the field played 10 matches and half 40. The short half won 78% on plain averages if players were equal and 55% if they differed. Pooling toward an assumed spread gave 57% and 39%. The balanced score gave 53% and 48%, without choosing worse winners. | Balanced score. The shorter record of two equal stars still won only 42–48%. |
+| Do sessions matter? | If 20–40% of variation is shared within a session, ignoring it gave short records 60–65%. Counting it gave 53%. | Resample sessions, not matches |
+| Can stopping early pay? | After a strong run, 16–20% with minimums of 5–10 matches and 11% with 20. | The minimum is the main defence |
+| Can easy matches pay? | One of ten equals playing the easier half won 28–63%. Compared with teammates in each match, 10%. | Fixed alternative, or the main result if difficulty proves material. It cannot compare groups who never share a match. |
+| Who bears lost evidence? | With 12 of 20 records lost at random, 2% kept a lead instead of 10%. In 23% of trials the affected player might have been a hidden winner. | A contender needs a minimum of readable evidence, both to win and to block |
+| Is a disputed source safe? | Taking the higher source gave 30–45% where it was wrong. | Never choose a source |
+| Can every role win? | With everything known, the best player won 69–72% whatever their role. On today's fields, 32% for a defender and 19% for a keeper. With one outfield weighting, 56–66%. | Role-specific parts, and no award on today's fields |
+| Do wrong assumptions matter? | Role spreads wrong by 20% cost 4–5 points. Ignoring that attack and passing go together moved keepers from 10% to 8% of awards. If keepers truly differ half as much, the best of them won 48%. | Measure spread and overlap |
+| How many outside players? | With 30 people seen ten times, forwards' share of awards still moved by ±11 points. Matching that with people seen once needs about 107 per role. | See [limitations](#remaining-limitations) |
+| Is the listed role safe? | An average forward listed as a defender won 100% on today's fields, 47% with capped fields, and 0% once defending counted. Listed correctly, 1%. | Check labels. Judge no role before its work is measured. |
+| Is covering a role fair? | One of two equals covering a second role won 5% when judged by usual role, 35% by role played, 50% once the cost is known and 65% with a bonus. | Role played. Measure the cost. |
+| What does a cap reward? | Steady play beat equally good but streaky play 53% of the time with a cap at 3 and 62% at 2. Against rare peaks with the same average, 68% and 82%. | The cap is a value judgement, not a technical detail |
+| How big can decisive weight be? | Three heroic matches overtook a far better season 11% of the time at weight 1.5, 22% at 2 and 53% at 3. Labelling afterwards, or paying only for good matches, gave 18% at weight 2 instead of 10%. | Small, symmetric, recorded first |
+| Do achievements double count? | Added to decisive weight, they gave the player who was present 56% against an equal. A bonus for taking part gave 66%. | Report without points |
+| How often is anyone separated? | With 8 matches each, 0–5%. With 40, 7–32%, and the separated leader was truly best 95–98% of the time. | Expect close results and say so |
+| How wide can weight ranges be? | The leader survived every corner of a ±5% range 88–89% of the time, ±20% 58–59%, and 0.2 to 0.5 only 27%. | Agree narrow ranges, or most awards become reversals |
 
-"Truly best" means the highest underlying level in the simulation. An award for performances
-given can rightly go to someone else, which is why every result states its confidence.
-The scenarios assume mostly normal, independent performances, equal spread of merit in every role,
-disputes unrelated to performance and known reliability. Real results will be less certain.
-They compare methods. They do not calibrate them.
+## Settled by testing
 
-## Alternatives considered
+These are engineering choices. They follow from the Constitution and the tests above.
+Reviewers can check them. They need no preference from the owner.
 
-| Approach | Strength | Weakness | Proposed use |
-|---|---|---|---|
-| Role-adjusted EA rating | Covers every role today | Unpublished formula, repeats goals, [lower on disputed rows](phase-2b.md#attribution) | Comparison only |
-| Points per action | Easy to explain | Favors volume and attacking roles | None |
-| Percentile within role | Robust, readable | Hides how exceptional a performance was. Coarse with few people. | Display |
-| Capped difference from role norm | Fair across roles if norms are good | Needs outside norms | Main result |
-| Full hierarchical model | Handles all uncertainty together | Depends on priors with ten candidates. Hard to explain. | Test in step 6 |
-| Impact on goal difference | Could capture unrecorded defending | Few matches, shared line-ups, AI teammates, relies on team results | None for now |
-| Weights learned from winning | Looks objective | Rewards team success, against Article 4 | None |
-| Peer vote | Sees what data misses | Popularity and attendance bias | Optional for unresolved cases |
-
-Published work supports the caution. [League tables](https://www.bristol.ac.uk/media-library/sites/cmm/migrated/documents/statistical-issues-for-league-tables1.pdf)
-need visible uncertainty. [No single estimate](https://rss.onlinelibrary.wiley.com/doi/abs/10.1111/1467-9868.00135)
-is best for values, spread and ranks at once. [Weight ranges](https://www.sciencedirect.com/science/article/abs/pii/S037722179700163X)
-can replace exact weights by reporting how many of them each candidate wins under.
+- One credit per action. Six separate evidence states. No choosing between disputed sources.
+- Norms from outside the club, by role played, measured after the cap, with their own error
+  carried into the result.
+- Evidence counted per field and per session, kept separate from admission. A session is a run
+  of matches with no gap longer than a fixed length, set before the window opens.
+- Joint confidence, a fixed list of alternatives, no random draws and no dependence on order.
+- Symmetric context, credited once, with the leader reported both with and without it.
 
 ## Decisions for approval
 
-These are value judgements. Data cannot settle them. The [Phase 2 decisions](phase-2.md#decisions-for-approval)
-on dates, categories, forfeits, playing time and data sharing also remain open.
+These are value judgements that data cannot settle. **None is approved.** Recommendations are
+starting points. The [Phase 2 decisions](phase-2.md#decisions-for-approval) on dates, categories,
+forfeits, playing time and data sharing also stay open.
 
-| # | Decision | Recommendation |
-|---|---|---|
-| 1 | What an award recognizes | Performance in the matches played, not estimated ability. This makes the plain average the main result. |
-| 2 | Equal footing between roles | Being equally far above the norm counts the same in every role. |
-| 3 | Universal and position-specific parts | Agree ranges for their balance and contents before anyone sees results, without names attached. |
-| 4 | Decisive matches | Small symmetric weight inside merit, no separate bonus. The owner records the phase before kickoff. Unknown phases count normally. |
-| 5 | Secondary evidence | Collective achievements and adaptability only, capped, within the comparable group. |
-| 6 | No clear leader | Name the leader and state who is comparable. If the result is unresolved, share the award between the names the repeats produce. |
-| 7 | Minimum evidence | Choose an acceptable small-sample advantage, then derive the minimum for each window. Account for noisier roles, since twice the noise needs four times the matches. This replaces the proposed ten. |
-| 8 | Roles without adequate evidence | Hold official awards while any candidate's role cannot be judged. Do not exclude those players or judge them on passing alone. |
-| 9 | Source of role norms | Decide whether research may collect other public clubs. The ten stored matches gave about 2 opposing forwards, 2 midfielders, 0.5 defenders and 0.1 keepers per match. Thirty people per role would take about 60 matches for defenders and 300 for keepers. Opponents are usually seen once, so matching the scenario's precision needs three to four times as many. |
-| 10 | Early exits and unresolved matches | No penalty. Show the count. Check whether the leader would still lead had their own unresolved matches gone poorly, and say so if not. Leaving a bad match then gains little, and nobody else's exits can block an award. |
-| 11 | Freezing the rules | Fix the method and share it with the group before a window opens. Changes apply to the next one. Those choosing weights may also be candidates. |
-
-## Validation required
-
-These are factual questions. Approval cannot replace the evidence. Pass criteria need
-agreement before the data is examined.
-
-| # | Question | Evidence needed | Blocks |
+| # | Decision | Recommendation | Main alternative |
 |---|---|---|---|
-| A | Do recorded actions belong to the player? | [Controlled sessions](in-game-validation.md#what-to-test) with logged control, short and full rosters | Everything |
-| B | Which statistics measure defending and goalkeeping? | Paired screens for tackles, interceptions, blocks, saves and shots faced. None is currently usable. | Any award with a defender or keeper |
-| C | Are role labels right? Is one midfield role enough? | Observed positions against EA's role. Holding and attacking midfielders share one label. | Step 3 |
-| D | What is normal in each role? | Outside players, counted by person. Opponents seen only against this club reflect its strengths, so compare with another source. | Step 3 |
-| E | How reliable is one appearance, by statistic and role? | Repeated appearances, resampled by match | Steps 5 to 7, decision 7 |
-| F | Do different credits share the same action? | An assist is normally also a completed pass, yet the catalogue lists them in separate families. | Step 2 |
-| G | Does difficulty vary by match? | Match-level variation. Opponent ratings are only seen afterwards, so a pre-match source must be found first. | Teammate comparison, opposition strength |
-| H | What does an unfamiliar role cost? | Players observed in several roles, with preferred roles stated in advance | Adaptability |
-| I | Who loses evidence? | Disputes, exits and exclusions by role, person and playing time. Two IDs supplied ten of the 17 surplus rows. | Step 1, minimum evidence |
+| 1 | **Purpose.** What the award recognizes. | Performance in the matches played, ordered by the balanced score | Plain average, which is simpler and favors short records |
+| 2 | **Positional equivalence.** What makes roles equal, which players form the norm, how universal and role-specific parts balance. | Equally unusual for the role counts equally. Agree narrow ranges without names in view. | Separate awards by role |
+| 3 | **Consistency.** How much one extraordinary match may count. | A mild cap | No cap, so peaks count in full |
+| 4 | **Evidence standards.** Acceptable error, minimum evidence per window and role, treatment of exits. | Choose the acceptable advantage, then derive the minimum | A fixed number of matches |
+| 5 | **Cost of lost evidence.** An honest player can lose a lead they earned. | Defer when it could change the winner. Contenders below the readable minimum neither win nor block. | Award the leader and disclose the doubt |
+| 6 | **Unsupported roles.** What happens while a role cannot be judged. | Hold cross-role awards. Use the plausible-value test for single appearances. | Recognition within supported roles only |
+| 7 | **Context.** What counts as decisive, who records it, what a missing record means, the total limit. | The owner records it before kickoff. Unrecorded matches count normally. One small limit for all context. | No context until 3B shows it is recorded reliably |
+| 8 | **Achievements and adaptability** | Report without points. This is the cautious reading of Articles 2 and 4. | A separate capped credit, with decisive weight switched off |
+| 9 | **Resolution.** Confidence level, and what each outcome awards. | Separated: award. Close and stable: award, naming the comparable players. Reversal or not supported: defer. Exact tie: share. | A vote limited to the comparable players |
+| 10 | **Outside research.** Whether to collect other clubs for norms. | Decide after the [3B feasibility result](phase-3b.md#5-role-norms) | Accept role-specific recognition only |
+| 11 | **Governance.** Consent, sharing, appeals, corrections, version freeze, release. | Freeze before a window opens, after independent review. Keep release separate. Those choosing weights may be candidates, so choose before seeing results. | None proposed |
 
 ## Implementation plan
 
-1. **Approve** decisions 1–11 or amend them, after independent review of this proposal.
-2. **3B · Evidence.** Capture sessions for A to C. Add a read-only report of reliability, overlap,
-   role coverage and lost evidence to `validate`. It reports statistics by role, never by player.
-3. **3C · Method in shadow.** Add a versioned methodology file beside the policy and pure
-   functions under `backend/app/judging/`. Read existing evidence, and store nothing. Require
-   approved statistics and norms, otherwise return "not evaluated". Print anonymous labels.
-4. **3D · Blind trial.** Run a finished window with names hidden. Review contributions, tests and
-   exclusions independently. Compare with EA's rating and the group's own view without tuning to them.
-5. **3E · First award.** Freeze the version, then open a future window. Trial a month before
-   relying on a season.
+1. **Review** this version. Phase 3B can proceed meanwhile, because it changes no rule.
+2. **3B · Evidence.** Follow the [plan](phase-3b.md). Declare each test and its failure rule first.
+3. **3C · Method on synthetic data**, after decisions 1–9. Add pure functions under
+   `backend/app/judging/` and a versioned methodology file. Use no real players until the
+   evidence passes review. Until then the only real result is "not supported".
+4. **3D · Blind trial.** Freeze first. Use a finished, unseen window with names hidden. Keep a
+   private manifest of inputs, corrections, seeds and versions.
+5. **3E · First award**, on a future window, after a separate release by the owner.
 
-Tests for 3C, from the Constitution:
+3C must show, with every step combined on synthetic data:
 
-- Appearances at a player's own average never change merit. Results alone never change it either.
-- Adding an overlapping count, renaming players or relabelling a match afterwards changes nothing.
-- Replacing unknown with zero is detected. Disputed values never appear as credit.
-- Equal synthetic players win equally often in every role and at every attendance above the
-  minimum, within an agreed tolerance.
+- Equal players win equally often in every role, at every admitted attendance and under any
+  order of names, within the agreed tolerance.
+- Adding an overlapping count, relabelling a match afterwards or renaming players changes nothing.
+- Deleting records never improves a player's outcome beyond the agreed tolerance.
+- Unknown replaced by zero is detected. Disputed values never appear as credit.
+- Role switches within a match, safe passing, shot padding, correlated skills and changing
+  line-ups are covered, along with the cases above.
 
-## What remains unresolved
+## Remaining limitations
 
-- **Equal merit across roles is an assumption.** If the average keeper a player is compared with
-  is stronger than the average forward, role norms hide it.
-- **Unrecorded work stays invisible.** Positioning, marking and organization have no statistic, so
-  quiet defending may be undervalued even with validated counts.
-- **Opportunity is only partly neutral.** Chances depend on teammates and tactics. Compare rates
-  with volumes, since rates reward safe play and volumes reward padding. Whoever missed a
-  promotion for personal reasons cannot share its credit. The cap limits this and does not remove it.
-- **Ten candidates are few.** Better methods cannot create separation that the matches do not contain.
+- **Personal attribution is unverified.** Everything else depends on it.
+- **Norms may be out of reach.** At the stored rate, 107 people seen once would take about 50
+  matches for forwards or midfielders, 214 for defenders and 1,070 for keepers. The first
+  version said 60 for defenders and 300 for keepers, which was wrong. Ten matches make even
+  these rough.
+- **Reliability is barely known.** The stored rating gives 0.20, or 0.12–0.28 when one person or
+  match is left out. Without disputed rows it gives 0.15, and passing drops from 0.62 to 0.05.
+  A lasting recording error looks exactly like skill. With ten people, even 100 matches each
+  would leave a true 0.20 looking like anything from 0.08 to 0.32.
+- **Equal merit across roles is an assumption.** If ordinary keepers are better than ordinary
+  forwards, role norms hide it. Unrecorded work such as marking stays invisible.
+- **The balanced score depends on who is a candidate.** Withdrawing one other candidate changed
+  the leader in about 1% of trials. Fix the list by an agreed rule.
+- **Opportunity is only partly neutral.** Chances depend on teammates and tactics. Someone who
+  missed a promotion for personal reasons gains no decisive weight, and loses nothing.
+- **The simulations are simple.** Performances are mostly normal and their noise is known. They
+  compare methods and expose weaknesses. They calibrate nothing.
+- **Ten candidates are few.** No method creates separation that the matches do not contain.
+
+Background: [visible uncertainty in league tables](https://www.bristol.ac.uk/media-library/sites/cmm/migrated/documents/statistical-issues-for-league-tables1.pdf),
+[estimating values and ranks together](https://rss.onlinelibrary.wiley.com/doi/abs/10.1111/1467-9868.00135),
+[joint comparisons of ranks](https://doi.org/10.1093/restud/rdad006),
+[sensitivity analysis for missing data](https://www.nationalacademies.org/read/12955/chapter/7).
