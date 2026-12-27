@@ -1,7 +1,9 @@
 """Classification and the evidence report on collected data, using PostgreSQL."""
 
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import app.main as cli
 import httpx
@@ -12,7 +14,8 @@ from app.judging.classification import category, classify_club, completion, curr
 from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
 from app.judging.participation import assess
-from app.judging.policy import DEFAULT_POLICY, Policy, load_policy
+from app.judging.policy import DEFAULT_POLICY, MatchKey, Policy, load_policy
+from app.judging.statistics import CATALOGUE
 from factories import CLUB_ID, LEAGUE_LOSS, LEAGUE_WIN, OPPONENT_ID, match, player
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -216,7 +219,7 @@ def test_evidence_report_counts_without_ranking(promoted, engine):
     assert [p["player_id"] for p in report["players"]] == [1, 2]
     first = report["players"][0]
     assert first["appearances"] == {"eligible": 5}
-    assert (first["enough_evidence"], first["equivalent_full_matches"]) == (False, 5.0)
+    assert first["equivalent_full_matches"] == 5.0
     again = evidence_report(engine, promoted, PROPOSAL)
     assert again["input_fingerprint"] == report["input_fingerprint"]
     text = json.dumps(report, default=str)
@@ -226,23 +229,69 @@ def test_evidence_report_counts_without_ranking(promoted, engine):
 def judge(policy, raw=None, **changes):
     raw = raw or player()
     facts = {"played_at": NOW, "category": "league", "completion": "completed", "clock": 5400}
+    facts["match_key"] = MatchKey("test", "platform", "1")
     facts |= {"seconds": int(raw["secondsPlayed"]), "participation": assess(raw, 5400)} | changes
     return policy.judge_appearance(**facts)
 
 
+def test_pilot_exclusion_survives_custom_policy_replay_and_revision(
+    collector, ea, engine, settings, monkeypatch
+):
+    latest = ea.responses[LEAGUE][0]
+    key = MatchKey(settings.ea_game_edition, settings.ea_platform, latest["matchId"])
+    fingerprint = PROPOSAL.fingerprint
+    digest = hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    monkeypatch.setattr("app.judging.policy.PILOT_DIGEST", digest)
+    assert PROPOSAL.fingerprint != fingerprint
+    assert key._replace(platform="other").award_exclusion is None
+    assert key._replace(edition="other").award_exclusion is None
+    assert judge(PROPOSAL, match_key=key, category=None) == ("excluded", "technical_pilot")
+    latest["players"][CLUB_ID]["502"].update(secondsPlayed="0", userResult="11")
+    collector.run()
+    club = configured_club(engine, settings)
+    custom = Policy(name="all", status="proposal")
+    for revision in (False, True):
+        if revision:
+            del latest["players"][CLUB_ID]["502"]
+        collector.run()
+        report = evidence_report(engine, club, custom)
+        ordinary, pilot = report["matches"]
+        assert ordinary["award_exclusion"] is None
+        assert pilot["award_exclusion"] == "technical_pilot"
+        assert len(pilot["participants"]) == 2
+        assert all(p["verdict"] == "excluded" for p in pilot["participants"])
+        for person in report["players"]:
+            assert person["appearances"] == {"eligible": 1, "excluded": 1}
+            assert person["not_counted"] == {"technical_pilot": 1}
+        if not revision:
+            assert report["players"][1]["possible_early_exits"] == 1
+            assert pilot["participants"][1]["participation"] == "unrecorded"
+
+
 def test_policy_separates_excluded_from_undecided():
     assert judge(PROPOSAL) == ("eligible", None)
-    assert judge(PROPOSAL, player(secondsPlayed="0")) == ("excluded", "did_not_play")
-    assert judge(PROPOSAL, player(secondsPlayed="600"))[0] == "excluded"
+    # Zero seconds is missing evidence. It proves neither absence nor a poor performance.
+    assert judge(PROPOSAL, player(secondsPlayed="0")) == ("undecided", "no_playing_time_recorded")
     assert judge(PROPOSAL, category="friendly") == ("excluded", "category_not_included")
     assert judge(PROPOSAL, category=None)[0] == "undecided"
-    assert judge(PROPOSAL, completion="club_forfeit", clock=600)[1] == "forfeited_too_early"
-    assert judge(PROPOSAL, completion="club_forfeit", clock=4000)[0] == "eligible"
     assert judge(PROPOSAL, seconds=None)[0] == "undecided"
     period = PROPOSAL.model_copy(update={"period_start": NOW + timedelta(days=1)})
     assert judge(period) == ("excluded", "outside_period")
     open_policy = Policy(name="empty", status="proposal")
     assert judge(open_policy, category="friendly", completion=None)[0] == "eligible"
+
+
+def test_early_endings_and_short_play_count_unless_a_test_filters_them():
+    short, left_early = player(secondsPlayed="600"), player(secondsPlayed="600", userResult="6")
+    for ending in ("completed", "club_forfeit", "opponent_forfeit", None):
+        assert judge(PROPOSAL, short, completion=ending, clock=600) == ("eligible", None)
+        assert judge(PROPOSAL, left_early, completion=ending) == ("eligible", None)
+    limits = {"minimum_forfeit_seconds": 2700, "minimum_player_seconds": 900}
+    filtered = PROPOSAL.model_copy(update=limits)
+    assert judge(filtered, short) == ("excluded", "too_little_playing_time")
+    assert judge(filtered, completion="club_forfeit", clock=600)[1] == "forfeited_too_early"
+    assert judge(filtered, completion="club_forfeit", clock=4000)[0] == "eligible"
+    assert judge(filtered, completion=None) == ("undecided", "completion_unknown")
 
 
 def test_policy_files_are_strict(tmp_path):
@@ -253,8 +302,27 @@ def test_policy_files_are_strict(tmp_path):
     path.write_text('name = "x"\nstatus = "approved"\n')
     with pytest.raises(ValueError, match="must decide"):
         load_policy(path)
-    changed = PROPOSAL.model_copy(update={"minimum_appearances": 11})
+    path.write_text('name = "x"\nstatus = "proposal"\nminimum_appearances = 10\n')
+    with pytest.raises(ValueError, match="minimum_appearances"):
+        load_policy(path)
+    changed = PROPOSAL.model_copy(update={"minimum_player_seconds": 1})
     assert changed.fingerprint != PROPOSAL.fingerprint
+
+
+def test_a_policy_is_complete_with_a_period_and_categories():
+    assert (PROPOSAL.status, PROPOSAL.categories) == ("proposal", {"league", "playoff"})
+    window = {"period_start": NOW, "period_end": NOW + timedelta(days=31)}
+    approved = Policy(name="x", status="approved", categories=["league", "playoff"], **window)
+    assert approved.undecided == []
+    with pytest.raises(ValueError, match="categories"):
+        Policy(name="x", status="approved", **window)
+    for change in (
+        {"categories": ["friendly"]},
+        {"minimum_player_seconds": 1},
+        {"minimum_forfeit_seconds": 2},
+    ):
+        with pytest.raises(ValueError, match="approved coverage"):
+            Policy.model_validate(approved.model_dump() | change)
 
 
 def test_policy_identity_distinguishes_no_filter_from_empty_selection():
@@ -284,6 +352,14 @@ def test_misleading_observations_are_refused(raw):
 
 def test_free_form_observations_are_still_accepted():
     check_observation({"division": 4, "note": "from the season screen"}, NOW)
+
+
+def test_documented_pilot_declaration_can_be_saved():
+    plan = (Path(__file__).parents[2] / "docs" / "phase-3b.md").read_text(encoding="utf-8")
+    declaration = json.loads(plan.split("```json")[1].split("```")[0])
+    observation = check_observation(declaration, datetime(2027, 1, 1, tzinfo=UTC))
+    assert (observation.phase, observation.screens) == ("league", {})
+    assert set(declaration["pilot"]["statistics"]) <= {s.name for s in CATALOGUE}
 
 
 def test_commands(promoted, engine, monkeypatch, capsys, database_url, tmp_path):

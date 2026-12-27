@@ -20,14 +20,15 @@ from app.db.models import (
 from app.ea.parsing import missing_and_invalid, player_statistics
 from app.judging.classification import RULE_VERSION, compare_classifications
 from app.judging.participation import assess, human_players, match_clock, measure
-from app.judging.policy import ELIGIBLE, UNDECIDED, Policy
+from app.judging.policy import ELIGIBLE, EXCLUDED, UNDECIDED, MatchKey, Policy
 from app.judging.statistics import FINGERPRINT, VERIFIED
 
 NOTICE = (
     "Coverage only. No scores, no ranking. Phases are retrospective and can depend on later "
     "results. Opponent observations are post-match. Neither is pre-match evidence. "
-    "Eligibility and enough_evidence refer only to the selected appearance filters. "
-    "Clock shares use the longest observed duration. Conflicts never invalidate an entire role. "
+    "Eligible means admitted by the policy. It does not mean the evidence is sufficient. "
+    "Human counts use positive recorded time only. Clock shares use the longest observed duration. "
+    "History includes exclusions. Exit flags include zero-time rows and remain unconfirmed. "
     "Measurements show exact internal agreement only. Individual attribution is unverified. "
     "An inflated row denotes a pass surplus, not a known cause. Never credit disputed counts."
 )
@@ -96,9 +97,11 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                     ),
                 }
             per_player = []
+            key = MatchKey(match.edition, match.platform, match.ea_match_id)
             matches.append(
                 {
                     "ea_match_id": match.ea_match_id,
+                    "award_exclusion": key.award_exclusion,
                     "played_at": match.played_at,
                     "result": view.result,
                     **described,
@@ -112,7 +115,7 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
             )
             inputs.append(
                 [
-                    match.ea_match_id,
+                    key,
                     match.content_hash,
                     view.result,
                     described,
@@ -126,13 +129,16 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                 inputs.append([stats.player_id, ea_player_id, stats.raw])
                 player = players.setdefault(stats.player_id, _PlayerEvidence())
                 if not isinstance(squad, dict) or squad.get(ea_player_id) != stats.raw:
-                    player.appearances[UNDECIDED] += 1
-                    player.excluded["absent_from_current_revision"] += 1
+                    verdict = EXCLUDED if key.award_exclusion else UNDECIDED
+                    reason = key.award_exclusion or "absent_from_current_revision"
+                    player.appearances[verdict] += 1
+                    player.excluded[reason] += 1
                     per_player.append(
                         {
                             "player_id": stats.player_id,
-                            "verdict": UNDECIDED,
-                            "reason": "absent_from_current_revision",
+                            "verdict": verdict,
+                            "reason": reason,
+                            "absent_from_current_revision": True,
                         }
                     )
                     continue
@@ -140,6 +146,7 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                     player.gamertag = tag
                 participation = assess(stats.raw, clock)
                 verdict, reason = policy.judge_appearance(
+                    match_key=key,
                     played_at=match.played_at,
                     category=described.get("category", {}).get("value"),
                     completion=described.get("completion", {}).get("value"),
@@ -194,7 +201,7 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
         "classification_needed": bool(pending),
         "coverage": _coverage(matches),
         "players": [
-            {"player_id": player_id, **player.report(policy)}
+            {"player_id": player_id, **player.report()}
             for player_id, player in sorted(players.items())
         ],
         "matches": matches,
@@ -234,7 +241,7 @@ class _PlayerEvidence:
         self.appearances[verdict] += 1
         if reason:
             self.excluded[reason] += 1
-        if participation.status == "played" and participation.left_early:
+        if participation.left_early:
             self.left_early += 1
         if verdict != ELIGIBLE:
             return
@@ -247,15 +254,13 @@ class _PlayerEvidence:
         self.missing.update(missing)
         self.invalid.update(invalid)
 
-    def report(self, policy: Policy) -> dict[str, Any]:
-        minimum = policy.minimum_appearances
+    def report(self) -> dict[str, Any]:
         return {
             "gamertag": self.gamertag,
             "appearances": self.appearances,
             "not_counted": self.excluded,
             "possible_early_exits": self.left_early,
             "equivalent_full_matches": round(self.full_matches, 2),
-            "enough_evidence": None if minimum is None else self.appearances[ELIGIBLE] >= minimum,
             "roles": self.roles,
             "phases": self.phases,
             "statistics": self.statistics,

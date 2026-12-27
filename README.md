@@ -13,10 +13,12 @@ untested.
 | Every statistic, its status and its limits | [Statistical inventory](docs/data-inventory.md) |
 | Confirming statistics during your own matches | [In-game procedure](docs/in-game-validation.md) |
 | Principles that govern all judging | [Judging Constitution](docs/judging-constitution.md) |
-| Classification evidence, decisions awaiting approval | [Phase 2 findings](docs/phase-2.md) |
+| Approved judging policy, open decisions, prerequisites for scoring | [Methodology](docs/judging-methodology.md) |
+| Classification evidence | [Phase 2 findings](docs/phase-2.md) |
 | Statistics evidence, readiness for judging | [Phase 2B notes](docs/phase-2b.md) |
-| Proposed judging method, decisions awaiting approval | [Phase 3A proposal](docs/phase-3a.md) |
+| Simulations behind the methodology | [Phase 3A research](docs/phase-3a.md) |
 | Evidence still needed, how to collect it | [Phase 3B plan](docs/phase-3b.md) |
+| Proposed private application, awaiting approval | [Proposal](docs/private-app.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup
@@ -61,7 +63,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
 | `classify` | Classify stored matches offline after collection or baseline changes. Appends changes to conclusions, evidence or rule version. |
 | `validate [--template FILE [--match ID] [--statistics NAME ...]]` | Compare stored rows and recorded screens privately. With `--template`, write a blank form for one match, optionally limited to selected fields. |
-| `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the proposed evidence rules](backend/app/judging/policy.toml) or your own copy. |
+| `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the evidence policy](backend/app/judging/policy.toml) or your own copy. |
 
 `collect` and `backfill` exit 1 for failed or partial cycles. An overlapping run skips
 and exits 0. A missing leaderboard entry is recorded as `not_found` and can coexist with

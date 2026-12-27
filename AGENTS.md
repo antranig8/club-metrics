@@ -24,10 +24,10 @@ as an import of this file. Change a rule at its source.
 | Task | Start here |
 |---|---|
 | Run, configure, troubleshoot | [README](README.md), `backend/app/main.py` |
-| Verify phase status, open decisions | [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md), [Phase 2B](docs/phase-2b.md), [Phase 3A](docs/phase-3a.md), [Phase 3B](docs/phase-3b.md) |
+| Verify phase status | [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md), [Phase 2B](docs/phase-2b.md), [Phase 3A](docs/phase-3a.md), [Phase 3B](docs/phase-3b.md) |
 | Check what a statistic means and whether it is usable | [Statistical inventory](docs/data-inventory.md) |
 | Change boundaries or plan phases | [Architecture](ARCHITECTURE.md) |
-| Decide anything about judging | [Constitution](docs/judging-constitution.md), then [Phase 2 findings](docs/phase-2.md) and the [proposed methodology](docs/phase-3a.md) |
+| Decide anything about judging, find open decisions | [Constitution](docs/judging-constitution.md), then the [methodology](docs/judging-methodology.md) |
 | Change classification or evidence rules | `backend/app/judging/`, `backend/tests/test_{progression,judging,participation}.py` |
 | Change a statistic or its status | `backend/app/judging/{statistics,validation}.py`, `backend/tests/test_validation.py`, and the inventory |
 | Change a judging simulation or the readiness report | `scripts/*.py`, `backend/tests/test_scripts.py`, [Phase 3A](docs/phase-3a.md), [Phase 3B](docs/phase-3b.md) |
@@ -48,6 +48,7 @@ as an import of this file. Change a rule at its source.
   [Verification criteria](docs/in-game-validation.md#how-much-is-enough) remain proposals.
   Require review before promotion. Never substitute sources or infer personal credit from agreement.
 - Keep inferred competition state and judging policy out of ingestion. Leave uncertain facts
-  unknown. Record evidence and obtain agreement before implementing ranking rules.
+  unknown. Record owner decisions only in the [methodology](docs/judging-methodology.md). Its
+  [prerequisites](docs/judging-methodology.md#prerequisites-for-scoring) gate any ranking rule.
 - Run the relevant checks in [README](README.md). Report skipped checks separately,
   especially PostgreSQL, live EA, container and deployment checks.

@@ -46,9 +46,9 @@ def test_named_statistics_are_checked_against_events(raw, expected):
     assert assess(raw, 5400).statistics == expected
 
 
-def test_not_playing_differs_from_unknown_and_from_zero_output():
+def test_unrecorded_time_differs_from_unknown_and_from_zero_output():
     absent = assess(player(secondsPlayed="0", rating="3.00"), 5400)
-    assert (absent.status, absent.statistics) == ("not_played", "none")
+    assert (absent.status, absent.statistics) == ("unrecorded", "none")
     unknown = assess(player(secondsPlayed=None), 5400)
     assert (unknown.status, unknown.clock_share) == ("unknown", None)
     partial = assess(with_events(secondsPlayed="2700", userResult="6"), 5400)
@@ -81,7 +81,7 @@ def test_uncertain_exit_and_unrelated_events_do_not_verify_low_output():
     raw = with_events("6:4", "", userResult="?", **dict.fromkeys(NAMED, "0"))
     assert assess(raw, 5400).statistics == "unchecked"
     assert assess(raw, 5400).left_early is None
-    assert assess(player(secondsPlayed="0", userResult="6"), 5400).left_early is None
+    assert assess(player(secondsPlayed="0", userResult="6"), 5400).left_early is True
 
 
 def test_conflicts_are_local_to_a_field_and_do_not_depend_on_role():

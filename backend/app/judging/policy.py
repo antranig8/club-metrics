@@ -5,7 +5,7 @@ import json
 import tomllib
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from pydantic import (
     AwareDatetime,
@@ -22,10 +22,26 @@ from app.judging.participation import Participation
 DEFAULT_POLICY = Path(__file__).with_name("policy.toml")
 
 ELIGIBLE, EXCLUDED, UNDECIDED = "eligible", "excluded", "undecided"
+REQUIRED = ("period_start", "period_end", "categories")
+
+# Owner's single technical pilot. Use the stable Match unique key, never a local row,
+# date, lineup, manual note or revisable content hash. Keep the raw ID out of Git.
+PILOT_DIGEST = "e45df332ff6ba06e183c0a77ddf9e32643eae6d3229b0573d603d090a2fdb3fb"
+
+
+class MatchKey(NamedTuple):
+    edition: str
+    platform: str
+    ea_match_id: str
+
+    @property
+    def award_exclusion(self) -> str | None:
+        digest = hashlib.sha256(json.dumps(self).encode()).hexdigest()
+        return "technical_pilot" if digest == PILOT_DIGEST else None
 
 
 class Policy(BaseModel):
-    """None means the decision has not been made."""
+    """None means no filter. For a required field it means the decision has not been made."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -34,11 +50,10 @@ class Policy(BaseModel):
     period_start: AwareDatetime | None = None
     period_end: AwareDatetime | None = None  # Exclusive.
     categories: frozenset[Literal["league", "playoff", "friendly"]] | None = None
-    # A match that a side did not finish counts once this much had been played.
+    # For testing whether short play distorts evidence. Approved policy has no minimum time, and
+    # none may be added without validation. No appearance count can decide sufficiency.
     minimum_forfeit_seconds: Annotated[StrictInt, Field(ge=0)] | None = None
     minimum_player_seconds: Annotated[StrictInt, Field(ge=0)] | None = None
-    # Below this, a player's evidence is reported as insufficient. It never adds merit.
-    minimum_appearances: Annotated[StrictInt, Field(gt=0)] | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "Policy":
@@ -46,16 +61,23 @@ class Policy(BaseModel):
             raise ValueError("period_start must be before period_end")
         if self.status == "approved" and self.undecided:
             raise ValueError(f"an approved policy must decide: {', '.join(self.undecided)}")
+        if self.status == "approved" and (
+            self.categories != {"league", "playoff"}
+            or self.minimum_forfeit_seconds is not None
+            or self.minimum_player_seconds is not None
+        ):
+            raise ValueError("approved coverage requires league and playoff without time limits")
         return self
 
     @property
     def undecided(self) -> list[str]:
-        return [name for name in type(self).model_fields if getattr(self, name) is None]
+        return [name for name in REQUIRED if getattr(self, name) is None]
 
     @property
     def fingerprint(self) -> str:
         """Identifies the rules themselves, whatever the file's layout or comments."""
         rules = self.model_dump(mode="json")
+        rules["technical_pilot"] = PILOT_DIGEST
         if self.categories is not None:
             rules["categories"] = sorted(self.categories)
         return hashlib.sha256(json.dumps(rules, sort_keys=True).encode()).hexdigest()
@@ -68,6 +90,7 @@ class Policy(BaseModel):
     def judge_appearance(
         self,
         *,
+        match_key: MatchKey,
         played_at: datetime,
         category: str | None,
         completion: str | None,
@@ -76,8 +99,8 @@ class Policy(BaseModel):
         participation: Participation,
     ) -> tuple[str, str | None]:
         """Whether an appearance counts as evidence, and the reason if it does not."""
-        if participation.status == "not_played":
-            return EXCLUDED, "did_not_play"
+        if reason := match_key.award_exclusion:
+            return EXCLUDED, reason
         if not self.in_period(played_at):
             return EXCLUDED, "outside_period"
         if self.categories is not None:
@@ -90,6 +113,8 @@ class Policy(BaseModel):
                 return UNDECIDED, "completion_unknown"
             if clock < self.minimum_forfeit_seconds:
                 return EXCLUDED, "forfeited_too_early"
+        if participation.status == "unrecorded":
+            return UNDECIDED, "no_playing_time_recorded"
         if seconds is None:
             return UNDECIDED, "playing_time_unknown"
         if self.minimum_player_seconds is not None and seconds < self.minimum_player_seconds:

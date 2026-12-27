@@ -10,14 +10,16 @@ Only the last belongs in `screens`. Unknowns and missed captures matter.
    record. Keep a log of every planned capture, even when nobody can record it.
    Pick a recorder and obtain permission. Keep files in ignored `private/` storage.
 2. Record the UTC time, season, division, phase and points before kickoff and after
-   play. Note who controls extra players, substitutions, role switches, disconnects
+   play. Note who is on "Any" and controls AI teammates, substitutions, role switches, disconnects
    and their minutes. Preserve final score and opponent privately for matching.
-3. Record the post-match performance tabs before leaving the lobby. A short video
+3. Record **every** post-match performance tab before leaving the lobby, with the clock time.
+   Ask whether anyone left or lost connection. A short video
    covering the planned fields is enough. Capture all consenting participants in
-   the plan, including zeros. Start with one small batch to test feasibility.
+   the plan, including zeros. Start with the [single-match pilot](phase-3b.md#first-batch).
 4. With the local database running, collect once if needed. Check the latest match
    time. EA only exposes a recent window. Create a blank form **before** looking
-   at API values. These commands run from the repository root.
+   at API values, including any `evidence` or `validate` report. These commands run
+   from the repository root.
 
    ```sh
    uv run --frozen club-metrics collect
@@ -33,7 +35,9 @@ Only the last belongs in `screens`. Unknowns and missed captures matter.
    recording and describe switches in notes. Leave an unknown role null.
    Enter whole numbers including genuine zeros. Leave unseen or unreadable counts
    null. Record new labels literally under `other`, for example `"Key Passes": 3`.
-   A new label is discovery evidence only.
+   A new label is discovery evidence only. If the phase was seen before kickoff, add
+   `"matches": {"MATCH_ID": "league"}` with that phase. Until later collections confirm
+   the order of matches, only this links a phase to the newest match.
 6. Save the transcription, then compare locally.
 
    ```sh
