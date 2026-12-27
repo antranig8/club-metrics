@@ -158,6 +158,39 @@ def test_blocked_cycle_stops_calling_ea(collector, ea):
     assert result.endpoint_results[LEAGUE]["status"] == "skipped"
 
 
+@pytest.mark.parametrize(
+    ("status", "pause", "attempts"), [(401, 900, 1), (403, 900, 1), (503, 7, 3)]
+)
+def test_final_retry_after_pauses_the_whole_cycle(collector, ea, status, pause, attempts):
+    endpoint = "clubs/overallStats"
+    ea.responses[endpoint] = httpx.Response(status, headers={"Retry-After": str(pause)})
+    result = collector.run()
+    assert result.blocked and result.retry_after == pause
+    assert ea.requests == ["clubs/info", *([endpoint] * attempts)]
+    assert result.endpoint_results[LEAGUE]["status"] == "skipped"
+
+
+def test_stop_during_retry_interrupts_collection_without_more_requests(engine, ea, settings, db):
+    ea.responses["clubs/overallStats"] = httpx.Response(429, headers={"Retry-After": "30"})
+    waits = []
+
+    def request_stop(delay):
+        waits.append(delay)
+        return True
+
+    client = EAClient("common-gen5", transport=ea.transport, sleep=request_stop)
+    try:
+        result = Collector(engine, client, settings).run()
+    finally:
+        client.close()
+    assert waits == [30]
+    assert ea.requests == ["clubs/info", "clubs/overallStats"]
+    assert result.status == "interrupted" and not result.matches_synced and not result.blocked
+    [run] = rows(db, IngestionRun)
+    assert run.status == "interrupted" and run.finished_at is not None
+    assert run.endpoint_results["clubs/overallStats"]["attempts"] == 1
+
+
 def test_unknown_club_fails_without_creating_it(collector, ea, db):
     ea.responses["clubs/info"] = httpx.Response(500, text="CLUBS_ERR_INVALID_CLUB_ID")
     assert collector.run().status == "failed"
@@ -425,15 +458,25 @@ def test_missing_name_is_unknown_and_can_be_filled_by_an_older_match(collector, 
     assert rows(db, ClubMembership)[0].is_active is True
 
 
-def test_unusable_progression_does_not_confirm_a_snapshot(collector, ea, db, clock):
+@pytest.mark.parametrize("bad_count", ["?", "-1"])
+def test_unusable_progression_does_not_confirm_a_snapshot(collector, ea, db, clock, bad_count):
     collector.run()
     first = clock.now
     clock.advance(300)
-    ea.responses["clubs/overallStats"] = [{"clubId": CLUB_ID, "gamesPlayed": "?"}]
+    ea.responses["clubs/overallStats"] = [{"clubId": CLUB_ID, "gamesPlayed": bad_count}]
     result = collector.run()
     assert result.matches_synced and result.status == "partial"
     overall = [s for s in rows(db, ClubSnapshot) if s.source_endpoint == "clubs/overallStats"]
     assert len(overall) == 1 and overall[0].last_observed_at == first
+
+
+def test_progression_keeps_valid_fields_and_raw_negative_counts(collector, ea, db):
+    raw = ea.responses["clubs/overallStats"][0]
+    raw.update(wins="-1", promotions="-3", wstreak="-5")
+    collector.run()
+    overall = db.scalar(select(ClubSnapshot).filter_by(source_endpoint="clubs/overallStats"))
+    assert overall.raw == raw and overall.games_played == 100
+    assert overall.wins is overall.promotions is overall.win_streak is None
 
 
 def test_no_reverse_gap_for_late_match(collector, ea):

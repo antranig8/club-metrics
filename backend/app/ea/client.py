@@ -56,13 +56,17 @@ class EABlockedError(EAError):
     """EA refused access or is rate limiting: stop calling it for now."""
 
 
+class EAInterruptedError(EAError):
+    """The worker requested shutdown during a retry wait."""
+
+
 class EAClient:
     def __init__(
         self,
         platform: str,
         *,
         transport: httpx.BaseTransport | None = None,
-        sleep: Callable[[float], Any] = time.sleep,
+        sleep: Callable[[float], bool | None] = time.sleep,
         max_attempts: int = 3,
         base_delay: float = 1.0,
         max_delay: float = 30.0,
@@ -164,9 +168,13 @@ class EAClient:
                         raise EASchemaError(
                             f"{endpoint}: response is not JSON", status_code=200, attempts=attempt
                         ) from exc
+                retry_after = parse_retry_after(response.headers.get("Retry-After"))
                 if status in (401, 403):
                     raise EABlockedError(
-                        f"{endpoint}: {problem}", status_code=status, attempts=attempt
+                        f"{endpoint}: {problem}",
+                        status_code=status,
+                        attempts=attempt,
+                        retry_after=retry_after,
                     )
                 # EA reports unknown clubs as HTTP 500; repeating the request cannot help.
                 if "CLUBS_ERR_INVALID_CLUB_ID" in response.text:
@@ -179,11 +187,11 @@ class EAClient:
                     raise EARequestError(
                         f"{endpoint}: {problem}", status_code=status, attempts=attempt
                     )
-                retry_after = parse_retry_after(response.headers.get("Retry-After"))
 
             too_long = retry_after is not None and retry_after > self._max_delay
             if attempt == self._max_attempts or too_long:
-                error = EABlockedError if status == 429 or too_long else EAUnavailableError
+                # A final positive Retry-After still applies to other endpoints this cycle.
+                error = EABlockedError if status == 429 or retry_after else EAUnavailableError
                 raise error(
                     f"{endpoint}: {problem} after {attempt} attempt(s)",
                     status_code=status,
@@ -193,7 +201,12 @@ class EAClient:
             ceiling = min(self._max_delay, self._base_delay * 2 ** (attempt - 1))
             delay = max(random.uniform(ceiling / 2, ceiling), retry_after or 0)
             log.warning("%s: %s, retrying in %.1fs", endpoint, problem, delay)
-            self._sleep(delay)
+            if self._sleep(delay):
+                raise EAInterruptedError(
+                    f"{endpoint}: shutdown during retry wait",
+                    status_code=status,
+                    attempts=attempt,
+                )
         raise AssertionError("unreachable")
 
 

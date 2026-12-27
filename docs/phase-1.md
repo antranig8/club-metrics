@@ -6,8 +6,9 @@ The current sample cannot support defensible rankings. See the [verified invento
 for field mappings and coverage.
 
 The initial review compared Claude's untracked implementation with the plan at
-`f40f940`. The corrected collector was committed as `553d1fc` and its tests and CI
-as `ef8299b`. The Phase 1 pull request records final review and hosted validation.
+`f40f940`. The collector was committed as `553d1fc` and its tests and CI as
+`ef8299b`. [PR #1](https://github.com/antranig8/club-metrics/pull/1) records the
+final reviewed revision and hosted validation.
 
 ## Findings and corrections
 
@@ -20,7 +21,13 @@ as `ef8299b`. The Phase 1 pull request records final review and hosted validatio
 | Medium | Late matches produced backward gap intervals. Empty progression records could look fresh. Long refusal streaks could overflow. | Check forward time order, reject unusable progression and bound exponential backoff. Regression tests cover each case. |
 | Efficiency | Unchanged windows attempted an insert and row lock per match. | Compare hashes once per club/category. Four forced replays fell from 281 SQL statements to 116 and from 53 match insert attempts to zero. |
 
-## Independent verification
+The independent PR review found two more issues in `8f6b82a`. Shutdown during a retry
+could send another request early, and some final responses lost their requested pause.
+Cancellation now interrupts the run and explicit waits carry over to the worker. Negative
+progression counters now remain unknown and cannot confirm a snapshot by themselves.
+Six additional regression cases failed before these fixes and passed afterward.
+
+## Initial local verification
 
 - **87 tests passed** on Windows, Python 3.12.14 and PostgreSQL 16.15, including the
   opt-in live test. Seven targeted database regressions failed on the original code

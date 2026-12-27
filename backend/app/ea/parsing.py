@@ -70,7 +70,7 @@ def to_flag(value: Any) -> bool | None:
     return {0: False, 1: True}.get(to_int(value))
 
 
-def _count(value: Any) -> int | None:
+def to_count(value: Any) -> int | None:
     number = to_int(value)
     return number if number is not None and number >= 0 else None
 
@@ -158,7 +158,7 @@ def _parse_club(
         opponent = {}
     details = opponent.get("details")
 
-    goals_for, goals_against = _count(club.get("goals")), _count(club.get("goalsAgainst"))
+    goals_for, goals_against = to_count(club.get("goals")), to_count(club.get("goalsAgainst"))
     if goals_for is None or goals_against is None:
         warnings.append("unusable score")
 
@@ -209,7 +209,7 @@ def _parse_players(entries: Any, warnings: list[str]) -> list[ParsedPlayer]:
             warnings.append("unusable player entry")
             continue
         stats: dict[str, Any] = {
-            column: _count(raw.get(key)) for column, key in _PLAYER_INTEGERS.items()
+            column: to_count(raw.get(key)) for column, key in _PLAYER_INTEGERS.items()
         }
         stats |= {column: to_flag(raw.get(key)) for column, key in _PLAYER_FLAGS.items()}
         stats["rating"] = to_rating(raw.get("rating"))

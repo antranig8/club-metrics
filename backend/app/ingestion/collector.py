@@ -13,25 +13,25 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import Settings
 from app.db.models import Club, ClubSnapshot, IngestionRun, PlayerStatSnapshot
 from app.db.session import advisory_lock
-from app.ea.client import MATCH_TYPES, EABlockedError, EAClient, EAError
-from app.ea.parsing import MatchParseError, ParsedMatch, parse_match, to_int
+from app.ea.client import MATCH_TYPES, EABlockedError, EAClient, EAError, EAInterruptedError
+from app.ea.parsing import MatchParseError, ParsedMatch, parse_match, to_count, to_int
 from app.ingestion import store
 
 log = logging.getLogger(__name__)
 
 # ClubSnapshot columns and the EA fields that fill them, shared by both progression endpoints.
 _PROGRESSION_FIELDS = {
-    "division_code": "currentDivision",
-    "leaderboard_points": "points",
-    "games_played": "gamesPlayed",
-    "wins": "wins",
-    "losses": "losses",
-    "ties": "ties",
-    "promotions": "promotions",
-    "relegations": "relegations",
-    "win_streak": "wstreak",
-    "unbeaten_streak": "unbeatenstreak",
-    "skill_rating": "skillRating",
+    "division_code": ("currentDivision", to_int),
+    "leaderboard_points": ("points", to_int),
+    "games_played": ("gamesPlayed", to_count),
+    "wins": ("wins", to_count),
+    "losses": ("losses", to_count),
+    "ties": ("ties", to_count),
+    "promotions": ("promotions", to_count),
+    "relegations": ("relegations", to_count),
+    "win_streak": ("wstreak", to_count),
+    "unbeaten_streak": ("unbeatenstreak", to_count),
+    "skill_rating": ("skillRating", to_int),
 }
 
 
@@ -41,7 +41,7 @@ class SuspectResponseError(Exception):
 
 @dataclass
 class CycleResult:
-    status: str = "running"  # or success, partial, failed, skipped
+    status: str = "running"  # or success, partial, failed, interrupted, skipped
     matches_synced: bool = False
     matches_inserted: int = 0
     matches_updated: int = 0
@@ -81,6 +81,8 @@ class Collector:
             result = CycleResult()
             try:
                 self._collect(run_id, result, force_aggregates)
+            except EAInterruptedError:
+                result.status = "interrupted"
             except Exception as exc:
                 result.status = "failed"
                 result.matches_synced = False
@@ -153,6 +155,8 @@ class Collector:
         except EAError as exc:
             outcome |= {"status": "error", "error": str(exc), "http_status": exc.status_code}
             outcome["attempts"] = exc.attempts
+            if isinstance(exc, EAInterruptedError):
+                raise
             if isinstance(exc, EABlockedError):
                 result.blocked = True
                 result.retry_after = exc.retry_after
@@ -267,7 +271,9 @@ class Collector:
         if raw is None:
             outcome |= {"status": "not_found", "error": "EA's search results omit this club"}
             return
-        values = {column: to_int(raw.get(key)) for column, key in _PROGRESSION_FIELDS.items()}
+        values = {
+            column: convert(raw.get(key)) for column, (key, convert) in _PROGRESSION_FIELDS.items()
+        }
         if all(value is None for value in values.values()):
             raise SuspectResponseError("no usable progression fields")
         self._snapshot(result, outcome, ClubSnapshot, club, endpoint, raw, values)
