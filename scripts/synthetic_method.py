@@ -1,4 +1,4 @@
-"""Run the whole Phase 3C procedure on synthetic seasons. Results: docs/phase-3c.md.
+"""Run Phase 3C on preselected synthetic seasons. Results: docs/phase-3c.md.
 
 Every number here is a scenario input, never a proposed weight, limit or threshold. Players are
 invented, and `synthetic-` identifiers are all the method accepts. A level is how many spreads
@@ -16,7 +16,7 @@ from functools import partial
 from math import sqrt
 from statistics import fmean
 
-from app.judging.method import Appearance, Extra, Reading, Rules, resolve
+from app.judging.method import Appearance, Extra, Reading, Rules, _match_result, resolve
 
 RUNS = 1000  # Standard error of a percentage: at most 1.6 points.
 EXPECTED, BETWEEN = 10, 5  # A typical count and its spread, for every statistic.
@@ -114,32 +114,40 @@ def with_(appearances: Season, chosen: Callable[[Appearance], bool], **changes) 
 
 
 EQUAL = [0.0] * 10
-TOP_TWO = [0.0, 0.0] + [-1.5] * 8  # The hardest case: nobody is truly best, and two stand out.
+TOP_TWO = [0.0, 0.0] + [-1.5] * 8  # A tied lead. Any separation here is a false positive.
 
 
 def different(rng: random.Random) -> list[float]:
     return [rng.gauss(0, SPREAD) for _ in SQUAD]
 
 
-def result(a: Appearance) -> float:
-    """How good a match really was, for choosing which records a scenario loses."""
-    return fmean(r.value for r in a.readings.values())
+def result(a: Appearance, chosen: Rules) -> float:
+    """The actual role-weighted, capped result before the scenario hides a record."""
+    value = _match_result(a, chosen.roles[a.role], chosen.match_cap, None)
+    assert value is not None
+    return value
 
 
 Trial = Callable[[random.Random], tuple[Season, list[float]]]  # Evidence and true levels.
 
 
-def simulate(trial: Trial, chosen: Rules, watched: int = 0) -> dict[str, float]:
+def simulate(
+    trial: Trial, chosen: Rules, watched: int = 0, *, separated_seeds: set[int] | None = None
+) -> dict[str, float]:
     """How the procedure ends, and how often player `watched` leads or is separated."""
     count = Counter()
     for seed in range(RUNS):
         played, truth = trial(random.Random(seed))
         decision = resolve(played, chosen, [])
-        leader = int(decision.leaders[0].removeprefix("synthetic-"))
         count[decision.outcome] += 1
+        if len(decision.leaders) != 1:
+            continue
+        leader = int(decision.leaders[0].removeprefix("synthetic-"))
         count["leads"] += leader == watched
         count["short"] += leader % 2
         if decision.outcome == "separated":
+            if separated_seeds is not None and leader == watched:
+                separated_seeds.add(seed)
             count["watched"] += leader == watched
             count["right"] += truth[leader] == max(truth) and truth.count(max(truth)) == 1
             count["short separated"] += leader % 2
@@ -167,7 +175,7 @@ def squad(
 
 
 def pct(value: float) -> str:
-    return "none" if value != value else f"{100 * value:.1f}%" if value < 0.1 else f"{value:.0%}"
+    return "none" if value != value else f"{100 * value:.1f}%"
 
 
 # Experiments. Each gives a title, columns and one function per row, so rows run in parallel.
@@ -237,12 +245,13 @@ def attendance() -> Experiment:
 
 def stopping() -> Experiment:
     def row(least):
+        chosen = rules()
+
         def trial(rng):
             played = squad(rng, EQUAL)
             own = played[:40]
-            level = EXPECTED + BETWEEN * 0.5 / scale("forward")
             for n in range(least, 40, 4):
-                if fmean(result(a) for a in own[:n]) > level:
+                if fmean(result(a, chosen) for a in own[:n]) > 0.5:
                     return own[:n] + played[40:], EQUAL
             return played, EQUAL
 
@@ -258,11 +267,13 @@ def stopping() -> Experiment:
 
 def lost_records() -> Experiment:
     def row(who, truth, name, lose, weakest, visible):
+        chosen = rules()
+
         def trial(rng):
             levels = truth or different(rng)
             played = squad(rng, levels, 24)
             own = played[:24]
-            order = sorted(own, key=result) if weakest else rng.sample(own, 24)
+            order = sorted(own, key=lambda a: result(a, chosen)) if weakest else rng.sample(own, 24)
             gone = {a.order for a in order[:lose]}
             kept = [a for a in own if a.order not in gone]
             lost = [a.model_copy(update=LOST) for a in own if a.order in gone]
@@ -299,15 +310,30 @@ def gap_range() -> Experiment:
     def row(reach):
         def trial(rng, lose, weakest):
             played = squad(rng, TOP_TWO, 24)
-            own = sorted(played[:24], key=result) if weakest else rng.sample(played[:24], 24)
+            own = (
+                sorted(played[:24], key=lambda a: result(a, chosen))
+                if weakest
+                else rng.sample(played[:24], 24)
+            )
             gone = {a.order for a in own[:lose]}
             lost = with_(played[:24], lambda a: a.order in gone, **LOST)
             return lost + played[24:], TOP_TWO
 
         chosen = rules(gap_low=-reach, gap_high=reach)
         cases = ((0, True), (3, True), (3, False))
-        none, weak, chance = (simulate(partial(trial, lose=n, weakest=w), chosen) for n, w in cases)
-        cells = [none["watched"], weak["watched"], chance["watched"], chance["not supported"]]
+        observed = [set() for _ in cases]
+        none, weak, chance = (
+            simulate(partial(trial, lose=n, weakest=w), chosen, separated_seeds=seeds)
+            for (n, w), seeds in zip(cases, observed, strict=True)
+        )
+        cells = [
+            none["watched"],
+            weak["watched"],
+            chance["watched"],
+            chance["not supported"],
+            str(len(observed[1] - observed[0])),
+            str(len(observed[2] - observed[0])),
+        ]
         return [f"±{reach}", *cells]
 
     return (
@@ -316,6 +342,8 @@ def gap_range() -> Experiment:
             *("Plausible range for a gap", "Separated with nothing lost"),
             *("Separated without the 3 weakest", "Separated without 3 at random"),
             "Not supported without 3 at random",
+            "New separations for that player (weakest)",
+            "New separations for that player (random)",
         ],
         [partial(row, reach) for reach in (1.0, 1.5, 2.0, 3.0)],
     )
@@ -324,18 +352,29 @@ def gap_range() -> Experiment:
 def thin_records() -> Experiment:
     def row(guests, matches):
         def trial(rng):
-            levels = [*different(rng), *(rng.gauss(0, SPREAD) for _ in range(guests))]
-            count = lambda i: matches if i >= 10 else 40  # noqa: E731
-            return squad(rng, levels, count, SQUAD + ["forward"] * guests), levels
+            # Pair the regulars across all cases. Adding a guest must not redraw them.
+            levels = different(rng)
+            played = squad(rng, levels)
+            for i in range(guests):
+                levels.append(rng.gauss(0, SPREAD))
+                played.extend(season(rng, len(SQUAD) + i, "forward", levels[-1], matches))
+            return played, levels
 
         s = simulate(trial, rules())
         name = f"{guests} with {matches} each" if guests else "None"
-        return [name, s["close, stable"], s["separated"], s["right"], s["guest"]]
+        return [
+            name,
+            s["close, stable"],
+            s["separated"],
+            str(round(s["separated"] * RUNS)),
+            s["right"],
+            s["guest"],
+        ]
 
     return (
-        "thin_records · guests seen once or twice join ten regulars with 40 matches",
+        "thin_records · guests with one or four matches join ten regulars with 40 matches",
         [
-            *("Guests", "Close", "Separated", "Separated leader truly best"),
+            *("Guests", "Close", "Separated", "Count", "Separated leader truly best"),
             "A guest is separated",
         ],
         [partial(row, *case) for case in ((0, 0), (1, 1), (3, 1), (3, 4))],
@@ -357,12 +396,18 @@ def controlling() -> Experiment:
                 own.append(a.model_copy(update=changes))
             return own + played[24:], EQUAL
 
-        return [pct(away), "yes" if known else "no", simulate(trial, rules())["leads"]]
+        s = simulate(trial, rules())
+        return [pct(away), "yes" if known else "no", s["leads"], s["watched"]]
 
     cases = [(0.0, True), (0.05, False), (0.1, False), (0.2, False), (0.2, True)]
     return (
         "controlling · one of ten equals is on ANY (fair share 10%)",
-        ["Match time spent controlling others", "Time known and removed", "They lead"],
+        [
+            "Match time spent controlling others",
+            "Time known and removed",
+            "They lead",
+            "They are separated",
+        ],
         [partial(row, *case) for case in cases],
     )
 
@@ -444,7 +489,13 @@ def decisive() -> Experiment:
         def access(rng):
             played = squad(rng, EQUAL, 40, ["midfielder"] * 10)
             mine = lambda a: a.player == "synthetic-0" and a.order % 7 == 0  # noqa: E731
-            return with_(played, mine, importance=1.0), EQUAL
+            # Separate fixtures so the same kickoff never has two sets of stakes.
+            return [
+                a.model_copy(update={"importance": 1.0, "match": f"synthetic-cup-{a.order}"})
+                if mine(a)
+                else a
+                for a in played
+            ], EQUAL
 
         name = "none" if limit == 9 else str(limit)
         return [
@@ -508,6 +559,24 @@ def assumptions() -> Experiment:
         s = simulate(lambda rng: (squad(rng, TOP_TWO, matches, **options), TOP_TWO), rules())
         return [name, str(matches), s["separated"]]
 
+    def unequal():
+        """Stress pooling. The two leaders' within-session noise has twice the usual SD."""
+
+        def trial(rng):
+            played = [
+                a
+                for i, (role, level) in enumerate(zip(SQUAD, TOP_TWO, strict=True))
+                for a in season(
+                    rng, i, role, level, 24, draw=partial(rng_noise, sd=2 if i < 2 else 1)
+                )
+            ]
+            return played, TOP_TWO
+
+        def rng_noise(rng, sd):
+            return rng.gauss(0, sd)
+
+        return ["Two leaders with noisier matches", "24", simulate(trial, rules())["separated"]]
+
     def norms(error):
         """Each role's norms are off by 0.3 spreads. The two best play different roles."""
         order = ["defender", "forward", *SQUAD[2:]]
@@ -540,6 +609,7 @@ def assumptions() -> Experiment:
             partial(seasons, "Extreme matches more common", 24, {"draw": heavy}),
             partial(seasons, "One match per session", 24, {"per_session": 1}),
             partial(seasons, "Eight matches per session", 24, {"per_session": 8}),
+            unequal,
             partial(norms, 0.0),
             partial(norms, 0.3),
         ],
@@ -564,6 +634,7 @@ def main() -> None:
     if unknown := set(names) - EXPERIMENTS.keys():
         sys.exit(f"unknown experiment: {', '.join(sorted(unknown))}")
     sys.stdout.reconfigure(encoding="utf-8")
+    print(f"Seeds 0-{RUNS - 1} per scenario. Python {sys.version.split()[0]}.", flush=True)
     with ProcessPoolExecutor() as pool:
         waiting = {
             name: [pool.submit(run, name, i) for i in range(len(EXPERIMENTS[name]()[2]))]
