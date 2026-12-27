@@ -27,7 +27,7 @@ from app.judging.progression import BOTTOM_DIVISION, TOP_DIVISION, Counters, Inf
 from app.judging.timeline import LeagueMatch, Reading, Segment, build_segments
 
 # Raise this whenever the same evidence could lead to a different conclusion.
-RULE_VERSION = "2"
+RULE_VERSION = "3"
 
 VERIFIED, INFERRED, AMBIGUOUS, UNAVAILABLE = "verified", "inferred", "ambiguous", "unavailable"
 API, RULES, OWNER = "api", "rules", "owner"

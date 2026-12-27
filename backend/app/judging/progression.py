@@ -154,10 +154,11 @@ def _anywhere(division: int | None) -> Iterator[_State]:
 
 
 def _play(state: _State, result: str | None) -> Iterable[tuple[str, _State]]:
-    if result is None or (state.division is not None and state.division not in PROMOTION_THRESHOLD):
-        # No evidence describes these cases, so anything may follow.
-        unknown = [_State(s.phase, s.losses) for s in _anywhere(None)]
-        return [(o, s) for s in unknown for o in (NONE, PROMOTED, RELEGATED, ATTEMPT_FAILED)]
+    if result is None or state.division not in PROMOTION_THRESHOLD:
+        # Stay unconstrained until a reading places us in a supported division again.
+        return [
+            (o, s) for s in _anywhere(None) for o in (NONE, PROMOTED, RELEGATED, ATTEMPT_FAILED)
+        ]
     return list(
         {LEAGUE: _league, PROMOTION: _promotion, RELEGATION: _relegation}[state.phase](
             state, result

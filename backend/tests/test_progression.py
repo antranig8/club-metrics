@@ -89,6 +89,17 @@ def test_unobserved_divisions_do_not_borrow_lower_division_rules(division):
     assert conclusion.phases == PHASES and len(conclusion.outcomes) > 1
 
 
+def test_unknown_division_stays_unconstrained_until_a_supported_reading():
+    chain = Chain(
+        results("LDW"),
+        {0: Counters(40, 3, 0, 3), 2: Counters(40, 3, 1, 4), 3: Counters(43, 3, 1, 4)},
+    )
+    first, second, third = infer(chain)
+    for match in (first, second):
+        assert match.phases == PHASES and len(match.outcomes) > 1
+    assert third.outcomes == ("no_change",)
+
+
 def test_promotion_attempt_does_not_inherit_league_losses():
     # In this model only the three losses after reaching the threshold end the attempt.
     chain = Chain(results("LLWWWLLL"), season_start=True)
