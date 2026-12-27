@@ -100,6 +100,19 @@ def measured(raw):
     return measure(raw, assess(raw, 5400))
 
 
+def test_a_surplus_is_kept_for_research_and_never_becomes_a_measurement():
+    """It may be work through other characters. Good actions and mistakes are treated alike."""
+    own = measured(with_events())
+    good = measured(with_events(passesmade="60", passattempts="65", tacklesmade="9"))
+    mistakes = measured(with_events(passattempts="65", tackleattempts="30"))
+    for found in (good, mistakes):
+        assert found["passes_attempted"]["value"] is None
+        assert (found["passes_attempted"]["named"], found["passes_attempted"]["events"]) == (65, 20)
+        assert found["tackles_attempted"]["value"] is found["tackles_completed"]["value"] is None
+        for name, entry in found.items():
+            assert entry["value"] in (None, own[name]["value"])
+
+
 def test_only_verified_and_undisputed_counts_get_a_value():
     found = measured(with_events("6:3," + EVENTS))
     assert {name for name, entry in found.items() if entry["value"] is not None} == {

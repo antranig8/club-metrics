@@ -396,7 +396,7 @@ to all three participants regardless of time, without deleting history.
 | Shown in the game | In EA's data |
 |---|---|
 | Goals, assists, shots, passes, tackles, rating | Available |
-| Minutes | EA reports seconds. 5,607 seconds is consistent with 93 displayed minutes for both midfielders. The striker's time is missing in practice. |
+| Minutes | EA reports seconds, consistent with the displayed minutes for both midfielders. The striker's time is missing in practice. |
 | Pass and tackle accuracy | Derivable from the counts |
 | Successful dribbles | Derivable from code 174. Both readable rows were exact. Still inferred. |
 | Shots on target | Code 217 agreed only on A's zero. B's shot was on target on screen, but the events gave 218 instead of 217. |
@@ -409,11 +409,10 @@ to all three participants regardless of time, without deleting history.
 **Progression.** The game showed Division 1 and 0 of 22 points before and after, and remaining chances
 falling from three to two. EA's division code stayed at 2, as in the
 [earlier pairing](phase-2b.md#scope-checks). Its leaderboard points did not move and are a different
-number (44). No field in the stored EA responses establishes remaining chances or the phase.
-The season record moved from 57 to 58 games, 21 to 22 losses, 226 to 227 goals and 189 to 197
-against. This supports a 1–8 loss. It cannot verify a general division mapping, phase transition
-or advance knowledge of stakes. The members' totals added B's 83 completions and 10 successful
-tackles, so they cannot independently verify attribution.
+number. No field in the stored EA responses establishes remaining chances or the phase. The season
+record moved by exactly this loss and its goals. It cannot verify a general division mapping, phase
+transition or advance knowledge of stakes. The members' totals added B's surplus, so they cannot
+independently verify attribution.
 
 **Feasibility: change the procedure first.** Pairing and blind transcription worked. These did not:
 
@@ -425,8 +424,9 @@ tackles, so they cannot independently verify attribution.
 
 **Next, after review.**
 
-1. Keep [ANY credit](judging-methodology.md#owner-decisions-still-open) open. Test the
-   accounting explanation independently of whether such actions should earn credit.
+1. Establish which source isolates each person's own pro. [Decision 11](judging-methodology.md#approved-decisions)
+   leaves work through other characters out of initial award scoring. That settles the policy, not
+   the accounting. Keep both sources and the surplus for research.
 2. For a separately agreed follow-up, prioritize a declaration, actual kickoff controls, changes,
    exits, full-match video and character summaries. Add detailed tabs for fields under test.
 3. Compare similar ordinary line-ups with and without ANY. Vary the controller while keeping

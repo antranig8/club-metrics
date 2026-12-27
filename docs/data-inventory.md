@@ -100,7 +100,7 @@ left out.
 | Row state | Rows | Meaning | Research measurement |
 |---|---:|---|---|
 | reconciled | 92 | Within diagnostic tolerance, including pass differences up to two | Exact fields only |
-| inflated | 17 | Positive discrepancies beyond tolerance including completed passes. Cause unknown. | Exact fields only |
+| inflated | 17 | Positive discrepancies beyond tolerance including completed passes. Cause unknown. The surplus is [research only](judging-methodology.md#approved-decisions). | Exact fields only |
 | withheld | 7 | Eight named counts are zero despite event activity | None |
 | conflicting | 0 | Another disagreement | Exact fields only |
 | unchecked | 0 | Missing input or insufficient activity | Informative exact comparisons only |
