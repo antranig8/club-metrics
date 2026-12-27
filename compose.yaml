@@ -1,0 +1,36 @@
+# `docker compose up -d db` starts only the database, for local development.
+# `docker compose up -d` also builds and runs the collector, configured by .env.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: clubmetrics
+      POSTGRES_PASSWORD: clubmetrics # Local development only.
+      POSTGRES_DB: clubmetrics
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clubmetrics"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  worker:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://clubmetrics:clubmetrics@db:5432/clubmetrics
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "club-metrics", "status"]
+      interval: 5m
+      start_period: 2m
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,0 +1,8 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!backend
+**/__pycache__
+backend/tests

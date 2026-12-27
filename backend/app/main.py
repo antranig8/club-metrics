@@ -1,0 +1,102 @@
+"""Command line entry point."""
+
+import argparse
+import json
+import logging
+import signal
+import sys
+import threading
+from datetime import UTC, datetime
+from functools import partial
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from app.config import Settings
+from app.db.session import make_engine
+from app.ea.client import EAClient, EAError
+from app.ingestion.collector import Collector, record_baseline
+from app.ingestion.status import collection_status
+from app.ingestion.worker import run_worker, wait_for_stop
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="club-metrics")
+    commands = parser.add_subparsers(dest="command", required=True)
+    search = commands.add_parser("search", help="find a club's EA ID by name")
+    search.add_argument("name")
+    search.add_argument("--platform", default="common-gen5")
+    commands.add_parser("backfill", help="import everything EA currently offers, then exit")
+    commands.add_parser("collect", help="run one collection cycle, then exit")
+    commands.add_parser("worker", help="collect continuously")
+    commands.add_parser("status", help="report freshness and gaps; exits 1 when stale")
+    baseline = commands.add_parser("baseline", help="record an in-game observation")
+    baseline.add_argument("file", type=Path, help="JSON file; its contents are stored as given")
+    args = parser.parse_args(argv)
+
+    # Names may contain characters that a legacy Windows console encoding cannot print.
+    sys.stdout.reconfigure(errors="replace")
+    if args.command == "search":
+        logging.basicConfig(level="WARNING")
+        return _search(args.name, args.platform)
+
+    try:
+        settings = Settings()
+    except ValidationError as exc:
+        for error in exc.errors():
+            name = ".".join(str(part) for part in error["loc"]).upper()
+            print(f"configuration error: {name}: {error['msg']}", file=sys.stderr)
+        return 2
+    logging.basicConfig(
+        level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+    )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    engine = make_engine(settings.database_url.get_secret_value())
+    now = datetime.now(UTC)
+    if args.command == "status":
+        report = collection_status(engine, settings, now)
+        print(json.dumps(report, indent=2, default=lambda value: value.isoformat()))
+        return 0 if report["healthy"] else 1
+    if args.command == "baseline":
+        raw = json.loads(args.file.read_text(encoding="utf-8"))
+        try:
+            record_baseline(engine, settings, raw, now)
+        except LookupError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
+
+    stop = threading.Event()
+    wait = partial(wait_for_stop, stop)
+    client = EAClient(settings.ea_platform, sleep=wait)
+    collector = Collector(engine, client, settings)
+    try:
+        if args.command == "worker":
+            for signum in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(signum, lambda *_: stop.set())
+            run_worker(collector.run, settings.poll_interval_seconds, wait)
+            return 0
+        result = collector.run(force_aggregates=args.command == "backfill")
+        return 0 if result.status in ("success", "skipped") else 1
+    finally:
+        client.close()
+        engine.dispose()
+
+
+def _search(name: str, platform: str) -> int:
+    client = EAClient(platform)
+    try:
+        clubs = client.search_clubs(name)
+    except EAError as exc:
+        print(f"search failed: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        client.close()
+    for club in clubs:
+        print(f"{club.get('clubId')}\t{club.get('clubName')}\t{club.get('gamesPlayed')} games")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

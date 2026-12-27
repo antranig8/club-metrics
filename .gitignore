@@ -1,0 +1,28 @@
+# Secrets and private club configuration
+.env
+.env.*
+!.env.example
+/private/
+/CLAUDE.local.md
+/.claude/settings.local.json
+
+# Live EA responses contain real player data and must never be committed
+/captures/
+*.dump
+*.backup
+*.sql.gz
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Logs and OS files
+*.log
+desktop.ini
+.DS_Store
