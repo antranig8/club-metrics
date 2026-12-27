@@ -28,6 +28,11 @@ fits the approved policy but may still change. **Open** means nobody has decided
 | 10b | Player of the Month | The first window is 1–31 January 2027, then every calendar month. Evidence, method and release gates still apply. | A promised January winner. Monthly results adding to the Ballon d'Or. |
 | 10c | Historical evidence | The annual award uses all available FC 27 competitive evidence that is reliable and attributable, including the December 2026 archive. Cumulative totals are supporting context. | Rebuilding matches from totals. Claiming complete coverage. Matches before January in the January award. |
 
+**One match is set aside.** On 27 December 2026 the owner limited the
+[first pilot match](phase-3b.md#pilot-result) to technical validation. It counts toward no individual
+award and stays in the history. This covers that match only. The reports do not enforce it yet, and
+whether matches may be set aside at all is [open](#owner-decisions-still-open).
+
 ## Award windows
 
 Both awards use the same engine and the same rules version.
@@ -112,6 +117,7 @@ time limits.
 | **Roles that cannot be judged** | Defending and goalkeeping are barely measured. Article 2 requires a credible path for every position. | No cross-role award while the result depends on such a role. Test a single appearance in one with plausible values, as in decision 5. |
 | **Size of each influence** | Peaks, slumps, context, cover and achievement pull against each other. One promotion match can qualify for several. | Choose them together after synthetic tests, before seeing real results |
 | **Definitions** | What is decisive, how strong an opponent is, which successes are comparable, and what proves a contribution | Record stakes before kickoff. Describe a contribution by actions, not presence. |
+| **Setting a match aside** | The pilot match was excluded after its result was known. As a habit, that could remove poor matches or a rival's best one. | Only when declared before kickoff, for every player in the match, with a recorded reason |
 | **Player of the Month rules** | Sharing, release date and how long a deferral stays open | One winner or none |
 | **Role of EA's rating** | Decision 2 allows it as supporting evidence | Show it beside a result, without credit |
 | **Governance** | Consent, retention, sharing, corrections after release, conflicts of interest and the review questions above. Whoever sets the rules may be a contender. | Independent review of the frozen rules. Release as a separate owner decision. |
@@ -136,7 +142,7 @@ The owner cannot settle these by choice. Each needs data or simulation.
 
 | Gate | Needs | Status |
 |---|---|---|
-| **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | Starts with the [single-match pilot](phase-3b.md#first-batch) |
+| **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | [First pilot](phase-3b.md#pilot-result) done. Attribution remains open. |
 | **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | Not started. Proposed to begin once this page is reviewed. |
 | **Owner decisions** | The open decisions above, informed by 3C | Open |
 | **3D · Blind trial** | Reviewed evidence, frozen rules, a finished window nobody has evaluated, hidden names | Blocked by the gates above |

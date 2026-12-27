@@ -34,7 +34,7 @@ Statistics in one family count some of the same actions. Never credit two of the
 |---|---|---|---|---|
 | `goals` | `goals`, code 214 | **verified** | shooting | 39/44 overall, 35/35 selected |
 | `shots` | `shots`, 217 + 218 | **verified** | shooting | 62/75 overall, 56/56 selected |
-| `shots_on_target` | 217 | inferred | shooting | Equals 13 + 18 in 66/66. Never below goals, 42/42. Third-party screens agreed. |
+| `shots_on_target` | 217 | inferred | shooting | Equals 13 + 18 in 66/66. Never below goals, 42/42. Third-party screens agreed. The [pilot](phase-3b.md#pilot-result) agreed on one of two rows. |
 | `shots_on_target_in_box` | 13 | experimental | shooting | Part of an exact split, but which part is inside is a community label. |
 | `aerials_won_attacking` | 265 | experimental | aerials | Forwards 0.7 per full match, defenders 0.3 |
 | `penalties_won` | 203 | inferred | fouls_won | Matches penalties conceded in 3 of 4 nonzero sides. Older tables call it a goal type. |
@@ -47,9 +47,9 @@ Statistics in one family count some of the same actions. Never credit two of the
 | `passes_completed` | `passesmade`, 215 + 153 | **verified** | passing | 88/116 exact overall, 88/92 selected. Code 153 is provisionally associated with offside. |
 | `passes_attempted` | `passattempts`, 215 + 216 + 153 | **verified** | passing | 84/116 exact overall, 84/92 selected |
 | `passes_forward` | 30 | experimental | passing | Direction codes add up, but which is forward is a label. |
-| `dribbles_completed` | 174 | inferred | dribbling | Third-party screens agreed. About 12 per match, so closer to carries than to beating an opponent. |
+| `dribbles_completed` | 174 | inferred | dribbling | Third-party screens and both pilot rows agreed. About 12 per match, so closer to carries than to beating an opponent. |
 | `players_beaten` | 112 | experimental | dribbling | At most the dribbles completed in 90/91 |
-| `possession_lost` | 105 + 106 + 107 | contradictory | losses | Third-party screens agreed for only 4 of 8 people |
+| `possession_lost` | 105 + 106 + 107 | contradictory | losses | Third-party screens agreed for only 4 of 8 people, the pilot for 0 of 2 |
 | `fouls_won` | 4 | inferred | fouls_won | See fouls committed |
 | `tackles_attempted` | `tackleattempts` | named_only | regains | No tested event total reproduces it. |
 | `tackles_completed` | `tacklesmade` | named_only | regains | Code 164 differs in 6 of 60 nonzero comparisons even in the selected rows. |
@@ -58,7 +58,7 @@ Statistics in one family count some of the same actions. Never credit two of the
 | `sliding_tackles_won` | 230 | inferred | regains | As above, but nonzero in only 7 rows |
 | `opponents_dispossessed` | 158 | experimental | regains | Within tackles won in 34/34 |
 | `interceptions` | 6 | inferred | regains | Defenders 2.6, midfielders 1.8, forwards 0.7 per full match. Third-party screens agreed. |
-| `possession_won` | 108 + 109 + 110 | contradictory | regains | Third-party screens agreed for only 4 of 8 people |
+| `possession_won` | 108 + 109 + 110 | contradictory | regains | Third-party screens agreed for only 4 of 8 people, the pilot for 0 of 2 |
 | `blocks` | 5 | experimental | blocks | 8 nonzero rows, none from forwards. Third-party screens had two blocks. |
 | `crosses_blocked` | 156 | experimental | blocks | 2 nonzero rows |
 | `aerials_won_defending` | 266 | experimental | aerials | Defenders 1.0 per full match, others under 0.2 |
@@ -73,8 +73,8 @@ Statistics in one family count some of the same actions. Never credit two of the
 
 | Field | Status | Limits |
 |---|---|---|
-| Playing time | Verified as EA's clock | Zero seconds carries a rating of 3.00 and describes no performance. |
-| Rating | EA's number, **not comparable between players yet** | [Lower on surplus rows](phase-2b.md#attribution), with confounding by role, player and performance. |
+| Playing time | Verified as EA's clock | Zero seconds carries a rating of 3.00 and describes no performance. It can be a [lost record](phase-3b.md#pilot-result) of someone who played. |
+| Rating | EA's number, **not comparable between players yet** | [Lower on surplus rows](phase-2b.md#attribution), with confounding by role, player and performance. On the pilot's surplus row EA gave 6.3 and the game 7.3. |
 | Position | EA's broad role | No timeline of switches and no preferred position |
 | Goals conceded, clean sheets | Team outcomes | They depend on ten other players, some of them AI. Not individual merit. |
 | Man of the match | EA's selection | Criteria unknown |
@@ -82,13 +82,15 @@ Statistics in one family count some of the same actions. Never credit two of the
 | Archetype | Raw `archetypeid` | Player build, not a performance |
 
 **Season totals from `members/stats` cannot resolve attribution.** Their scope differs
-from the recent match window. Preserve match-level discrepancies.
+from the recent match window, and in the pilot they took over both the surplus and the lost
+record. Preserve match-level discrepancies.
 
 ## Unavailable
 
 Expected goals and assists, key passes, duels, passes under pressure, players bypassed, dribble
 attempts, distance covered and possession share are shown in the game, but no field or code matched
-them in the third-party comparison. Also missing are shot and position maps, substitution times,
+them in the third-party comparison. The pilot also found no field for distance, sprint distance,
+offsides or the heat map. Also missing are shot and position maps, substitution times,
 AI players' own rows, errors leading to goals, shots faced by a keeper, and who left a match or
 why. Goal-type codes such as headers or weak foot describe goals already counted, so they are
 left out.

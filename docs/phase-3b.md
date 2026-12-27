@@ -1,6 +1,6 @@
 # Phase 3B: evidence validation plan
 
-**2026-12-27 · Ready for the pilot.** Begin with [one ordinary competitive match](#first-batch).
+**2026-12-27 · First pilot done, awaiting independent review.** See the [result](#pilot-result).
 The [methodology](judging-methodology.md#questions-for-evidence) lists what each workstream
 unlocks. The [in-game procedure](in-game-validation.md) explains how to capture and compare a
 match. The first monthly window [opens on 1 January](#january-window).
@@ -99,6 +99,9 @@ explanations predict different things:
 | One person controlled several players | Everything they did | Everything they did, or only part |
 | Events are missing | Own actions | Fewer than own actions |
 
+In the [pilot](#pilot-result) one row fits the first explanation. Its events were not missing, and the
+lobby showed nobody set to control several players. That is one match, and nobody logged who acted.
+
 **Possible later discovery in scripted friendlies.** Record video and count each person's
 passes, shots and tackles separately from those of AI teammates. Give players different targets so that totals
 cannot match by accident. Change one condition at a time:
@@ -173,9 +176,9 @@ Save the phase shown in game with the [baseline command](../README.md#in-game-ob
 **before** kickoff. Its import time is the audit record. A statement added later can still
 describe the match, but it cannot show what was known beforehand.
 
-Also record the actual kickoff and final whistle for a few matches. EA gives one time per match,
-and it is unknown whether that marks the start or the end. Until then, "before kickoff" cannot be
-checked exactly.
+Also record the actual kickoff and final whistle for a few matches. EA gives one time per match. The
+pilot match was finished and collected nine minutes after it, so that time was probably not
+kickoff. Until this is settled, a file saved before EA's time may still have been saved during play.
 
 *Fails if* phases are missed often, or more often after certain results. Count every league
 match, recorded or not. How to treat matches with unknown stakes is an
@@ -263,6 +266,82 @@ the phase to the newest match by itself, so confirm it in the
 - One conclusion. Repeat as is, change the procedure first, or stop.
 
 Scripted friendlies and confirmation batches are outside this pilot.
+
+### Pilot result
+
+**One league match on 27 December 2026, with three people and eight AI teammates.** The owner
+supplied nine screenshots. They were transcribed, hashed and imported before the match was
+collected, and nothing was corrected afterwards. The match counts for
+[technical validation only](judging-methodology.md#approved-decisions). No field changes status.
+
+**Pairing was certain.** One new match appeared. EA's squad list gives the in-game name and overall
+rating shown on the final screen for each of the three accounts, and the lobby shows the same accounts
+in those slots, two of them partly cut off. EA's season totals before the match equal the screen, and
+moved by one loss.
+
+| Person | Statistic | Game screen | EA named | EA events |
+|---|---|---:|---:|---:|
+| Midfielder A | All seven named counts | same | same | same, where a code exists |
+| | Rating | 7.9 | 7.9 | |
+| Midfielder B | Passes attempted | 18 | **102** | 18 |
+| | Passes completed | 14 | **83** | 14 |
+| | Shots | 1 | **2** | 1 |
+| | Tackles attempted, completed | 2, 2 | **17, 10** | none |
+| | Rating | 7.3 | **6.3** | |
+| Striker | Minutes | 93 | **0** | |
+| | Goals, shots, passes completed | 1, 2, 15 | **0, 0, 0** | empty |
+| | Rating | 7.0 | **3.0** | |
+
+**AI actions were probably credited to midfielder B.** The team column minus the three people is what
+the game shows for the AI players. It nearly equals the surplus:
+
+| | Passes attempted | Passes completed | Shots | Tackles attempted | Tackles completed |
+|---|---:|---:|---:|---:|---:|
+| AI players on screen | 82 | 68 or 69 | 1 | 16 | 8 |
+| Surplus of midfielder B | 84 | 69 | 1 | 15 | 8 |
+
+Missing events do not explain it, because B's events equal the screen. The striker's lost actions do
+not either, because they would raise the surplus to 100 attempted passes. B controlling the AI players
+is unlikely but not excluded: the lobby showed B in one fixed slot and nobody in the "any" slot, while
+the game counts actions by character and not by who controlled it. The differences of two passes and
+one tackle are unexplained. What selects the account is unknown. The striker was captain, and in
+19 stored sides with exactly one surplus row neither row order nor player ID predicts it.
+
+**EA lost the striker's match.** The row has zero seconds and an exit marker, and the team's only goal
+belongs to nobody. The club's other two zero-second rows carry the same marker. Whether the striker
+left or lost connection is not known. The game shows the character's match, which AI may have
+finished. `evidence` now reports such rows as undecided instead of "did not play".
+
+**Availability.** *Available* means a named field, subject to the errors above.
+
+| Shown in the game | In EA's data |
+|---|---|
+| Goals, assists, shots, passes, tackles, minutes, rating | Available |
+| Pass and tackle accuracy | Derivable from the counts |
+| Successful dribbles | Derivable from code 174. Both readable rows were exact. Still inferred. |
+| Shots on target | Code 217 agreed for A. B's only shot was on target in the game and off target in the event. |
+| Dribbles attempted | No field. 174 + 105 + 106 + 107 gives both readings, but was found afterwards and two rows fit many sums. Exploratory. |
+| Possession won and lost | Known codes failed on both rows |
+| Fouls, offsides | All zero, so this match tests nothing |
+| Distance, sprint distance, heat map | Unavailable. No stored EA response has such a field. The heat map is an image without values. |
+| AI players' names, ratings and actions | Unavailable |
+
+**Progression.** The game showed Division 1 and 0 of 22 points before and after, and remaining chances
+falling from three to two. EA's division code stayed at 2, as in the
+[earlier pairing](phase-2b.md#scope-checks). Its leaderboard points did not move and are a different
+number. **No EA response contains the chances or the phase.** Both must come from the screen. The
+season totals recorded the loss. The members' totals kept B's surplus and missed the striker's goal.
+
+**Feasibility: change the procedure first.** Pairing and blind transcription worked. These did not:
+
+- No declaration was saved before kickoff, and the screenshots carry no capture time.
+- One of six performance tabs was captured, so defending and passing detail went untested.
+- Nobody logged who acted or how the striker's match ended. No video exists.
+- `validate` compares whole numbers only. The rating differences were compared separately.
+
+**Next, after review.** Ask the striker how the match ended. Repeat with a declaration, every tab, the
+clock time of the final whistle and a different person as captain. Seven or more people are normal
+for this club, so also capture a usual line-up. One match cannot show how often any of this happens.
 
 ## January window
 
