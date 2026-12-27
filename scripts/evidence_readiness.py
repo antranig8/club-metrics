@@ -1,8 +1,8 @@
 """Report what the stored matches can and cannot support yet. Read-only, private output.
 
 Answers the Phase 3B questions that need no new captures (docs/phase-3b.md): how reliable one
-appearance is, who loses evidence, how many outside players each role has, and how much of the
-season is stored. It names nobody, compares no players and changes no status.
+appearance is, who loses evidence, how many outside players each role has, and what is stored.
+It names nobody, compares no players and changes no status.
 
     uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
 """
@@ -12,14 +12,19 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from math import ceil
+from pathlib import Path
 from statistics import fmean, pstdev
 from typing import Any
 
 from app.config import Settings
 from app.db.models import ClubSnapshot
 from app.db.session import make_engine
+from app.ea import events, parsing
+from app.ea.parsing import to_rating
+from app.judging import classification, participation, statistics, validation
 from app.judging.classification import category
 from app.judging.evidence import configured_club
+from app.judging.participation import measure
 from app.judging.statistics import CATALOGUE, FINGERPRINT, VERIFIED, total
 from app.judging.validation import Row, _matches, _sides
 from sqlalchemy import Engine, select
@@ -30,18 +35,48 @@ NOTICE = (
     "variance components on role-standardized outfield values. It includes lasting attribution "
     "errors, so a high value is no proof of skill. Few people and matches make it imprecise."
 )
+DEFINITIONS = {
+    "readable": "our outfield appearances with a usable value",
+    "exact": "readable values on which both EA sources agree. Null if there is only one source.",
+    "missing, invalid": "our outfield appearances in the cohort without a usable value",
+    "rows, people": "used in the estimate. People with one readable value are left out.",
+    "reconciled_rows_only": "both sources within the diagnostic tolerance, not always exact",
+    "fixed_norms": "lowest and highest estimate without one person or match, role norms kept",
+    "refitted_norms": "the same, with role norms measured again. Neither is a confidence interval.",
+}
+SELECTION = (
+    "Every stored league and playoff match of the configured club, over all history. Everyone "
+    "with positive playing time on either side. Withheld rows and goalkeepers are left out of "
+    "reliability."
+)
 # People seen once who fix a role average as well as 30 people seen ten times, if one
 # appearance has a reliability of 0.2. A planning input, not a requirement.
 PLANNED_PEOPLE = 107
 Observation = tuple[str, str, float]  # Person, match, value.
+MISSING, INVALID = "missing", "invalid"
+
+
+def tool_version() -> str:
+    """Hash of the code that reads and selects rows, whatever the line endings."""
+    used = (events, parsing, classification, participation, statistics, validation)
+    paths = [Path(__file__), *(Path(module.__file__) for module in used)]
+    text = "\0".join(path.read_text(encoding="utf-8") for path in paths)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def repeated(values: Iterable[Observation]) -> list[Observation]:
+    """Values of people seen more than once. Others say nothing about reliability."""
+    values = list(values)
+    seen = Counter(person for person, _, _ in values)
+    return [v for v in values if seen[v[0]] > 1]
 
 
 def reliability(values: Iterable[Observation]) -> float | None:
-    """Between-person share of variance. People seen once are left out."""
+    """Between-person share of variance, from people seen more than once."""
     people = defaultdict(list)
-    for person, _, value in values:
+    for person, _, value in repeated(values):
         people[person].append(value)
-    groups = [v for v in people.values() if len(v) > 1]
+    groups = list(people.values())
     n, k = sum(map(len, groups)), len(groups)
     if k < 3:
         return None
@@ -53,20 +88,14 @@ def reliability(values: Iterable[Observation]) -> float | None:
     return signal / (signal + within) if signal + within else None
 
 
-def left_out(values: list[Observation], key: int) -> list[float] | None:
-    """Lowest and highest estimate when one person or one match is removed."""
-    found = [reliability(v for v in values if v[key] != unit) for unit in {v[key] for v in values}]
-    kept = [f for f in found if f is not None]
-    return [round(min(kept), 2), round(max(kept), 2)] if kept else None
+Reader = Callable[[Row], float | str]  # A value, or why there is none.
 
 
-def standardized(
-    rows: list[Row], value: Callable[[Row], float | None], own: str
-) -> list[Observation]:
-    """Our players' outfield values, against everyone who played that role in these matches."""
+def standardized(rows: list[Row], read: Reader, own: str) -> list[Observation]:
+    """Our players' values, against everyone who played that role in these matches."""
     roles = defaultdict(list)
     for row in rows:
-        if row.role not in ("goalkeeper", "unknown") and (x := value(row)) is not None:
+        if not isinstance(x := read(row), str):
             roles[row.role].append((row, x))
     result = []
     for pairs in roles.values():
@@ -79,43 +108,84 @@ def standardized(
     return result
 
 
-def measures() -> dict[str, Callable[[Row], float | None]]:
-    def rating(row: Row) -> float | None:
-        try:
-            return float(row.raw["rating"])
-        except (KeyError, TypeError, ValueError):
-            return None
+def left_out(rows: list[Row], read: Reader, own: str, key: int) -> dict[str, list[float] | None]:
+    """Range of estimates when one person or one match is removed, before or after the norms."""
+    values = standardized(rows, read, own)
+    fixed, refitted = [], []
+    for unit in {v[key] for v in values}:
+        fixed.append(reliability(v for v in values if v[key] != unit))
+        others = [r for r in rows if (r.player_id, r.match_id)[key] != unit]
+        refitted.append(reliability(standardized(others, read, own)))
 
-    found: dict[str, Callable[[Row], float | None]] = {"ea_rating": rating}
+    def span(found: list[float | None]) -> list[float] | None:
+        kept = [f for f in found if f is not None]
+        return [round(min(kept), 2), round(max(kept), 2)] if kept else None
+
+    return {"fixed_norms": span(fixed), "refitted_norms": span(refitted)}
+
+
+def readers() -> dict[str, Reader]:
+    def field(key: str, parse: Callable[[Any], Any]) -> Reader:
+        def read(row: Row) -> float | str:
+            if row.raw.get(key) is None:
+                return MISSING
+            value = parse(row.raw[key])
+            return INVALID if value is None else float(value)
+
+        return read
+
+    found = {"ea_rating": field("rating", to_rating)}
     for s in CATALOGUE:
         if s.status in (VERIFIED, "named_only"):
-            found[s.name] = lambda row, field=s.named: row.named(field)
+            found[s.name] = field(s.named, parsing.to_count)
         elif s.name == "interceptions":
             found[s.name] = lambda row, codes=s.codes: (
-                total(row.events, codes) if row.events else None
+                INVALID
+                if row.events is None
+                else float(total(row.events, codes))
+                if row.events
+                else MISSING
             )
     return found
 
 
-def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
-    played = [row for row in rows if row.participation.statistics != "withheld"]
-    cohorts = {
-        "all_readable_rows": played,
-        "reconciled_rows_only": [r for r in played if r.participation.statistics == "reconciled"],
+def estimate(name: str, read: Reader, rows: list[Row], own: str) -> dict[str, Any]:
+    ours = [(row, read(row)) for row in rows if row.club_id == own]
+    readable = [row for row, value in ours if not isinstance(value, str)]
+    compared = any(s.name == name and s.status == VERIFIED for s in CATALOGUE)
+    values = standardized(rows, read, own)
+    used = repeated(values)
+    found = reliability(values)
+    return {
+        "readable_rows": len(readable),
+        "readable_people": len({row.player_id for row in readable}),
+        "exact_rows": sum(
+            measure(row.raw, row.participation)[name]["value"] is not None for row in readable
+        )
+        if compared
+        else None,
+        MISSING: sum(value == MISSING for _, value in ours),
+        INVALID: sum(value == INVALID for _, value in ours),
+        "rows": len(used),
+        "people": len({person for person, _, _ in used}),
+        "estimate": None if found is None else round(found, 2),
+        "without_one_person": left_out(rows, read, own, 0),
+        "without_one_match": left_out(rows, read, own, 1),
     }
-    estimates: dict[str, Any] = {}
-    for name, value in measures().items():
-        estimates[name] = {}
-        for cohort, chosen in cohorts.items():
-            values = standardized(chosen, value, own)
-            estimate = reliability(values)
-            estimates[name][cohort] = {
-                "rows": len(values),
-                "people": len({v[0] for v in values}),
-                "estimate": None if estimate is None else round(estimate, 2),
-                "without_one_person": left_out(values, 0),
-                "without_one_match": left_out(values, 1),
-            }
+
+
+def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
+    outfield = [
+        row
+        for row in rows
+        if row.participation.statistics != "withheld" and row.role not in ("goalkeeper", "unknown")
+    ]
+    cohorts = {
+        "all_readable_rows": outfield,
+        "reconciled_rows_only": [
+            row for row in outfield if row.participation.statistics == "reconciled"
+        ],
+    }
     ours = [row for row in rows if row.club_id == own]
     people = defaultdict(Counter)
     for row in ours:
@@ -127,7 +197,10 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
     return {
         "matches": matches,
         "our_rows_by_role": Counter(row.role for row in ours),
-        "reliability": estimates,
+        "reliability": {
+            name: {cohort: estimate(name, read, chosen, own) for cohort, chosen in cohorts.items()}
+            for name, read in readers().items()
+        },
         "lost_evidence": {
             "by_role": {
                 role: Counter(r.participation.statistics for r in ours if r.role == role)
@@ -153,14 +226,13 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
 
 def report(engine: Engine, settings: Settings) -> dict[str, Any]:
     club_id = configured_club(engine, settings)
-    with Session(engine.execution_options(isolation_level="REPEATABLE READ")) as session:
-        competitive = [
-            match
+    reading = engine.execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True)
+    with Session(reading) as session:
+        stored = [
+            (category(match.api_match_type, match.raw).value or "unknown", match)
             for match in _matches(session, club_id).values()
-            if category(match.api_match_type, match.raw).value in ("league", "playoff")
         ]
-        rows = [row for match in competitive for side in _sides(match).values() for row in side]
-        season = session.scalars(
+        counter = session.scalars(
             select(ClubSnapshot)
             .where(
                 ClubSnapshot.club_id == club_id,
@@ -169,24 +241,50 @@ def report(engine: Engine, settings: Settings) -> dict[str, Any]:
             .order_by(ClubSnapshot.observed_at.desc(), ClubSnapshot.id.desc())
             .limit(1)
         ).first()
-        return {
-            "notice": NOTICE,
-            "statistics_catalogue": FINGERPRINT,
-            "input_fingerprint": hashlib.sha256(
-                json.dumps(sorted([m.ea_match_id, m.content_hash] for m in competitive)).encode()
-            ).hexdigest(),
-            **readiness(rows, settings.ea_club_id, len(competitive)),
-            "continuity": {
-                "first_stored": min((m.played_at for m in competitive), default=None),
-                "last_stored": max((m.played_at for m in competitive), default=None),
-                # The counter's scope is EA's current season. Stored matches may span seasons.
-                "league_matches_stored": sum(
-                    m.api_match_type == "leagueMatch" for m in competitive
-                ),
-                "season_games_reported": season.games_played if season else None,
-                "reported_at": season.last_observed_at if season else None,
+    chosen = [match for kind, match in stored if kind in ("league", "playoff")]
+    rows = [row for match in chosen for side in _sides(match).values() for row in side]
+    snapshot = counter and {
+        "id": counter.id,
+        "observed_at": counter.observed_at,
+        "last_observed_at": counter.last_observed_at,
+    }
+    manifest = {
+        # The local row number. EA's club ID enters the fingerprint but is not printed.
+        "club": club_id,
+        "edition": settings.ea_game_edition,
+        "platform": settings.ea_platform,
+        "selection": SELECTION,
+        "matches_by_category": Counter(kind for kind, _ in stored),
+        "season_counter_snapshot": snapshot,
+        "statistics_catalogue": FINGERPRINT,
+        "tool_version": tool_version(),
+    }
+    # Everything the figures depend on. Any change to it changes the fingerprint.
+    inputs = [
+        manifest,
+        settings.ea_club_id,
+        counter and counter.games_played,
+        [(kind, m.ea_match_id, m.played_at, m.content_hash) for kind, m in stored],
+    ]
+    return {
+        "notice": NOTICE,
+        "definitions": DEFINITIONS,
+        "manifest": manifest,
+        "input_fingerprint": hashlib.sha256(
+            json.dumps(inputs, sort_keys=True, default=str).encode()
+        ).hexdigest(),
+        **readiness(rows, settings.ea_club_id, len(chosen)),
+        "continuity": {
+            "all_history": {
+                "first_stored": min((m.played_at for m in chosen), default=None),
+                "last_stored": max((m.played_at for m in chosen), default=None),
+                "matches": Counter(m.api_match_type for m in chosen),
             },
-        }
+            "season_games_reported": counter.games_played if counter else None,
+            "limit": "EA's counter covers its current season, whose start is not verified. "
+            "Comparing it with all stored history cannot show how complete a window is.",
+        },
+    }
 
 
 def main() -> None:

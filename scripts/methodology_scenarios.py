@@ -3,7 +3,8 @@
 Every number here is a scenario input, never a proposed weight, threshold or cap. One
 appearance has noise 1. Players' underlying levels differ by an unknown spread, so rules are
 tested where players truly differ (0.5, a reliability of 0.2 per appearance), differ little
-(0.25) and do not differ at all (0). Several cases reproduce the independent review of 3b421ec.
+(0.25) and do not differ at all (0). Several cases reproduce the independent reviews of 3b421ec
+and d3431de. Unless a case says otherwise, noise is normal, independent and known.
 
     uv run --frozen python scripts/methodology_scenarios.py [scenario ...]
 """
@@ -13,7 +14,7 @@ import sys
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from itertools import product
-from math import erfc, exp, pi, sqrt
+from math import erfc, exp, fsum, pi, sqrt
 from statistics import NormalDist, fmean, median, pstdev
 
 RUNS = 10_000  # Standard error of a percentage: at most half a point.
@@ -36,8 +37,17 @@ def pct(count: float, total: float) -> str:
     return f"{100 * count / total:.0f}%" if total else "none"
 
 
+def leaders(values: Sequence[float]) -> list[int]:
+    top = max(values)
+    return [i for i, value in enumerate(values) if value == top]
+
+
 def best(values: Sequence[float]) -> int:
-    return max(range(len(values)), key=values.__getitem__)
+    """The single leader. Refuses a tie, which must never be settled by order."""
+    leader, *tied = leaders(values)
+    if tied:
+        raise ValueError("exact tie")
+    return leader
 
 
 def observe(rng: random.Random, levels: list[float], info: list[float]) -> list[float]:
@@ -50,11 +60,11 @@ def observe(rng: random.Random, levels: list[float], info: list[float]) -> list[
 
 def group(averages: list[float], info: list[float]) -> tuple[float, float]:
     """Centre of the candidates, and how much they differ beyond chance (DerSimonian-Laird)."""
-    total = sum(info)
-    centre = sum(k * x for k, x in zip(info, averages, strict=True)) / total
-    excess = sum(k * (x - centre) ** 2 for k, x in zip(info, averages, strict=True))
+    total = fsum(info)
+    centre = fsum(k * x for k, x in zip(info, averages, strict=True)) / total
+    excess = fsum(k * (x - centre) ** 2 for k, x in zip(info, averages, strict=True))
     excess -= len(info) - 1
-    return centre, max(0.0, excess / (total - sum(k * k for k in info) / total))
+    return centre, max(0.0, excess / (total - fsum(k * k for k in info) / total))
 
 
 def balanced(averages: list[float], info: list[float]) -> list[float]:
@@ -96,8 +106,41 @@ def chances(averages: list[float], info: list[float]) -> list[float]:
 
 
 def selection(lost: float) -> float:
-    """How far an average moves if the lost share of records was exactly the weakest part."""
+    """How far a normal average moves if the lost share was exactly the weakest part.
+
+    A sensitivity check, not a bound: other distributions can move further.
+    """
     return NORMAL.pdf(NORMAL.inv_cdf(lost)) / (1 - lost) if 0 < lost < 1 else 0.0
+
+
+SEPARATED, CLOSE = "separated", "close, stable"
+REVERSAL, TIE, UNSUPPORTED = "reversal", "exact tie", "not supported"
+
+
+def decide(
+    averages: list[float], info: list[float], moves: Sequence[float] | None = None
+) -> tuple[str, list[int]]:
+    """The proposed outcomes in order of precedence, and who leads. Names no winner.
+
+    `moves` is how far lost evidence might shift each average. The leader's moves down while
+    everyone else's moves up. The plain average stands in for the fixed alternatives. The joint
+    probability is about underlying levels in this model, not about a repeated season.
+    """
+    if len(averages) < 2 or group(averages, info)[1] == 0:
+        return UNSUPPORTED, []  # Nobody to compare with, or no difference beyond chance.
+    lead = leaders(balanced(averages, info))
+    if moves and any(moves):
+        shifted = [
+            x + (-m if i in lead else m)
+            for i, (x, m) in enumerate(zip(averages, moves, strict=True))
+        ]
+        if leaders(balanced(shifted, info)) != lead:
+            return UNSUPPORTED, lead
+    if len(lead) > 1:
+        return TIE, lead
+    if leaders(averages) != lead:
+        return REVERSAL, lead
+    return (SEPARATED if chances(averages, info)[lead[0]] >= CONFIDENCE else CLOSE), lead
 
 
 def pooled(averages: list[float], info: list[float], spread: float = SPREAD) -> list[float]:
@@ -138,6 +181,60 @@ def attendance() -> str:
         table("attendance · share won by the short records (fair 50%)", ["Rule", *heads], rows)
         + "\n"
         + table("attendance_cost · level lost by picking that winner", ["Rule", *heads], lost)
+    )
+
+
+def decisions() -> str:
+    """What the proposed checks leave, and who benefits. First five of ten are the short records."""
+    runs = RUNS // 2
+    split, even = [10.0] * 5 + [40.0] * 5, [30.0] * CANDIDATES
+    lost = [3 / (1 / 18 + 2 / 30), *even[1:]]  # One of three fields lost 12 of its 30 records.
+    move = [selection(12 / 30) / sqrt(3)] + [0.0] * 9
+    cases = (
+        ("Equal players, 10 v 40 matches", 0.0, split, 1.0, None, 5),
+        ("Same, short records 25% noisier than assumed", 0.0, split, 1.25, None, 5),
+        ("Same, short records 20% less noisy", 0.0, split, 0.8, None, 5),
+        ("Players differ, 10 v 40 matches", SPREAD, split, 1.0, None, 5),
+        ("Equal players, 30 matches, one lost 12 records of one field", 0.0, lost, 1.0, move, 1),
+        ("Players differ, same loss", SPREAD, lost, 1.0, move, 1),
+    )
+    rows = []
+    for label, spread, info, noise, moves, special in cases:
+        rng = random.Random(20)
+        tally = dict.fromkeys((SEPARATED, CLOSE, REVERSAL, UNSUPPORTED), 0)
+        first = named = 0
+        for _ in range(runs):
+            averages = [
+                rng.gauss(rng.gauss(0, spread), (noise if i < special else 1) / sqrt(k))
+                for i, k in enumerate(info)
+            ]
+            first += best(balanced(averages, info)) < special
+            outcome, lead = decide(averages, info, moves)
+            tally[outcome] += 1
+            named += outcome in (SEPARATED, CLOSE) and lead[0] < special
+        kept = tally[SEPARATED] + tally[CLOSE]
+        rows.append(
+            [
+                label,
+                f"{10 * special}%",
+                pct(first, runs),
+                *(pct(count, runs) for count in tally.values()),
+                pct(named, kept),
+            ]
+        )
+    return table(
+        "decisions · all checks applied, share going to the short or affected records",
+        [
+            "Case",
+            "Fair share",
+            "Share of balanced leads",
+            "Separated",
+            "Close, stable",
+            "Reversal",
+            "Not supported",
+            "Share of separated or close results",
+        ],
+        rows,
     )
 
 
@@ -634,7 +731,8 @@ def decisive() -> str:
     for weight in (1.0, 1.5, 2.0, 3.0):
         used = (6 * weight + 24) ** 2 / (6 * weight**2 + 24)
         info = [used] + [30.0] * 9
-        plain = fair = bonus = picked = upset = 0
+        plain = fair = bonus = picked = 0
+        upset = [0, 0, 0]
         for _ in range(RUNS):
             heavy = [rng.gauss(0, 1) for _ in range(6)]
             rest = rng.gauss(0, sqrt(24))
@@ -651,10 +749,15 @@ def decisive() -> str:
             picked += (sum(a * b for a, b in zip(w, heavy, strict=True)) + rest) / (
                 sum(w) + 24
             ) > top
-            hero = weight * rng.gauss(9, sqrt(3)) + rng.gauss(-0.3 * 27, sqrt(27))
-            solid = weight * rng.gauss(1.5, sqrt(3)) + rng.gauss(0.5 * 27, sqrt(27))
-            upset += hero > solid
-        rows.append([weight, used, *(pct(c, RUNS) for c in (plain, fair, bonus, picked, upset))])
+            hero = [rng.gauss(3 if i < 3 else -0.3, 1) for i in range(30)]
+            solid = [rng.gauss(0.5, 1) for _ in range(30)]
+            for i, cap in enumerate((99, 3, 2)):
+                gap = [
+                    max(-cap, min(cap, x)) - max(-cap, min(cap, y))
+                    for x, y in zip(hero, solid, strict=True)
+                ]
+                upset[i] += weight * sum(gap[:3]) + sum(gap[3:]) > 0
+        rows.append([weight, used, *(pct(c, RUNS) for c in (plain, fair, bonus, picked, *upset))])
     return table(
         "decisive · one of ten equal players has 6 decisive matches of 30 (fair 10%)",
         [
@@ -665,6 +768,8 @@ def decisive() -> str:
             "Bonus for good ones only",
             "Labelled decisive after playing well",
             "Three heroic matches beat a far better season",
+            "Same, matches capped at 3",
+            "Same, matches capped at 2",
         ],
         rows,
     )
@@ -714,7 +819,7 @@ def separation() -> str:
             flat += group(averages, info)[1] == 0
             chance = chances(averages, info)
             lead = best(averages)
-            hit = lead == best(levels)
+            hit = spread > 0 and lead == best(levels)
             right += hit
             if chance[lead] >= CONFIDENCE:
                 clear += 1
@@ -787,7 +892,7 @@ def weights() -> str:
 
 
 def combined() -> str:
-    """The first proposal and the revision, end to end, with one unusual candidate of ten."""
+    """Both versions with one unusual candidate of ten. Leaves out the cap and norm errors."""
     labels = {
         "ordinary": "Nothing unusual, 30 matches each",
         "short": "Plays 10 matches, others 30",
@@ -881,6 +986,7 @@ SCENARIOS = {
     for f in (
         combined,
         attendance,
+        decisions,
         uneven,
         sessions,
         stopping,
