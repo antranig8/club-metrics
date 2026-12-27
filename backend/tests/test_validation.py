@@ -130,7 +130,9 @@ def test_evidence_lists_disputed_counts_beside_usable_ones(stored, engine):
     report = evidence_report(engine, stored, load_policy(DEFAULT_POLICY))
     sound, inflated = report["matches"][0]["participants"]
     assert (sound["statistics"], inflated["statistics"]) == ("reconciled", "inflated")
-    assert sound["measurements"]["goals"] == 2 and not sound["disputed"]
+    assert sound["measurements"]["goals"] == 2
+    assert set(sound["disputed"]) == {"tackles_completed", "tackles_attempted"}
+    assert sound["individual_attribution"] == "unverified"
     assert inflated["disputed"]["goals"] == {"named": 1, "events": 0}
     assert "goals" not in inflated["measurements"]
     assert "interceptions" not in sound["measurements"]
@@ -164,7 +166,7 @@ def test_blank_form_shows_no_counts_and_round_trips(
 
 def test_inventory_document_matches_the_catalogue():
     text = (Path(__file__).parents[2] / "docs" / "data-inventory.md").read_text(encoding="utf-8")
-    rows = re.findall(r"^\| `(\w+)` \|[^|]*\| \*{0,2}([a-z]+)\*{0,2} \|", text, flags=re.M)
+    rows = re.findall(r"^\| `(\w+)` \|[^|]*\| \*{0,2}([a-z_]+)\*{0,2} \|", text, flags=re.M)
     documented = dict(rows)
     assert len(documented) == len(rows)
     assert documented == {statistic.name: statistic.status for statistic in CATALOGUE}

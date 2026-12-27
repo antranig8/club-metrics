@@ -12,10 +12,9 @@ from app.judging.statistics import CATALOGUE, VERIFIED, total
 class Participation:
     status: str  # played, not_played or unknown
     clock_share: float | None  # Of the longest time any player spent in the match.
-    # reconciled   named statistics agree with EA's events
+    # reconciled   within the diagnostic tolerance, not necessarily exact
     # withheld     every named count is zero although events show activity
-    # inflated     named totals exceed the player's own events, and passes clearly do. EA seems
-    #              to add the AI teammates' numbers to one person per side. Inferred.
+    # inflated     positive discrepancies including completed passes. Cause unknown.
     # conflicting  the two sources disagree in some other way
     # unchecked    no informative comparison or a missing named value
     # none         the player did not play, so zeros describe no performance
@@ -91,10 +90,12 @@ def _compare_sources(raw: dict[str, Any], named: dict[str, Any]) -> tuple[str, d
             surplus[statistic.name] = value - counted
     counts = ("goals", "assists", "shots", "passes_attempted", "passes_completed")
     counts += ("tackles_attempted", "tackles_completed", "saves")
-    if active and all(named[column] == 0 for column in counts):
-        return "withheld", checks
+    if not any(named[column] for column in counts):
+        if active and all(named[column] == 0 for column in counts):
+            return "withheld", checks
+        return "unchecked", checks
     if surplus:
-        # AI teammates always pass, so a surplus without passes needs another explanation.
+        # A diagnostic pattern only. Neither source identifies who controlled the action.
         inflated = min(surplus.values()) > 0 and "passes_completed" in surplus
         return "inflated" if inflated else "conflicting", checks
     if "unchecked" in checks.values() or set(checks.values()) == {"both_zero"}:
@@ -105,8 +106,7 @@ def _compare_sources(raw: dict[str, Any], named: dict[str, Any]) -> tuple[str, d
 def measure(raw: dict[str, Any], participation: Participation) -> dict[str, dict[str, Any]]:
     """Every catalogued statistic of an appearance, with both sources.
 
-    `value` is what judging may use. It stays null unless the meaning is verified and nothing
-    in this row disputes the number. Neither source ever stands in for the other.
+    A value records exact internal agreement only. It cannot establish individual credit.
     """
     if participation.status != "played":
         return {}
@@ -116,19 +116,24 @@ def measure(raw: dict[str, Any], participation: Participation) -> dict[str, dict
         named = to_count(raw.get(statistic.named)) if statistic.named else None
         counted = total(events, statistic.codes) if events and statistic.codes else None
         value = None
-        if statistic.status == VERIFIED and participation.statistics != "withheld":
-            if statistic.named and statistic.codes:
-                if None not in (named, counted) and abs(named - counted) <= statistic.tolerance:
-                    value = named
-            elif statistic.named:
-                # Nothing can check this field directly, so the rest of the row must be sound.
-                value = named if participation.statistics == "reconciled" else None
-            else:
-                value = counted
+        if (
+            statistic.status == VERIFIED
+            and named is not None
+            and named == counted
+            and participation.statistics != "withheld"
+            and (named or "exact" in participation.comparisons.values())
+        ):
+            value = named
         measured[statistic.name] = {
             "value": value,
             "status": statistic.status,
             "named": named,
             "events": counted,
         }
+    # Even an exact pair may be inconsistent with another count from the same source.
+    for part, whole in (("goals", "shots"), ("passes_completed", "passes_attempted")):
+        for source in ("named", "events"):
+            low, high = measured[part][source], measured[whole][source]
+            if low is not None and high is not None and low > high:
+                measured[part]["value"] = measured[whole]["value"] = None
     return measured

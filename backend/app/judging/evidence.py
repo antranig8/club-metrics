@@ -28,7 +28,8 @@ NOTICE = (
     "results. Opponent observations are post-match. Neither is pre-match evidence. "
     "Eligibility and enough_evidence refer only to the selected appearance filters. "
     "Clock shares use the longest observed duration. Conflicts never invalidate an entire role. "
-    "Measurements are verified counts. Disputed ones list both sources and must not be used."
+    "Measurements show exact internal agreement only. Individual attribution is unverified. "
+    "An inflated row denotes a pass surplus, not a known cause. Never credit disputed counts."
 )
 
 
@@ -147,10 +148,10 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                     participation=participation,
                 )
                 player.add(stats.raw, participation, verdict, reason, described.get("phase"))
-                verified = {
+                checked = {
                     name: found
                     for name, found in measure(stats.raw, participation).items()
-                    if found["status"] == VERIFIED
+                    if found["status"] in (VERIFIED, "named_only")
                 }
                 per_player.append(
                     {
@@ -161,14 +162,15 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                         "participation": participation.status,
                         "statistics": participation.statistics,
                         "comparisons": participation.comparisons,
+                        "individual_attribution": "unverified",
                         "measurements": {
                             name: found["value"]
-                            for name, found in verified.items()
+                            for name, found in checked.items()
                             if found["value"] is not None
                         },
                         "disputed": {
                             name: {"named": found["named"], "events": found["events"]}
-                            for name, found in verified.items()
+                            for name, found in checked.items()
                             if found["value"] is None
                         },
                         "possible_early_exit": participation.left_early,

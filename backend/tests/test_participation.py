@@ -138,3 +138,30 @@ def test_catalogue_is_consistent():
     for statistic in CATALOGUE:
         assert statistic.codes or statistic.named, statistic.name
         assert statistic.named or statistic.status != VERIFIED or statistic.codes
+
+
+def test_diagnostic_tolerance_never_picks_a_winner_or_verifies_unrelated_counts():
+    raw = with_events(passesmade="14", passattempts="22")
+    found = measured(raw)
+    assert found["passes_completed"]["value"] is None
+    assert found["passes_attempted"]["value"] is None
+    assert measured(with_events())["tackles_completed"]["value"] is None
+    assert measured(with_events())["tackles_attempted"]["value"] is None
+    assert found["shots"]["value"] == 4
+
+
+def test_consistent_but_impossible_shooting_pair_is_disputed():
+    found = measured(with_events(EVENTS.replace("214:2", "214:5"), goals="5"))
+    assert found["goals"]["value"] is None
+    assert found["shots"]["value"] is None
+    assert found["assists"]["value"] == 1
+
+
+def test_partial_zeroed_row_does_not_turn_missing_data_into_measured_zeros():
+    raw = with_events("215:9", "", **dict.fromkeys(NAMED, "0"))
+    del raw["tacklesmade"]
+    assert all(s["value"] is None for s in measured(raw).values())
+    assert all(
+        s["value"] is None
+        for s in measured(with_events("6:3", "", **dict.fromkeys(NAMED, "0"))).values()
+    )

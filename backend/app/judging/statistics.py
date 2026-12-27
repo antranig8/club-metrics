@@ -17,8 +17,9 @@ from typing import Literal
 # Matches played from here on were not available when the catalogue was written, so they test it.
 DECLARED = datetime(2026, 12, 27, 12, tzinfo=UTC)
 
-Status = Literal["verified", "inferred", "experimental", "contradictory"]
-# verified       EA names the statistic, and any second source agrees with it.
+Status = Literal["verified", "named_only", "inferred", "experimental", "contradictory"]
+# verified       Internally cross-checkable EA count. Individual attribution is unverified.
+# named_only     EA supplies a field but no supported independent comparison.
 # inferred       A test that could have failed supports the meaning. No screen of ours has.
 # experimental   A plausible community label that nothing here could have refuted.
 # contradictory  The evidence conflicts.
@@ -32,7 +33,7 @@ class Statistic:
     status: Status
     codes: tuple[int, ...] = ()  # Event codes to add up.
     named: str | None = None  # EA's own field for the same count.
-    tolerance: int = 0  # Largest accepted difference between the two.
+    tolerance: int = 0  # Diagnostic grouping only. A measurement always requires equality.
     # Statistics in one family count some of the same actions. Never credit two of them.
     family: str | None = None
     declared: datetime = DECLARED  # Move forward when the codes change.
@@ -67,8 +68,12 @@ CATALOGUE = (
     Statistic("players_beaten", "possession", "experimental", (112,), family="dribbling"),
     Statistic("possession_lost", "possession", "contradictory", (105, 106, 107), family="losses"),
     Statistic("fouls_won", "possession", "inferred", (4,), family="fouls_won"),
-    Statistic("tackles_attempted", "defending", VERIFIED, named="tackleattempts", family="regains"),
-    Statistic("tackles_completed", "defending", VERIFIED, named="tacklesmade", family="regains"),
+    Statistic(
+        "tackles_attempted", "defending", "named_only", named="tackleattempts", family="regains"
+    ),
+    Statistic(
+        "tackles_completed", "defending", "named_only", named="tacklesmade", family="regains"
+    ),
     Statistic("tackles_won", "defending", "contradictory", (164,), family="regains"),
     Statistic("standing_tackles_won", "defending", "inferred", (229,), family="regains"),
     Statistic("sliding_tackles_won", "defending", "inferred", (230,), family="regains"),
