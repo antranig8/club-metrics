@@ -99,8 +99,9 @@ explanations predict different things:
 | One person controlled several players | Everything they did | Everything they did, or only part |
 | Events are missing | Own actions | Fewer than own actions |
 
-In the [pilot](#pilot-result) one row fits the first explanation. Its events were not missing, and the
-lobby showed nobody set to control several players. That is one match, and nobody logged who acted.
+In the [pilot](#pilot-result) one row's surplus nearly equals the AI players' total, and its events were
+not missing. The owner says that person was on "Any" and so controlled AI teammates. That fits the
+first two explanations alike. A match with AI teammates and nobody on "Any" can begin to separate them.
 
 **Possible later discovery in scripted friendlies.** Record video and count each person's
 passes, shots and tackles separately from those of AI teammates. Give players different targets so that totals
@@ -109,7 +110,8 @@ cannot match by accident. Change one condition at a time:
 1. Every slot filled by a person, if eleven consenting players are available. Otherwise skip it,
    and draw no conclusion about full teams.
 2. The same people with one slot open.
-3. The same open slot with another person as captain or controller of the spare players.
+3. The same open slot with nobody on "Any", then with another person on it. Keep the captain the same,
+   then change only the captain.
 4. One planned exit, agreed beforehand by everyone in the match.
 
 **Confirmation, in competitive matches.** Freeze one explanation. Record later sessions with
@@ -227,7 +229,7 @@ individual credit or serve as a confirmation match. Disagreeing sources do not m
 | When | Do |
 |---|---|
 | Before kickoff | Agree consent, withdrawal and a recorder. Save the declaration below. |
-| During play | Log kickoff, final whistle, roles, switches, exits and who controls spare players. Record gameplay if practical, because only video shows who acted. |
+| During play | Log kickoff, final whistle, roles, switches, exits and who is on "Any". Record gameplay if practical, because only video shows who acted. |
 | Before leaving the lobby | Capture the performance tabs of consenting players and any position screen. |
 | After play | Collect once, create the blank form, confirm match ID, time and roster, and transcribe **before viewing any EA value**. Then compare. The [procedure](in-game-validation.md#capture-a-match) has the commands. |
 | Then stop | Write the private feasibility record. Plan nothing further until it is reviewed. |
@@ -246,6 +248,7 @@ the phase to the newest match by itself, so confirm it in the
     "match": "next league match",
     "recorder": "A",
     "consenting": ["A", "B"],
+    "on_any": "B",
     "statistics": ["goals", "assists", "shots", "passes_completed", "passes_attempted"],
     "stakes": {"division": null, "points": null, "opponent_shown": null},
     "roles": {
@@ -292,8 +295,8 @@ moved by one loss.
 | | Goals, shots, passes completed | 1, 2, 15 | **0, 0, 0** | empty |
 | | Rating | 7.0 | **3.0** | |
 
-**AI actions were probably credited to midfielder B.** The team column minus the three people is what
-the game shows for the AI players. It nearly equals the surplus:
+**Midfielder B's surplus nearly equals the AI players' total.** That total is the team column minus the
+three people:
 
 | | Passes attempted | Passes completed | Shots | Tackles attempted | Tackles completed |
 |---|---:|---:|---:|---:|---:|
@@ -301,12 +304,20 @@ the game shows for the AI players. It nearly equals the surplus:
 | Surplus of midfielder B | 84 | 69 | 1 | 15 | 8 |
 
 Missing events do not explain it, because B's events equal the screen. The striker's lost actions do
-not either, because they would raise the surplus to 100 attempted passes. B controlling the AI
-players is unlikely but not excluded: the lobby showed B in one fixed slot and nobody in the "any"
-slot, while the game counts actions by character and not by who controlled it. The differences of
-two passes and one tackle are unexplained. What selects the account is unknown. The striker was
-captain before kickoff and may have been replaced after leaving. In 19 stored sides with exactly one
-surplus row neither row order nor player ID predicts it.
+not either, because they would raise the surplus to 100 attempted passes. The differences of two
+passes and one tackle are unexplained.
+
+**B may have controlled those players.** After seeing the first result, the owner said B was on
+"Any", the slot for controlling AI teammates. The lobby screenshot shows B in the LCM slot and "Any"
+empty. It has no capture time, so B may have switched afterwards. Both accounts are kept. If the owner
+is right, the likely reading is that the game lists actions under each character, while EA's named
+count adds them to the account in control. The surplus could then be B's own work, AI actions, or a mix, and totals cannot
+separate these. So neither source is established as B's contribution. Events may leave out real work,
+and named counts may include work B did not do.
+
+This replaces an earlier reading that AI actions were probably miscredited to B. That reading relied
+on the empty slot. Neither row order nor player ID predicts who carries the surplus in 19 stored
+sides with exactly one such row. Being on "Any" is now the leading idea and still needs a test.
 
 **EA lost the striker's match.** The row has zero seconds and an exit marker, and the team's only
 goal belongs to nobody. The club's other two zero-second rows carry the same marker. The owner,
@@ -339,13 +350,22 @@ season totals recorded the loss. The members' totals kept B's surplus and missed
 
 - No declaration was saved before kickoff, and the screenshots carry no capture time.
 - One of six performance tabs was captured, so defending and passing detail went untested.
-- Nobody logged who acted, and the striker's exit is known only from memory. No video exists.
+- Nobody logged who acted or who was on "Any". That and the striker's exit rest on memory. No video
+  exists.
 - `validate` compares whole numbers only. The rating differences were compared separately.
 
-**Next, after review.** Repeat with a declaration, every tab, the clock time of the final whistle
-and of any exit, and a different person as captain. Capture the AI players' screens too. Seven or
-more people are normal for this club, so also capture a usual line-up. One match cannot show how
-often any of this happens.
+**Next, after review.**
+
+1. The owner names who was on "Any" in the ten earlier stored matches, from memory. The accounts with
+   the surplus were saved privately beforehand and stay hidden until then. Memory is weak evidence, so
+   this can only suggest or weaken the idea.
+2. Repeat with a declaration, every tab, the AI players' screens, and the clock time of the final
+   whistle and of any exit. Record who is on "Any" at kickoff and any change.
+3. Compare a match with someone on "Any" and one with nobody on it, both with AI teammates. Only video
+   shows which actions the person performed.
+
+Seven or more people are normal for this club, so use usual line-ups. One match cannot show how often
+any of this happens.
 
 ## January window
 

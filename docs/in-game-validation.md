@@ -10,7 +10,7 @@ Only the last belongs in `screens`. Unknowns and missed captures matter.
    record. Keep a log of every planned capture, even when nobody can record it.
    Pick a recorder and obtain permission. Keep files in ignored `private/` storage.
 2. Record the UTC time, season, division, phase and points before kickoff and after
-   play. Note who controls extra players, substitutions, role switches, disconnects
+   play. Note who is on "Any" and controls AI teammates, substitutions, role switches, disconnects
    and their minutes. Preserve final score and opponent privately for matching.
 3. Record **every** post-match performance tab before leaving the lobby, with the clock time.
    Ask whether anyone left or lost connection. A short video
