@@ -66,7 +66,12 @@ the remaining 22 are preserved for research.
   `reflexSaves` and `cleansheetsany`. The last was always zero. Save subtype overlap
   and attribution are unverified.
 - `match_event_aggregate_0` through `_3`. The first two were nonempty on 132 and 81
-  rows respectively. The other two were empty. No event dictionary was verified.
+  rows respectively. The other two were empty. EA publishes no dictionary. Codes for goals,
+  assists, shots and completed passes were later [corroborated](phase-2.md#event-codes).
+
+**Named statistics can be wrong.** In a later sample of 4,010 rows with playing time, 190
+showed zero for every named count although EA's events recorded play, mostly for players who
+left early. See [participation](phase-2.md#participation).
 
 No explicit yellow cards, expected goals, chance quality, interceptions, possession
 losses, substitution timeline or promotion/relegation label were verified. Do not infer
@@ -83,6 +88,7 @@ first/last match dates agreed with the source records.
 | `currentSeasonLeaderboard/search` | Games, wins/losses/ties, promotions, relegations, division code and leaderboard points. Raw goals, clean sheets and playoff counts. No confirmed mapping to in-game division points or current phase. |
 | `club/playoffAchievements` | Four historical entries across three nonempty responses. Raw `seasonId`, `seasonName`, `bestDivision` and `bestFinishGroup` cannot date an individual match. |
 | `members/stats` and `members/career/stats` | 48 entries each, with names, games, goals, assists, rating average, MOTM, position, previous goals and position counts. The first also included profile details, passes/tackles made, success rates, red cards and clean sheets. No stable player ID observed. Keep the scopes separate. |
+| `clubs/overallStats` for opponents | Stored in `opponent_snapshots`, once per match within 24 hours. Skill rating and raw totals, which already include the match. |
 | `manual:in_game` | Optional owner-supplied JSON. Tested synthetically. No intended-club baseline was available. |
 
 ## Refresh on the intended club
