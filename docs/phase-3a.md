@@ -141,7 +141,7 @@ agreement before the data is examined.
 
 ## Implementation plan
 
-1. **Approve** decisions 1–11 or amend them. Merge Phase 2B first, since this depends on it.
+1. **Approve** decisions 1–11 or amend them, after independent review of this proposal.
 2. **3B · Evidence.** Capture sessions for A to C. Add a read-only report of reliability, overlap,
    role coverage and lost evidence to `validate`. It reports statistics by role, never by player.
 3. **3C · Method in shadow.** Add a versioned methodology file beside the policy and pure
