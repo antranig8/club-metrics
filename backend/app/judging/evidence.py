@@ -13,17 +13,21 @@ from app.db.models import (
     Club,
     ClubMatch,
     Match,
-    MatchClassification,
     OpponentSnapshot,
     Player,
     PlayerMatchStats,
 )
 from app.ea.parsing import missing_and_invalid, player_statistics
-from app.judging.classification import RULE_VERSION, current_classifications
+from app.judging.classification import RULE_VERSION, compare_classifications
 from app.judging.participation import assess, human_players, match_clock
-from app.judging.policy import ELIGIBLE, Policy
+from app.judging.policy import ELIGIBLE, UNDECIDED, Policy
 
-NOTICE = "Coverage only. No scores, no ranking. Players are listed by internal ID."
+NOTICE = (
+    "Coverage only. No scores, no ranking. Phases are retrospective and can depend on later "
+    "results. Opponent observations are post-match. Neither is pre-match evidence. "
+    "Eligibility and enough_evidence refer only to the selected appearance filters. "
+    "Clock shares use the longest observed duration. Conflicts never invalidate an entire role."
+)
 
 
 def configured_club(engine: Engine, settings: Settings) -> int:
@@ -43,12 +47,10 @@ def configured_club(engine: Engine, settings: Settings) -> int:
 def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, Any]:
     connection = engine.connect().execution_options(isolation_level="REPEATABLE READ")
     with connection, Session(connection) as session:
-        classified: dict[int, dict[str, MatchClassification]] = defaultdict(dict)
-        for row in session.scalars(current_classifications(club_id)):
-            classified[row.club_match_id][row.aspect] = row
+        classified, pending = compare_classifications(session, club_id)
         matches: list[dict[str, Any]] = []
         players: dict[int, _PlayerEvidence] = {}
-        inputs: list[Any] = []
+        inputs: list[Any] = [RULE_VERSION, club_id]
 
         views = session.execute(
             select(ClubMatch, Match, Club.ea_club_id, OpponentSnapshot)
@@ -59,22 +61,38 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
             .order_by(Match.played_at, Match.id)
         ).all()
         appearances = defaultdict(list)
-        for stats, gamertag in session.execute(
-            select(PlayerMatchStats, Player.gamertag)
+        for stats, ea_player_id in session.execute(
+            select(PlayerMatchStats, Player.ea_player_id)
             .join(ClubMatch, ClubMatch.id == PlayerMatchStats.club_match_id)
             .join(Player, Player.id == PlayerMatchStats.player_id)
             .where(ClubMatch.club_id == club_id)
             .order_by(PlayerMatchStats.player_id)
         ):
-            appearances[stats.club_match_id].append((stats, gamertag))
+            appearances[stats.club_match_id].append((stats, ea_player_id))
 
         for view, match, ea_club_id, opponent in views:
+            if not policy.in_period(match.played_at):
+                continue
             conclusions = classified.get(view.id, {})
             described = {
-                aspect: {"value": row.value, "certainty": row.certainty}
+                aspect: {"value": row.value, "certainty": row.certainty, "source": row.source}
                 for aspect, row in sorted(conclusions.items())
             }
             clock = match_clock(match.raw)
+            post_match = None
+            if (
+                opponent is not None
+                and str(opponent.raw.get("clubId")) == view.opponent_ea_club_id
+                and opponent.observed_at >= match.played_at
+            ):
+                post_match = {
+                    "skill_rating": opponent.skill_rating,
+                    "observed_at": opponent.observed_at,
+                    "hours_after_match": round(
+                        (opponent.observed_at - match.played_at).total_seconds() / 3600, 1
+                    ),
+                }
+            per_player = []
             matches.append(
                 {
                     "ea_match_id": match.ea_match_id,
@@ -84,20 +102,39 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                     "clock_seconds": clock,
                     "human_players": human_players(match.raw, ea_club_id),
                     "opponent_human_players": human_players(match.raw, view.opponent_ea_club_id),
-                    "opponent_strength": opponent
-                    and {
-                        "skill_rating": opponent.skill_rating,
-                        "hours_after_match": round(
-                            (opponent.observed_at - match.played_at).total_seconds() / 3600, 1
-                        ),
-                    },
+                    "opponent_strength": None,
+                    "post_match_opponent": post_match,
+                    "participants": per_player,
                 }
             )
             inputs.append(
-                [match.ea_match_id, match.content_hash, described, opponent and opponent.raw]
+                [
+                    match.ea_match_id,
+                    match.content_hash,
+                    view.result,
+                    described,
+                    post_match,
+                    {aspect: row.evidence for aspect, row in conclusions.items()},
+                ]
             )
-            for stats, gamertag in appearances[view.id]:
-                player = players.setdefault(stats.player_id, _PlayerEvidence(gamertag))
+            squads = match.raw.get("players")
+            squad = squads.get(ea_club_id) if isinstance(squads, dict) else None
+            for stats, ea_player_id in appearances[view.id]:
+                inputs.append([stats.player_id, ea_player_id, stats.raw])
+                player = players.setdefault(stats.player_id, _PlayerEvidence())
+                if not isinstance(squad, dict) or squad.get(ea_player_id) != stats.raw:
+                    player.appearances[UNDECIDED] += 1
+                    player.excluded["absent_from_current_revision"] += 1
+                    per_player.append(
+                        {
+                            "player_id": stats.player_id,
+                            "verdict": UNDECIDED,
+                            "reason": "absent_from_current_revision",
+                        }
+                    )
+                    continue
+                if isinstance(tag := stats.raw.get("playername"), str) and tag:
+                    player.gamertag = tag
                 participation = assess(stats.raw, clock)
                 verdict, reason = policy.judge_appearance(
                     played_at=match.played_at,
@@ -108,8 +145,19 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                     participation=participation,
                 )
                 player.add(stats.raw, participation, verdict, reason, described.get("phase"))
+                per_player.append(
+                    {
+                        "player_id": stats.player_id,
+                        "verdict": verdict,
+                        "reason": reason,
+                        "position": player_statistics(stats.raw)["position"],
+                        "participation": participation.status,
+                        "statistics": participation.statistics,
+                        "comparisons": participation.comparisons,
+                        "possible_early_exit": participation.left_early,
+                    }
+                )
 
-    outdated = {row.rule_version for rows in classified.values() for row in rows.values()}
     return {
         "notice": NOTICE,
         "policy": {
@@ -121,9 +169,9 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
         "classification_rules": RULE_VERSION,
         # Unchanged evidence and conclusions give the same fingerprint.
         "input_fingerprint": hashlib.sha256(
-            json.dumps(inputs, sort_keys=True).encode()
+            json.dumps(inputs, sort_keys=True, default=str).encode()
         ).hexdigest(),
-        "classification_needed": len(classified) < len(matches) or bool(outdated - {RULE_VERSION}),
+        "classification_needed": bool(pending),
         "coverage": _coverage(matches),
         "players": [
             {"player_id": player_id, **player.report(policy)}
@@ -141,16 +189,17 @@ def _coverage(matches: list[dict[str, Any]]) -> dict[str, Any]:
             for match in matches
             if aspect in match
         )
-    coverage["with_opponent_strength"] = sum(
-        bool(match["opponent_strength"]) and match["opponent_strength"]["skill_rating"] is not None
+    coverage["with_post_match_rating"] = sum(
+        bool(match["post_match_opponent"])
+        and match["post_match_opponent"]["skill_rating"] is not None
         for match in matches
     )
     return coverage
 
 
 class _PlayerEvidence:
-    def __init__(self, gamertag: str | None) -> None:
-        self.gamertag = gamertag
+    def __init__(self) -> None:
+        self.gamertag: str | None = None
         self.appearances: Counter[str] = Counter()
         self.excluded: Counter[str] = Counter()
         self.roles: Counter[str] = Counter()
@@ -165,8 +214,8 @@ class _PlayerEvidence:
         self.appearances[verdict] += 1
         if reason:
             self.excluded[reason] += 1
-        # Counted even when excluded: leaving early must not hide a poor performance.
-        self.left_early += bool(participation.left_early)
+        if participation.status == "played" and participation.left_early:
+            self.left_early += 1
         if verdict != ELIGIBLE:
             return
         self.roles[player_statistics(raw)["position"] or "unknown"] += 1
@@ -184,7 +233,7 @@ class _PlayerEvidence:
             "gamertag": self.gamertag,
             "appearances": self.appearances,
             "not_counted": self.excluded,
-            "left_early": self.left_early,
+            "possible_early_exits": self.left_early,
             "equivalent_full_matches": round(self.full_matches, 2),
             "enough_evidence": None if minimum is None else self.appearances[ELIGIBLE] >= minimum,
             "roles": self.roles,

@@ -30,7 +30,7 @@ def parse_events(raw: dict[str, Any]) -> Counter[int] | None:
         for item in filter(None, text.split(",")):
             code, _, count = item.partition(":")
             code, count = to_int(code), to_int(count)
-            if code is None or count is None or count < 0:
+            if code is None or code < 0 or count is None or count < 0:
                 return None
             events[code] += count
     return events

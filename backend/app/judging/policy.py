@@ -5,14 +5,14 @@ import json
 import tomllib
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import (
     AwareDatetime,
     BaseModel,
     ConfigDict,
-    NonNegativeInt,
-    PositiveInt,
+    Field,
+    StrictInt,
     ValidationError,
     model_validator,
 )
@@ -29,16 +29,16 @@ class Policy(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    name: str
+    name: str = Field(min_length=1, pattern=r"\S")
     status: Literal["proposal", "approved"]
     period_start: AwareDatetime | None = None
     period_end: AwareDatetime | None = None  # Exclusive.
     categories: frozenset[Literal["league", "playoff", "friendly"]] | None = None
     # A match that a side did not finish counts once this much had been played.
-    minimum_forfeit_seconds: NonNegativeInt | None = None
-    minimum_player_seconds: NonNegativeInt | None = None
+    minimum_forfeit_seconds: Annotated[StrictInt, Field(ge=0)] | None = None
+    minimum_player_seconds: Annotated[StrictInt, Field(ge=0)] | None = None
     # Below this, a player's evidence is reported as insufficient. It never adds merit.
-    minimum_appearances: PositiveInt | None = None
+    minimum_appearances: Annotated[StrictInt, Field(gt=0)] | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "Policy":
@@ -56,8 +56,14 @@ class Policy(BaseModel):
     def fingerprint(self) -> str:
         """Identifies the rules themselves, whatever the file's layout or comments."""
         rules = self.model_dump(mode="json")
-        rules["categories"] = sorted(rules["categories"] or [])
+        if self.categories is not None:
+            rules["categories"] = sorted(self.categories)
         return hashlib.sha256(json.dumps(rules, sort_keys=True).encode()).hexdigest()
+
+    def in_period(self, played_at: datetime) -> bool:
+        return (self.period_start is None or self.period_start <= played_at) and (
+            self.period_end is None or played_at < self.period_end
+        )
 
     def judge_appearance(
         self,
@@ -72,9 +78,7 @@ class Policy(BaseModel):
         """Whether an appearance counts as evidence, and the reason if it does not."""
         if participation.status == "not_played":
             return EXCLUDED, "did_not_play"
-        if (self.period_start and played_at < self.period_start) or (
-            self.period_end and played_at >= self.period_end
-        ):
+        if not self.in_period(played_at):
             return EXCLUDED, "outside_period"
         if self.categories is not None:
             if category is None:

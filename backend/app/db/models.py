@@ -227,7 +227,7 @@ class PlayerStatSnapshot(Base):
 
 class OpponentSnapshot(Base):
     """An opponent's club totals soon after a match. EA only serves the current values, so
-    they cannot be recovered later. They already include the match itself."""
+    they cannot be recovered later. They may already reflect the match itself."""
 
     __tablename__ = "opponent_snapshots"
 

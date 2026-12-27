@@ -19,7 +19,7 @@ def test_events_add_up_across_buckets():
     assert parse_events(raw) == {215: 6, 6: 1}
 
 
-@pytest.mark.parametrize("text", [None, "215", "215:x", "a:1", "215:-1", 7])
+@pytest.mark.parametrize("text", [None, "215", "215:x", "a:1", "215:-1", "-1:3", 7])
 def test_unreadable_events_are_unknown_not_zero(text):
     assert parse_events(player(match_event_aggregate_1=text)) is None
 
@@ -31,7 +31,7 @@ def test_unreadable_events_are_unknown_not_zero(text):
         (with_events(passesmade="13"), "reconciled"),
         (with_events(passesmade="9"), "conflicting"),
         (with_events(goals="1"), "conflicting"),
-        (with_events(goals=None), "conflicting"),
+        (with_events(goals=None), "unchecked"),
         (with_events(**dict.fromkeys(NAMED, "0")), "withheld"),
         (with_events("", ""), "unchecked"),
         (with_events("oops", ""), "unchecked"),
@@ -64,3 +64,27 @@ def test_match_context_ignores_people_who_never_played():
     assert match_clock(raw) == 5500
     assert human_players(raw, CLUB_ID) == 1
     assert human_players(raw, "unknown") is None
+
+
+def test_partial_rosters_cannot_establish_a_headcount():
+    for malformed in (["unexpected"], {CLUB_ID: {}}, {CLUB_ID: {"1": player(secondsPlayed="?")}}):
+        assert human_players({"players": malformed}, CLUB_ID) is None
+        assert match_clock({"players": malformed}) is None
+
+
+def test_uncertain_exit_and_unrelated_events_do_not_verify_low_output():
+    raw = with_events("6:4", "", userResult="?", **dict.fromkeys(NAMED, "0"))
+    assert assess(raw, 5400).statistics == "unchecked"
+    assert assess(raw, 5400).left_early is None
+    assert assess(player(secondsPlayed="0", userResult="6"), 5400).left_early is None
+
+
+def test_conflicts_are_local_to_a_field_and_do_not_depend_on_role():
+    for role in ("defender", "goalkeeper", "forward", "midfielder"):
+        row = with_events(pos=role, assists="0", passesmade="13", goals=None)
+        assert assess(row, 5400).comparisons == {
+            "goals": "unchecked",
+            "assists": "conflicting",
+            "shots": "exact",
+            "passes_completed": "within_tolerance",
+        }

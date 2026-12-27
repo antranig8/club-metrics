@@ -110,6 +110,73 @@ def test_category_and_completion_keep_doubt():
     assert completion(True, True).certainty == "ambiguous"
 
 
+def test_uncorroborated_category_cannot_establish_progression(collector, engine, ea, settings):
+    row = match()
+    del row["clubs"][CLUB_ID]["matchType"]
+    assert category("leagueMatch", row).value is None
+    row["clubs"][CLUB_ID]["matchType"] = "3"
+    ea.responses[LEAGUE] = [row]
+    season_entry(ea, wins=1, points=3)
+    collector.run()
+    club = configured_club(engine, settings)
+    classify_club(engine, club, NOW)
+    report = evidence_report(engine, club, PROPOSAL)
+    assert report["matches"][0]["phase"]["certainty"] == "unavailable"
+    assert report["players"][0]["not_counted"] == {"category_unknown": 1}
+
+
+def test_pending_owner_correction_invalidates_old_phase(promoted, engine, settings):
+    classify_club(engine, promoted, NOW)
+    old = evidence_report(engine, promoted, PROPOSAL)
+    record_baseline(engine, settings, {"matches": {match(1)["matchId"]: "promotion"}}, NOW)
+    pending = evidence_report(engine, promoted, PROPOSAL)
+    assert pending["classification_needed"] and "phase" not in pending["matches"][0]
+    assert pending["input_fingerprint"] != old["input_fingerprint"]
+    classify_club(engine, promoted, NOW)
+    assert evidence_report(engine, promoted, PROPOSAL)["matches"][0]["phase"]["source"] == "owner"
+
+
+def test_revision_cannot_count_a_retained_row_or_stale_completion(collector, ea, engine, settings):
+    collector.run()
+    club = configured_club(engine, settings)
+    classify_club(engine, club, NOW)
+    latest = ea.responses[LEAGUE][0]
+    del latest["players"][CLUB_ID]["502"]
+    latest["clubs"][CLUB_ID]["winnerByDnf"] = "1"
+    collector.run()
+    report = evidence_report(engine, club, PROPOSAL)
+    assert report["classification_needed"] and "completion" not in report["matches"][-1]
+    assert report["players"][1]["not_counted"] == {"absent_from_current_revision": 1}
+    assert report["players"][1]["appearances"] == {"eligible": 1, "undecided": 1}
+
+
+def test_report_period_excludes_later_names_and_flags(collector, ea, engine, settings):
+    ea.responses[LEAGUE][0]["players"][CLUB_ID]["501"] = player("Later", userResult="6")
+    collector.run()
+    club = configured_club(engine, settings)
+    classify_club(engine, club, NOW)
+    end = datetime.fromtimestamp(match(2)["timestamp"], UTC)
+    report = evidence_report(engine, club, PROPOSAL.model_copy(update={"period_end": end}))
+    assert report["coverage"]["matches"] == 1
+    assert report["players"][0]["gamertag"] == "Player1"
+    assert report["players"][0]["possible_early_exits"] == 0
+
+
+def test_repeat_opponent_is_post_match_only_and_future_fixtures_are_skipped(
+    collector, ea, engine, settings, clock
+):
+    clock.now = datetime.fromtimestamp(match(2)["timestamp"], UTC)
+    ea.responses[LEAGUE].append(match(3))
+    ea.responses["clubs/overallStats"].append({"clubId": OPPONENT_ID, "skillRating": "1500"})
+    collector.run()
+    assert ea.requests.count("clubs/overallStats") == 2
+    club = configured_club(engine, settings)
+    classify_club(engine, club, NOW)
+    report = evidence_report(engine, club, PROPOSAL)
+    assert report["coverage"]["with_post_match_rating"] == 2
+    assert all(m["opponent_strength"] is None for m in report["matches"])
+
+
 def test_opponents_are_observed_once_and_only_while_recent(collector, ea, engine, clock):
     own = ea.responses["clubs/overallStats"]
     broken = {"3001"}
@@ -188,6 +255,15 @@ def test_policy_files_are_strict(tmp_path):
         load_policy(path)
     changed = PROPOSAL.model_copy(update={"minimum_appearances": 11})
     assert changed.fingerprint != PROPOSAL.fingerprint
+
+
+def test_policy_identity_distinguishes_no_filter_from_empty_selection():
+    unrestricted = Policy(name="draft", status="proposal")
+    empty = Policy(name="draft", status="proposal", categories=[])
+    assert judge(unrestricted) != judge(empty)
+    assert unrestricted.fingerprint != empty.fingerprint
+    with pytest.raises(ValueError):
+        Policy(name="draft", status="proposal", minimum_player_seconds=True)
 
 
 @pytest.mark.parametrize(

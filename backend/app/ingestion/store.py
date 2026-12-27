@@ -339,7 +339,7 @@ def unresolved_rejections(session: Session, club_id: int) -> list[RejectedMatch]
 
 
 def opponents_to_observe(
-    session: Session, club_id: int, *, since: datetime, limit: int
+    session: Session, club_id: int, *, since: datetime, until: datetime, limit: int
 ) -> list[tuple[int, str]]:
     """Recent matches whose opponent has not been observed yet, newest first."""
     rows = session.execute(
@@ -349,7 +349,7 @@ def opponents_to_observe(
         .where(
             ClubMatch.club_id == club_id,
             ClubMatch.opponent_ea_club_id.is_not(None),
-            Match.played_at >= since,
+            Match.played_at.between(since, until),
             OpponentSnapshot.id.is_(None),
         )
         .order_by(Match.played_at.desc())

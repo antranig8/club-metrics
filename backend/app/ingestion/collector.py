@@ -448,25 +448,32 @@ class Collector:
                 self._step(result, endpoint, action)
 
     def _collect_opponents(self, result: CycleResult, club: Club) -> None:
-        """Record the strength of recent opponents while EA still shows it."""
+        """Capture post-match context. It cannot establish strength before kickoff."""
+        now = self._now()
         with self._sessions() as session:
             pending = store.opponents_to_observe(
-                session, club.id, since=self._now() - OPPONENT_WINDOW, limit=OPPONENTS_PER_CYCLE
+                session, club.id, since=now - OPPONENT_WINDOW, until=now, limit=OPPONENTS_PER_CYCLE
             )
         if not pending:
             return
 
         def observe(outcome: dict[str, Any]) -> None:
             failed = 0
+            observed = {}
             for club_match_id, opponent_id in pending:
-                try:
-                    raw = self._client.overall_stats(opponent_id)
-                except (EARequestError, EASchemaError):
-                    failed += 1  # This club only; the others may still answer.
+                if opponent_id not in observed:
+                    try:
+                        raw = self._client.overall_stats(opponent_id)
+                    except (EARequestError, EASchemaError):
+                        raw = None
+                    observed[opponent_id] = (raw, self._now())
+                raw, seen_at = observed[opponent_id]
+                if raw is None:
+                    failed += 1
                     continue
                 with self._sessions.begin() as session:
                     store.store_opponent(
-                        session, club_match_id, raw, to_int(raw.get("skillRating")), self._now()
+                        session, club_match_id, raw, to_int(raw.get("skillRating")), seen_at
                     )
             outcome["fetched"] = len(pending) - failed
             if failed:
