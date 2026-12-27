@@ -133,7 +133,7 @@ establish statistical sufficiency.
 | Forfeited matches | Test the proposed 2,700 seconds for both sides | The finish flags cannot establish who disconnected. Test how many valid appearances would be lost. |
 | Partial participation | Test the proposed 900 seconds against alternatives | The longest reported playing time is only a proxy. Check role and disconnect bias near both duration cutoffs. |
 | Withheld or conflicting statistics | Keep the field unresolved | Never turn missing data into a penalty or silently substitute events. |
-| Minimum evidence | Test the proposed 10 appearances | Dependence across matches and role differences undermine a universal confidence claim. Measure sensitivity without rewarding volume. |
+| Minimum evidence | Test the proposed 10 appearances | Dependence across matches and role differences undermine a universal confidence claim. Measure sensitivity without rewarding volume. [Phase 3A](phase-3a.md#decisions-for-approval) proposes how to choose it. |
 | Ambiguous phases | Preserve uncertainty | No stakes decision follows from an unknown phase. |
 | Data sharing | Agree with the group before showing player data | Match exports include identities and opponent information. |
 

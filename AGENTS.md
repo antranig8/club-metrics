@@ -24,10 +24,10 @@ as an import of this file. Change a rule at its source.
 | Task | Start here |
 |---|---|
 | Run, configure, troubleshoot | [README](README.md), `backend/app/main.py` |
-| Verify phase status, open decisions | [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md), [Phase 2B](docs/phase-2b.md) |
+| Verify phase status, open decisions | [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md), [Phase 2B](docs/phase-2b.md), [Phase 3A](docs/phase-3a.md) |
 | Check what a statistic means and whether it is usable | [Statistical inventory](docs/data-inventory.md) |
 | Change boundaries or plan phases | [Architecture](ARCHITECTURE.md) |
-| Decide anything about judging | [Constitution](docs/judging-constitution.md), then [Phase 2 findings](docs/phase-2.md) |
+| Decide anything about judging | [Constitution](docs/judging-constitution.md), then [Phase 2 findings](docs/phase-2.md) and the [proposed methodology](docs/phase-3a.md) |
 | Change classification or evidence rules | `backend/app/judging/`, `backend/tests/test_{progression,judging,participation}.py` |
 | Change a statistic or its status | `backend/app/judging/{statistics,validation}.py`, `backend/tests/test_validation.py`, and the inventory |
 | Change an endpoint or field | `backend/app/ea/{client,parsing}.py`, `backend/tests/{factories,test_client,test_parsing}.py` |

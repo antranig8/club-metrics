@@ -15,6 +15,7 @@ untested.
 | Principles that govern all judging | [Judging Constitution](docs/judging-constitution.md) |
 | Classification evidence, decisions awaiting approval | [Phase 2 findings](docs/phase-2.md) |
 | Statistics evidence, readiness for judging | [Phase 2B notes](docs/phase-2b.md) |
+| Proposed judging method, decisions awaiting approval | [Phase 3A proposal](docs/phase-3a.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup
