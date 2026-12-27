@@ -198,6 +198,26 @@ def _parse_result(
     return None, None
 
 
+def player_statistics(raw: dict[str, Any]) -> dict[str, Any]:
+    """Typed statistics by column name. Missing and invalid values both become None."""
+    stats: dict[str, Any] = {
+        column: to_count(raw.get(key)) for column, key in _PLAYER_INTEGERS.items()
+    }
+    stats |= {column: to_flag(raw.get(key)) for column, key in _PLAYER_FLAGS.items()}
+    stats["rating"] = to_rating(raw.get("rating"))
+    position = _text(raw.get("pos"))
+    stats["position"] = position if position and len(position) <= 32 else None
+    return stats
+
+
+def missing_and_invalid(raw: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Separate the statistics EA did not send from those it sent in an unusable form."""
+    keys = {**_PLAYER_INTEGERS, **_PLAYER_FLAGS, "rating": "rating", "position": "pos"}
+    unusable = [column for column, value in player_statistics(raw).items() if value is None]
+    missing = [column for column in unusable if raw.get(keys[column]) is None]
+    return missing, [column for column in unusable if column not in missing]
+
+
 def _parse_players(entries: Any, warnings: list[str]) -> list[ParsedPlayer]:
     if not isinstance(entries, dict) or not entries:
         warnings.append("no participants")
@@ -208,13 +228,7 @@ def _parse_players(entries: Any, warnings: list[str]) -> list[ParsedPlayer]:
         if not isinstance(raw, dict) or not _valid_id(player_id):
             warnings.append("unusable player entry")
             continue
-        stats: dict[str, Any] = {
-            column: to_count(raw.get(key)) for column, key in _PLAYER_INTEGERS.items()
-        }
-        stats |= {column: to_flag(raw.get(key)) for column, key in _PLAYER_FLAGS.items()}
-        stats["rating"] = to_rating(raw.get("rating"))
-        position = _text(raw.get("pos"))
-        stats["position"] = position if position and len(position) <= 32 else None
+        stats = player_statistics(raw)
         unusable = sorted(column for column, value in stats.items() if value is None)
         if unusable:
             warnings.append(f"unusable player statistics: {', '.join(unusable)}")

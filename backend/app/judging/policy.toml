@@ -1,0 +1,16 @@
+# Proposed evidence rules for the Ballon d'Or. Reasons: docs/phase-2.md.
+# Nothing here is approved, and nothing here scores or ranks anyone. A decision that is left
+# out is reported as undecided and filters nothing.
+
+name = "evidence-proposal-1"
+status = "proposal" # Set to "approved" only with the owner's agreement.
+
+# Undecided: the evaluation period.
+# period_start = 2026-01-01T00:00:00Z
+# period_end = 2026-02-01T00:00:00Z
+
+categories = ["league", "playoff"]
+# Seconds of match clock. A full match lasts about 5400.
+minimum_forfeit_seconds = 2700
+minimum_player_seconds = 900
+minimum_appearances = 10

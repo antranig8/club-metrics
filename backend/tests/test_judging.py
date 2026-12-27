@@ -1,0 +1,224 @@
+"""Classification and the evidence report on collected data, using PostgreSQL."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import app.main as cli
+import httpx
+import pytest
+from app.db.models import ClubSnapshot, MatchClassification, OpponentSnapshot
+from app.ingestion.collector import record_baseline
+from app.judging.classification import category, classify_club, completion, current_classifications
+from app.judging.evidence import configured_club, evidence_report
+from app.judging.observations import check_observation
+from app.judging.participation import assess
+from app.judging.policy import DEFAULT_POLICY, Policy, load_policy
+from factories import CLUB_ID, LEAGUE_LOSS, LEAGUE_WIN, OPPONENT_ID, match, player
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+LEAGUE = "clubs/matches:leagueMatch"
+SEASON = "currentSeasonLeaderboard/search"
+WIN, LOSS = (LEAGUE_WIN, LEAGUE_LOSS), (LEAGUE_LOSS, LEAGUE_WIN)
+PROPOSAL = load_policy(DEFAULT_POLICY)
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def season_entry(ea, *, wins=0, losses=0, points=0, promotions=0, division=6):
+    entry = ea.responses[SEASON][1] | {
+        "currentDivision": str(division),
+        "points": str(points),
+        "gamesPlayed": str(wins + losses),
+        "wins": str(wins),
+        "losses": str(losses),
+        "ties": "0",
+        "promotions": str(promotions),
+        "relegations": "0",
+    }
+    ea.responses[SEASON] = [entry]
+
+
+def current(engine, club_id, aspect):
+    with Session(engine) as session:
+        latest = current_classifications(club_id).order_by(MatchClassification.club_match_id)
+        rows = session.scalars(latest).all()
+        return {
+            row.club_match_id: (row.value, row.certainty, row.source)
+            for row in rows
+            if row.aspect == aspect
+        }
+
+
+@pytest.fixture
+def promoted(collector, ea, engine, settings) -> int:
+    """Three wins reach the threshold, a loss and a win follow in the promotion phase."""
+    ea.responses[LEAGUE] = [match(n, flags=LOSS if n == 4 else WIN) for n in range(1, 6)]
+    season_entry(ea, wins=4, losses=1, points=7, promotions=1, division=5)
+    collector.run()
+    return configured_club(engine, settings)
+
+
+def test_complete_season_is_classified_and_rerun_adds_nothing(promoted, engine):
+    classify_club(engine, promoted, NOW)
+    league, promotion = ("league", "inferred", "rules"), ("promotion", "inferred", "rules")
+    assert list(current(engine, promoted, "phase").values()) == [league] * 3 + [promotion] * 2
+    outcomes = [value for value, *_ in current(engine, promoted, "progression").values()]
+    assert outcomes == ["no_change"] * 4 + ["promoted"]
+    assert not classify_club(engine, promoted, NOW)
+
+
+def test_owner_statements_win_and_every_version_is_kept(promoted, engine, settings):
+    classify_club(engine, promoted, NOW)
+    raw = {"matches": {match(1)["matchId"]: "promotion", "unknown-match": "league"}}
+    record_baseline(engine, settings, raw, NOW)
+    classify_club(engine, promoted, NOW)
+    assert next(iter(current(engine, promoted, "phase").values())) == (
+        "promotion",
+        "verified",
+        "owner",
+    )
+    record_baseline(engine, settings, {"matches": {match(1)["matchId"]: None}}, NOW)
+    classify_club(engine, promoted, NOW)
+    with Session(engine) as session:
+        history = session.execute(
+            select(MatchClassification.value, MatchClassification.source)
+            .where(MatchClassification.club_match_id == 1, MatchClassification.aspect == "phase")
+            .order_by(MatchClassification.id)
+        ).all()
+    assert history == [("league", "rules"), ("promotion", "owner"), ("league", "rules")]
+
+
+def test_unaligned_counters_leave_phases_unavailable(collector, engine, settings):
+    collector.run()  # The factory's counters cover 40 matches with no readable position.
+    club_id = configured_club(engine, settings)
+    with Session(engine) as session, session.begin():
+        for row in session.scalars(select(ClubSnapshot)):
+            row.games_played = None
+    classify_club(engine, club_id, NOW)
+    assert set(current(engine, club_id, "phase").values()) == {(None, "unavailable", None)}
+    assert set(current(engine, club_id, "category").values()) == {("league", "verified", "api")}
+
+
+def test_category_and_completion_keep_doubt():
+    raw = match()
+    raw["clubs"][CLUB_ID]["matchType"] = "3"
+    raw["clubs"][OPPONENT_ID]["matchType"] = "3"
+    assert category("leagueMatch", raw).certainty == "ambiguous"
+    assert category("playoffMatch", raw).value == "playoff"
+    assert completion(True, False).value == "opponent_forfeit"
+    assert completion(False, None).certainty == "unavailable"
+    assert completion(True, True).certainty == "ambiguous"
+
+
+def test_opponents_are_observed_once_and_only_while_recent(collector, ea, engine, clock):
+    own = ea.responses["clubs/overallStats"]
+    broken = {"3001"}
+
+    def totals(request):
+        club_id = request.url.params["clubIds"]
+        if club_id in broken:
+            return httpx.Response(200, json=[])
+        return httpx.Response(200, json=[own[0] | {"clubId": club_id, "skillRating": "1234"}])
+
+    ea.responses["clubs/overallStats"] = totals
+    clock.now = datetime.fromtimestamp(match(2)["timestamp"], UTC) + timedelta(minutes=5)
+    old, unreadable = match(-40), match(1)
+    for section in ("clubs", "players", "aggregate"):
+        unreadable[section]["3001"] = unreadable[section].pop(OPPONENT_ID)
+    ea.responses[LEAGUE] = [match(2), unreadable, old]
+
+    result = collector.run()
+    assert result.status == "success"
+    assert result.endpoint_results["clubs/overallStats:opponents"]["fetched"] == 1
+    broken.clear()
+    collector.run()
+    requests = len(ea.requests)
+    collector.run()
+    assert ea.requests[requests:].count("clubs/overallStats") == 1  # Only its own totals.
+    with Session(engine) as session:
+        assert session.scalars(select(OpponentSnapshot.skill_rating)).all() == [1234, 1234]
+
+
+def test_evidence_report_counts_without_ranking(promoted, engine):
+    assert evidence_report(engine, promoted, PROPOSAL)["classification_needed"]
+    classify_club(engine, promoted, NOW)
+    report = evidence_report(engine, promoted, PROPOSAL)
+    assert not report["classification_needed"]
+    assert report["policy"]["undecided"] == ["period_start", "period_end"]
+    assert report["coverage"]["phase"] == {"inferred: league": 3, "inferred: promotion": 2}
+    assert [p["player_id"] for p in report["players"]] == [1, 2]
+    first = report["players"][0]
+    assert first["appearances"] == {"eligible": 5}
+    assert (first["enough_evidence"], first["equivalent_full_matches"]) == (False, 5.0)
+    again = evidence_report(engine, promoted, PROPOSAL)
+    assert again["input_fingerprint"] == report["input_fingerprint"]
+    text = json.dumps(report, default=str)
+    assert "score" not in text.replace("scores", "")
+
+
+def judge(policy, raw=None, **changes):
+    raw = raw or player()
+    facts = {"played_at": NOW, "category": "league", "completion": "completed", "clock": 5400}
+    facts |= {"seconds": int(raw["secondsPlayed"]), "participation": assess(raw, 5400)} | changes
+    return policy.judge_appearance(**facts)
+
+
+def test_policy_separates_excluded_from_undecided():
+    assert judge(PROPOSAL) == ("eligible", None)
+    assert judge(PROPOSAL, player(secondsPlayed="0")) == ("excluded", "did_not_play")
+    assert judge(PROPOSAL, player(secondsPlayed="600"))[0] == "excluded"
+    assert judge(PROPOSAL, category="friendly") == ("excluded", "category_not_included")
+    assert judge(PROPOSAL, category=None)[0] == "undecided"
+    assert judge(PROPOSAL, completion="club_forfeit", clock=600)[1] == "forfeited_too_early"
+    assert judge(PROPOSAL, completion="club_forfeit", clock=4000)[0] == "eligible"
+    assert judge(PROPOSAL, seconds=None)[0] == "undecided"
+    period = PROPOSAL.model_copy(update={"period_start": NOW + timedelta(days=1)})
+    assert judge(period) == ("excluded", "outside_period")
+    open_policy = Policy(name="empty", status="proposal")
+    assert judge(open_policy, category="friendly", completion=None)[0] == "eligible"
+
+
+def test_policy_files_are_strict(tmp_path):
+    path = tmp_path / "policy.toml"
+    path.write_text('name = "x"\nstatus = "proposal"\ngoal_weight = 3\n')
+    with pytest.raises(ValueError, match="goal_weight"):
+        load_policy(path)
+    path.write_text('name = "x"\nstatus = "approved"\n')
+    with pytest.raises(ValueError, match="must decide"):
+        load_policy(path)
+    changed = PROPOSAL.model_copy(update={"minimum_appearances": 11})
+    assert changed.fingerprint != PROPOSAL.fingerprint
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        ["not an object"],
+        {"phase": "promotion"},
+        {"phase": "cup", "observed_at": "2026-11-30T12:00:00Z"},
+        {"observed_at": "2026-11-30T12:00:00"},
+        {"observed_at": "2027-01-01T00:00:00Z"},
+        {"matches": {"1": "final"}},
+    ],
+)
+def test_misleading_observations_are_refused(raw):
+    with pytest.raises(ValueError, match=r": |future|observed_at"):
+        check_observation(raw, NOW)
+
+
+def test_free_form_observations_are_still_accepted():
+    check_observation({"division": 4, "note": "from the season screen"}, NOW)
+
+
+def test_commands(promoted, engine, monkeypatch, capsys, database_url, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("EA_CLUB_ID", CLUB_ID)
+    monkeypatch.setattr(cli, "make_engine", lambda _: engine)
+    assert cli.main(["classify"]) == 0
+    assert json.loads(capsys.readouterr().out)["new_conclusions"]["phase"] == 5
+    assert cli.main(["evidence"]) == 0
+    assert json.loads(capsys.readouterr().out)["coverage"]["matches"] == 5
+    path = tmp_path / "observation.json"
+    path.write_text('{"phase": "promotion"}')
+    assert cli.main(["baseline", str(path)]) == 1
+    assert "observed_at" in capsys.readouterr().err

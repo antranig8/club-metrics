@@ -18,6 +18,10 @@ from app.ea.client import EAClient, EAError
 from app.ingestion.collector import Collector, record_baseline
 from app.ingestion.status import collection_status
 from app.ingestion.worker import run_worker, wait_for_stop
+from app.judging.classification import classify_club
+from app.judging.evidence import configured_club, evidence_report
+from app.judging.observations import check_observation
+from app.judging.policy import DEFAULT_POLICY, load_policy
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("status", help="report freshness and gaps; exits 1 when stale")
     baseline = commands.add_parser("baseline", help="record an in-game observation")
     baseline.add_argument("file", type=Path, help="JSON file; its contents are stored as given")
+    commands.add_parser("classify", help="classify stored matches from the collected evidence")
+    evidence = commands.add_parser(
+        "evidence", help="report what the stored data can support; no scores or ranking"
+    )
+    evidence.add_argument("--policy", type=Path, default=DEFAULT_POLICY, help="TOML file")
     args = parser.parse_args(argv)
 
     # Names may contain characters that a legacy Windows console encoding cannot print.
@@ -59,12 +68,26 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2, default=lambda value: value.isoformat()))
         return 0 if report["healthy"] else 1
     if args.command == "baseline":
-        raw = json.loads(args.file.read_text(encoding="utf-8"))
         try:
+            raw = json.loads(args.file.read_text(encoding="utf-8"))
+            check_observation(raw, now)
             record_baseline(engine, settings, raw, now)
-        except LookupError as exc:
+        except (LookupError, ValueError) as exc:
             print(exc, file=sys.stderr)
             return 1
+        return 0
+
+    if args.command in ("classify", "evidence"):
+        try:
+            club_id = configured_club(engine, settings)
+            if args.command == "classify":
+                report = {"new_conclusions": classify_club(engine, club_id, now)}
+            else:
+                report = evidence_report(engine, club_id, load_policy(args.policy))
+        except (LookupError, RuntimeError, ValueError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2, default=lambda value: value.isoformat()))
         return 0
 
     stop = threading.Event()

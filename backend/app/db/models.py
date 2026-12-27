@@ -225,6 +225,45 @@ class PlayerStatSnapshot(Base):
     raw: Mapped[Any]
 
 
+class OpponentSnapshot(Base):
+    """An opponent's club totals soon after a match. EA only serves the current values, so
+    they cannot be recovered later. They already include the match itself."""
+
+    __tablename__ = "opponent_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_match_id: Mapped[int] = mapped_column(ForeignKey("club_matches.id"), unique=True)
+    observed_at: Mapped[datetime]
+    skill_rating: Mapped[int | None]
+    raw: Mapped[dict[str, Any]]
+
+
+class MatchClassification(Base):
+    """One conclusion about a club's match. Rows are never changed: a new conclusion is
+    appended, and the latest row per match and aspect is the current one."""
+
+    __tablename__ = "match_classifications"
+    __table_args__ = (
+        CheckConstraint(
+            "certainty in ('verified', 'inferred', 'ambiguous', 'unavailable')", name="certainty"
+        ),
+        CheckConstraint(
+            "(value is null) = (certainty in ('ambiguous', 'unavailable'))", name="value"
+        ),
+        Index(None, "club_match_id", "aspect", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    club_match_id: Mapped[int] = mapped_column(ForeignKey("club_matches.id"))
+    aspect: Mapped[str] = mapped_column(String(16))  # category, completion, phase, progression
+    value: Mapped[str | None] = mapped_column(String(32))
+    certainty: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str | None] = mapped_column(String(16))  # api, rules or owner
+    evidence: Mapped[dict[str, Any]]
+    rule_version: Mapped[str] = mapped_column(String(32))
+    classified_at: Mapped[datetime]
+
+
 class IngestionRun(Base):
     __tablename__ = "ingestion_runs"
     __table_args__ = (
