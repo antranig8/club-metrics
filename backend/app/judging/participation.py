@@ -3,11 +3,9 @@
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.ea.events import corroborated_statistics, parse_events
+from app.ea.events import parse_events
 from app.ea.parsing import player_statistics, to_count
-
-# EA's named pass count often differs from its own events by one or two.
-PASS_TOLERANCE = 2
+from app.judging.statistics import CATALOGUE, VERIFIED, total
 
 
 @dataclass(frozen=True)
@@ -16,7 +14,9 @@ class Participation:
     clock_share: float | None  # Of the longest time any player spent in the match.
     # reconciled   named statistics agree with EA's events
     # withheld     every named count is zero although events show activity
-    # conflicting  the two sources disagree
+    # inflated     named totals exceed the player's own events, and passes clearly do. EA seems
+    #              to add the AI teammates' numbers to one person per side. Inferred.
+    # conflicting  the two sources disagree in some other way
     # unchecked    no informative comparison or a missing named value
     # none         the player did not play, so zeros describe no performance
     statistics: str
@@ -73,23 +73,62 @@ def _compare_sources(raw: dict[str, Any], named: dict[str, Any]) -> tuple[str, d
     events = parse_events(raw)
     if not events:
         return "unchecked", {}
-    counted = corroborated_statistics(events)
-    checks = {}
-    for column, value in counted.items():
-        if named[column] is None:
-            checks[column] = "unchecked"
-        elif named[column] == value:
-            checks[column] = "exact" if value else "both_zero"
-        elif column == "passes_completed" and abs(named[column] - value) <= PASS_TOLERANCE:
-            checks[column] = "within_tolerance"
+    checks, surplus, active = {}, {}, False
+    for statistic in CATALOGUE:
+        if statistic.status != VERIFIED or not statistic.codes:
+            continue
+        value, counted = to_count(raw.get(statistic.named)), total(events, statistic.codes)
+        active = active or counted > 0
+        if value is None:
+            checks[statistic.name] = "unchecked"
+            continue
+        if value == counted:
+            checks[statistic.name] = "exact" if counted else "both_zero"
+        elif abs(value - counted) <= statistic.tolerance:
+            checks[statistic.name] = "within_tolerance"
         else:
-            checks[column] = "conflicting"
+            checks[statistic.name] = "conflicting"
+            surplus[statistic.name] = value - counted
     counts = ("goals", "assists", "shots", "passes_attempted", "passes_completed")
     counts += ("tackles_attempted", "tackles_completed", "saves")
-    if any(counted.values()) and all(named[column] == 0 for column in counts):
+    if active and all(named[column] == 0 for column in counts):
         return "withheld", checks
-    if "conflicting" in checks.values():
-        return "conflicting", checks
+    if surplus:
+        # AI teammates always pass, so a surplus without passes needs another explanation.
+        inflated = min(surplus.values()) > 0 and "passes_completed" in surplus
+        return "inflated" if inflated else "conflicting", checks
     if "unchecked" in checks.values() or set(checks.values()) == {"both_zero"}:
         return "unchecked", checks
     return "reconciled", checks
+
+
+def measure(raw: dict[str, Any], participation: Participation) -> dict[str, dict[str, Any]]:
+    """Every catalogued statistic of an appearance, with both sources.
+
+    `value` is what judging may use. It stays null unless the meaning is verified and nothing
+    in this row disputes the number. Neither source ever stands in for the other.
+    """
+    if participation.status != "played":
+        return {}
+    events = parse_events(raw)
+    measured = {}
+    for statistic in CATALOGUE:
+        named = to_count(raw.get(statistic.named)) if statistic.named else None
+        counted = total(events, statistic.codes) if events and statistic.codes else None
+        value = None
+        if statistic.status == VERIFIED and participation.statistics != "withheld":
+            if statistic.named and statistic.codes:
+                if None not in (named, counted) and abs(named - counted) <= statistic.tolerance:
+                    value = named
+            elif statistic.named:
+                # Nothing can check this field directly, so the rest of the row must be sound.
+                value = named if participation.statistics == "reconciled" else None
+            else:
+                value = counted
+        measured[statistic.name] = {
+            "value": value,
+            "status": statistic.status,
+            "named": named,
+            "events": counted,
+        }
+    return measured
