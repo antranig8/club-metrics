@@ -85,7 +85,8 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 | 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
 | 3A · Methodology | [Approved policy and open decisions](docs/judging-methodology.md), backed by [synthetic comparisons](docs/phase-3a.md). No scoring. |
 | 3B · Evidence | [Validation plan](docs/phase-3b.md) for attribution, roles, norms and lost evidence, within manual collection for the intended club. |
-| 3C–3E · Judging | Synthetic method, blind trial and release, in the order of the [prerequisites](docs/judging-methodology.md#prerequisites-for-scoring). |
+| 3C · Synthetic method | [Whole procedure on invented players](docs/phase-3c.md). It accepts no real evidence. |
+| 3D–3E · Judging | Blind trial and release, in the order of the [prerequisites](docs/judging-methodology.md#prerequisites-for-scoring). |
 | 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later awards. |
 | 5 · Dashboard | Add a private web client for profiles, comparisons, match history and awards. |
 | 6 · Operations | Extend deployment monitoring, access controls, recovery checks and feedback as usage grows. |

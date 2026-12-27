@@ -115,8 +115,8 @@ time limits.
 | Decision | Why it matters | Proposed |
 |---|---|---|
 | **Time zone and annual dates** | Best fixed before 1 January, so nobody chooses knowing the results. Under UTC a late evening match can fall in the next month. | One named zone for all windows, the squad's own. Annual start at the first reliable match. Cutoff announced ahead. |
-| **When contenders are reliably distinguished** | In simulations a leader was separated in 0–5% of cases with 8 matches each and 7–32% with 40. A strict standard defers most months. A loose one rewards chance. | Agree the acceptable chance of a wrong winner, then compare award and deferral rates on synthetic data |
-| **Who is a contender** | If thin evidence always blocks, a player seen once could hold up every award. If it never does, that is an attendance cutoff. A missing match can affect several rivals. | Test opportunity and reliability across roles without an appearance threshold. Keep thin evidence unknown. Check whether plausible gaps change the result for anyone under decision 5. |
+| **When contenders are reliably distinguished** | In simulations a leader was separated in 0–5% of cases with 8 matches each and 7–32% with 40. A strict standard defers most months. A loose one rewards chance. [Phase 3C](phase-3c.md#how-often-is-anyone-separated) compares three. | Agree the acceptable chance of a wrong winner, then compare award and deferral rates on synthetic data |
+| **Who is a contender** | If thin evidence always blocks, a player seen once could hold up every award. If it never does, that is an attendance cutoff. A missing match can affect several rivals. In [simulations](phase-3c.md#who-is-a-contender), three people seen once removed most awards. | Test opportunity and reliability across roles without an appearance threshold. Keep thin evidence unknown. Check whether plausible gaps change the result for anyone under decision 5. |
 | **A single contender** | There is nobody to compare with | Defer |
 | **Roles that cannot be judged** | Defending and goalkeeping are barely measured. Article 2 requires a credible path for every position. | No cross-role award while the result depends on such a role. Test a single appearance in one with plausible values, as in decision 5. |
 | **Size of each influence** | Peaks, slumps, context, cover and achievement pull against each other. One promotion match can qualify for several. | Choose them together after synthetic tests, before seeing real results |
@@ -135,6 +135,7 @@ The owner cannot settle these by choice. Each needs data or simulation.
 |---|---|---|
 | Which recorded actions are the own pro's, made by that person? Decision 11 needs this and does not answer it. No EA field is confirmed to separate them, or to exclude play by the AI after an exit. Until one is, disputed counts stay disputed under decision 5. | [3B.2](phase-3b.md#2-personal-attribution) | Every individual result |
 | Which fields measure defending and goalkeeping? | [3B.3](phase-3b.md#3-defending-and-goalkeeping) | Those roles, and cross-role awards |
+| How long does someone on ANY control others? Their own pro does less meanwhile, and [leaving that out penalizes them](phase-3c.md#time-spent-on-any). | [3B.2](phase-3b.md#2-personal-attribution) | Fair comparison for whoever is on ANY |
 | Is EA's role the role played? Can cover be evidenced? | [3B.4](phase-3b.md#4-roles-played) | Steps 5 and 9 |
 | What is normal for each role? | [3B.5](phase-3b.md#5-role-norms) | Cross-role comparison |
 | Can stakes, opponents and contributions to success be recorded reliably? | [3B.6](phase-3b.md#6-decisive-matches) | Steps 7 and 9 |
@@ -147,7 +148,7 @@ The owner cannot settle these by choice. Each needs data or simulation.
 | Gate | Needs | Status |
 |---|---|---|
 | **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | [First pilot](phase-3b.md#pilot-result) done. Attribution remains open. |
-| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | Not started. Proposed to begin once this page is reviewed. |
+| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with fingerprinted rules | [First version](phase-3c.md) awaiting review. Its choices are proposed. |
 | **Owner decisions** | The open decisions above, informed by 3C | Open |
 | **3D · Blind trial** | Reviewed evidence, frozen rules, a finished window nobody has evaluated, hidden names | Blocked by the gates above |
 | **3E · Release** | Independent review and a separate decision by the owner | Blocked |
@@ -160,6 +161,7 @@ does not authorize a real-data trial.
 ### What 3C must show
 
 Run the whole procedure together on synthetic data. The first four need an agreed tolerance.
+[Phase 3C](phase-3c.md#what-3c-had-to-show) reports how the first version does.
 
 - **Fair awards.** Equal players receive awards and deferrals equally in every role and at every
   attendance and coverage. Leading fairly is not enough.
