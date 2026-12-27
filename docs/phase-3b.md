@@ -301,16 +301,19 @@ the game shows for the AI players. It nearly equals the surplus:
 | Surplus of midfielder B | 84 | 69 | 1 | 15 | 8 |
 
 Missing events do not explain it, because B's events equal the screen. The striker's lost actions do
-not either, because they would raise the surplus to 100 attempted passes. B controlling the AI players
-is unlikely but not excluded: the lobby showed B in one fixed slot and nobody in the "any" slot, while
-the game counts actions by character and not by who controlled it. The differences of two passes and
-one tackle are unexplained. What selects the account is unknown. The striker was captain, and in
-19 stored sides with exactly one surplus row neither row order nor player ID predicts it.
+not either, because they would raise the surplus to 100 attempted passes. B controlling the AI
+players is unlikely but not excluded: the lobby showed B in one fixed slot and nobody in the "any"
+slot, while the game counts actions by character and not by who controlled it. The differences of
+two passes and one tackle are unexplained. What selects the account is unknown. The striker was
+captain before kickoff and may have been replaced after leaving. In 19 stored sides with exactly one
+surplus row neither row order nor player ID predicts it.
 
-**EA lost the striker's match.** The row has zero seconds and an exit marker, and the team's only goal
-belongs to nobody. The club's other two zero-second rows carry the same marker. Whether the striker
-left or lost connection is not known. The game shows the character's match, which AI may have
-finished. `evidence` now reports such rows as undecided instead of "did not play".
+**EA lost the striker's match.** The row has zero seconds and an exit marker, and the team's only
+goal belongs to nobody. The club's other two zero-second rows carry the same marker. The owner,
+asked afterwards, believes the striker left after about the 80th minute. If so, EA discarded most of
+a match. Other exits in the stored matches kept the time played until then. The game shows the
+character's full match, so AI may have played the end, and who scored the goal is unknown.
+`evidence` now reports such rows as undecided instead of "did not play".
 
 **Availability.** *Available* means a named field, subject to the errors above.
 
@@ -336,12 +339,13 @@ season totals recorded the loss. The members' totals kept B's surplus and missed
 
 - No declaration was saved before kickoff, and the screenshots carry no capture time.
 - One of six performance tabs was captured, so defending and passing detail went untested.
-- Nobody logged who acted or how the striker's match ended. No video exists.
+- Nobody logged who acted, and the striker's exit is known only from memory. No video exists.
 - `validate` compares whole numbers only. The rating differences were compared separately.
 
-**Next, after review.** Ask the striker how the match ended. Repeat with a declaration, every tab, the
-clock time of the final whistle and a different person as captain. Seven or more people are normal
-for this club, so also capture a usual line-up. One match cannot show how often any of this happens.
+**Next, after review.** Repeat with a declaration, every tab, the clock time of the final whistle
+and of any exit, and a different person as captain. Capture the AI players' screens too. Seven or
+more people are normal for this club, so also capture a usual line-up. One match cannot show how
+often any of this happens.
 
 ## January window
 
