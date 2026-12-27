@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 import app.main as cli
@@ -20,6 +21,7 @@ SOUND = {
     "goals": "2",
 }
 FRESH = 3000  # Hours after the factories' base time, which is later than DECLARED.
+RECORDED = datetime(2027, 3, 1, tzinfo=UTC)
 
 
 def screen(**statistics):
@@ -27,8 +29,9 @@ def screen(**statistics):
 
 
 @pytest.fixture
-def stored(collector, ea, engine, settings) -> int:
-    """One old and one fresh match, won 3-1. The second player's totals include AI players."""
+def stored(collector, ea, engine, settings, clock) -> int:
+    """One old and one fresh match, won 3-1. The second row has a pass surplus."""
+    clock.now = RECORDED
     inflated = {
         "match_event_aggregate_0": "215:10,216:2,6:1",
         **{"goals": "1", "assists": "0", "shots": "1", "passesmade": "50", "passattempts": "60"},
@@ -62,7 +65,7 @@ def test_stored_matches_are_split_by_whether_they_can_test_the_catalogue(stored,
     assert fresh["identities"]["157 = 36+37"]["tested"] == 0
     # The side's own events are one goal short of its three, which the surplus supplies.
     assert fresh["sides"]["score_explained"]["exact"] == 2
-    assert fresh["sides"]["inflated_rows_per_side"] == {"with_ai_players": {1: 1, 0: 1}}
+    assert fresh["sides"]["inflated_rows_per_side"] == {"under_eleven": {1: 1, 0: 1}}
     assert fresh["nonzero_rows"]["interceptions"] == {"forward": 3}
 
 
@@ -90,7 +93,7 @@ def test_screens_are_compared_with_both_sources(stored, engine, settings):
         }
     }
     check_observation(raw, NOW)
-    record_baseline(engine, settings, raw, NOW)
+    record_baseline(engine, settings, raw, RECORDED)
     report = validation_report(engine, stored)["screens"]
     assert (report["players_compared"], report["entries_without_a_played_row"]) == (3, 2)
     goals = report["statistics"]["goals"]["fresh"]
@@ -109,7 +112,7 @@ def test_screens_are_compared_with_both_sources(stored, engine, settings):
 def test_a_later_screen_replaces_or_withdraws_an_earlier_one(stored, engine, settings):
     match_id = match(FRESH)["matchId"]
     for entry, compared in ((screen(goals=1), 1), (screen(goals=2), 1), (None, 0)):
-        record_baseline(engine, settings, {"screens": {match_id: {"501": entry}}}, NOW)
+        record_baseline(engine, settings, {"screens": {match_id: {"501": entry}}}, RECORDED)
         report = validation_report(engine, stored)["screens"]
         assert report["players_compared"] == compared
         if entry:
@@ -144,6 +147,13 @@ def test_blank_form_shows_no_counts_and_round_trips(
     monkeypatch.setenv("DATABASE_URL", database_url)
     monkeypatch.setenv("EA_CLUB_ID", CLUB_ID)
     monkeypatch.setattr(cli, "make_engine", lambda _: engine)
+
+    class ImportClock:
+        @staticmethod
+        def now(tz):
+            return RECORDED
+
+    monkeypatch.setattr(cli, "datetime", ImportClock)
     path = tmp_path / "private" / "screens.json"
     assert cli.main(["validate", "--template", str(path)]) == 0
     assert json.loads(capsys.readouterr().out)["ea_match_id"] == match(FRESH)["matchId"]
@@ -160,6 +170,32 @@ def test_blank_form_shows_no_counts_and_round_trips(
     capsys.readouterr()
     assert cli.main(["validate"]) == 0
     assert json.loads(capsys.readouterr().out)["screens"]["statistics"]["goals"]["not_shown"] == 1
+    path.write_text('{"screens":{},"screens":{}}', encoding="utf-8")
+    assert cli.main(["baseline", str(path)]) == 1
+    players["901"] = screen(goals=1)
+    path.write_text(json.dumps(form), encoding="utf-8")
+    assert cli.main(["baseline", str(path)]) == 1
+    small = tmp_path / "small.json"
+    assert (
+        cli.main(
+            [
+                "validate",
+                "--template",
+                str(small),
+                "--match",
+                match(1)["matchId"],
+                "--statistics",
+                "goals",
+                "passes_completed",
+            ]
+        )
+        == 0
+    )
+    compact = json.loads(small.read_text(encoding="utf-8"))
+    assert compact["screens"][match(1)["matchId"]]["501"]["statistics"] == {
+        "goals": None,
+        "passes_completed": None,
+    }
     with pytest.raises(LookupError):
         write_screen_template(engine, stored, tmp_path / "other.json", "1")
 
@@ -170,3 +206,85 @@ def test_inventory_document_matches_the_catalogue():
     documented = dict(rows)
     assert len(documented) == len(rows)
     assert documented == {statistic.name: statistic.status for statistic in CATALOGUE}
+
+
+def test_screens_cannot_cross_clubs_or_precede_match(stored, engine, settings):
+    new = match(FRESH)["matchId"]
+    record_baseline(engine, settings, {"screens": {new: {"501": screen(goals=2)}}}, NOW)
+    record_baseline(engine, settings, {"screens": {new: {"901": screen(goals=1)}}}, RECORDED)
+    report = validation_report(engine, stored)["screens"]
+    assert report["players_compared"] == 0
+    assert report["entries_without_a_played_row"] == 2
+
+
+def test_screen_provenance_role_and_nonzero_support(stored, engine, settings):
+    new = match(FRESH)["matchId"]
+    before = validation_report(engine, stored)
+    form = {
+        "screens": {
+            new: {"501": screen(goals=2) | {"position_played": "defender"}, "502": screen(goals=0)}
+        }
+    }
+    record_baseline(engine, settings, form, RECORDED)
+    after = validation_report(engine, stored)
+    assert before["input_fingerprint"] != after["input_fingerprint"]
+    assert after == validation_report(engine, stored)
+    report = after["screens"]
+    info = report["statistics"]["goals"]["fresh"]
+    assert info["by_observed_role"]["defender"]["events"]["exact"] == 1
+    assert info["support"]["events"] == {"matches": 1, "players": 1}
+    assert info["support"]["named"] == {"matches": 1, "players": 2}
+    assert len(report["sources"]) == 2
+    assert all(s["snapshot_id"] and s["match_hash"] for s in report["sources"])
+
+
+def test_blank_and_mislabelled_screens_do_not_replace_a_valid_pair(stored, engine, settings):
+    old = match(1)["matchId"]
+    for entry in [screen(goals=2), screen(goals=None), screen(goals=3) | {"player": "Wrong"}]:
+        record_baseline(engine, settings, {"screens": {old: {"501": entry}}}, RECORDED)
+    report = validation_report(engine, stored)["screens"]
+    assert (
+        report["statistics"]["goals"]["exploratory"]["by_role"]["forward"]["events"]["exact"] == 1
+    )
+
+
+def test_unselected_denominators_and_parallel_score_checks(stored, engine):
+    checked = validation_report(engine, stored)["stored"]["fresh"]
+    assert checked["named_fields"]["goals"]["all"] == agreement([(2, 2), (1, 0), (1, 1)])
+    assert checked["sides"]["score_from_events"]["exact"] == 1
+    assert checked["sides"]["score_from_named"]["exact"] == 2
+
+
+def test_no_events_and_partial_rosters_are_unknown(collector, ea, engine, settings):
+    raw = match(
+        1,
+        players={
+            "501": player("One", match_event_aggregate_0=""),
+            "502": player(secondsPlayed=None),
+        },
+    )
+    ea.responses[LEAGUE] = [raw]
+    collector.run()
+    report = validation_report(engine, configured_club(engine, settings))["stored"]["exploratory"]
+    assert report["sides"]["score_from_events"]["unknown"] == 1
+    assert report["sides"]["score_explained"]["unknown"] == 1
+    assert report["sides"]["score_from_named"]["unknown"] == 1
+
+
+def test_friendly_screens_cannot_support_fresh_competitive_claims(
+    collector, ea, clock, engine, settings
+):
+    clock.now = RECORDED
+    raw = match(FRESH, players={"501": player("One", **SOUND)})
+    for team in raw["clubs"].values():
+        team["matchType"] = "5"
+    ea.responses["clubs/matches:friendlyMatch"] = [raw]
+    collector.run()
+    record_baseline(
+        engine, settings, {"screens": {raw["matchId"]: {"501": screen(goals=2)}}}, RECORDED
+    )
+    result = validation_report(engine, configured_club(engine, settings))
+    assert result["stored"]["fresh"]["matches"] == 0
+    assert result["stored"]["friendly"]["matches"] == 1
+    stats = result["screens"]["statistics"]["goals"]
+    assert "fresh" not in stats and stats["friendly"]["matches"] == 1

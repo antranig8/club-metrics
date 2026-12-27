@@ -5,6 +5,7 @@ before a statistic was declared are exploratory; later ones test it. Exact pairs
 sides are zero are counted apart, because they say nothing about what a code means.
 """
 
+import hashlib
 import json
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -19,14 +20,16 @@ from sqlalchemy.orm import Session
 from app.db.models import Club, ClubMatch, ClubSnapshot, Match
 from app.ea.events import parse_events
 from app.ea.parsing import to_count
-from app.judging.observations import PlayerScreen, usable_observation
+from app.judging.classification import category
+from app.judging.observations import Observation, usable_observation
 from app.judging.participation import Participation, assess, human_players, match_clock
 from app.judging.statistics import CATALOGUE, DECLARED, FINGERPRINT, total
 
+COMPLETED = next(s for s in CATALOGUE if s.name == "passes_completed")
 NOTICE = (
-    "Private. Evidence about statistics, not players. Exploratory matches were available when the "
-    "catalogue was written. Only fresh matches test it. Rows from one match are not independent. "
-    "Agreement between two EA sources does not show what the game displayed."
+    "Private. Fresh is a timing filter only. Match sides and repeated players are dependent. "
+    "Fitting codes are exploratory. Agreement cannot establish individual attribution. "
+    "Score reconstructions are diagnostics. Unknown or omitted participants limit coverage."
 )
 
 # Relations between codes within one player's match. Each could have failed.
@@ -67,31 +70,60 @@ class Row:
         return to_count(self.raw.get(key))
 
 
+def _cohort(match: Match, declared: datetime) -> str:
+    # Friendlies may be scripted. Do not pool them with competitive checks.
+    kind = category(match.api_match_type, match.raw).value
+    if kind not in ("league", "playoff"):
+        return kind or "unknown_category"
+    if match.played_at < declared or match.first_seen_at < declared:
+        return "exploratory"
+    return "fresh"
+
+
 def validation_report(engine: Engine, club_id: int) -> dict[str, Any]:
     with Session(engine.execution_options(isolation_level="REPEATABLE READ")) as session:
         matches = _matches(session, club_id)
-        screens = _screens(session, club_id)
-    fresh = {match_id: match.played_at >= DECLARED for match_id, match in matches.items()}
+        own = session.scalar(select(Club.ea_club_id).where(Club.id == club_id))
+        screens, rejected, history = _screens(session, club_id, matches, own)
+    # Combined checks must not treat a later mapping change as predeclared.
+    cutoff = max(DECLARED, *(s.declared for s in CATALOGUE))
+    cohorts = defaultdict(list, exploratory=[], fresh=[])
+    for match in matches.values():
+        cohorts[_cohort(match, cutoff)].append(match)
+    inputs = [
+        club_id,
+        own,
+        FINGERPRINT,
+        IDENTITIES,
+        cutoff,
+        [
+            (m.ea_match_id, m.api_match_type, m.played_at, m.first_seen_at, m.content_hash)
+            for m in matches.values()
+        ],
+        history,
+    ]
     return {
         "notice": NOTICE,
         "statistics_catalogue": FINGERPRINT,
-        "declared": DECLARED,
-        "stored": {
-            label: _stored_checks([m for i, m in matches.items() if fresh[i] is wanted])
-            for label, wanted in (("exploratory", False), ("fresh", True))
-        },
-        "screens": _screen_checks(matches, screens),
+        "declared": cutoff,
+        "input_fingerprint": hashlib.sha256(
+            json.dumps(inputs, sort_keys=True, default=str).encode()
+        ).hexdigest(),
+        "stored": {label: _stored_checks(group) for label, group in cohorts.items()},
+        "screens": _screen_checks(matches, screens, rejected),
     }
 
 
-def _matches(session: Session, club_id: int) -> dict[str, Match]:
-    rows = session.scalars(
+def _matches(session: Session, club_id: int, ids: set[str] | None = None) -> dict[str, Match]:
+    query = (
         select(Match)
         .join(ClubMatch, ClubMatch.match_id == Match.id)
         .where(ClubMatch.club_id == club_id)
         .order_by(Match.played_at, Match.id)
     )
-    return {match.ea_match_id: match for match in rows}
+    if ids is not None:
+        query = query.where(Match.ea_match_id.in_(ids))
+    return {match.ea_match_id: match for match in session.scalars(query)}
 
 
 def _sides(match: Match) -> dict[str, list[Row]]:
@@ -134,7 +166,9 @@ def _stored_checks(matches: list[Match]) -> dict[str, Any]:
             grouped = defaultdict(list)
             for row in rows:
                 counted = total(row.events, statistic.codes) if row.events else None
-                grouped[row.participation.statistics].append((row.named(statistic.named), counted))
+                pair = (row.named(statistic.named), counted)
+                grouped["all"].append(pair)
+                grouped[row.participation.statistics].append(pair)
             sources[statistic.name] = {k: agreement(v) for k, v in sorted(grouped.items())}
     return {
         "matches": len(matches),
@@ -171,7 +205,7 @@ def _by_role(rows: list[Row], key=None) -> dict[str, Any]:
 def _identity(rows: list[Row], left, relation: str, right) -> dict[str, int]:
     held = tested = 0
     for row in rows:
-        if row.events is None:
+        if not row.events:
             continue
         a, b = total(row.events, left), total(row.events, right)
         if a or (relation == "=" and b):
@@ -181,44 +215,69 @@ def _identity(rows: list[Row], left, relation: str, right) -> dict[str, int]:
 
 
 def _side_checks(sides: list[tuple[Match, dict[str, list[Row]]]]) -> dict[str, Any]:
-    """Checks on whole teams, which see what no single row can."""
+    """Compare three competing score reconstructions. None allocates personal credit."""
     inflated: dict[str, Counter[int]] = defaultdict(Counter)
-    score, assists, fouls, penalties = [], [], [], []
+    score, named, events, assists, fouls, penalties = [], [], [], [], [], []
     for match, clubs in sides:
-        for club_id, side in clubs.items():
+        teams = _dict(match.raw.get("clubs"))
+        complete = {
+            cid
+            for cid, squad in clubs.items()
+            if human_players(match.raw, cid) == len(squad) and all(r.events for r in squad)
+        }
+        for club_id, team in teams.items():
+            side = clubs.get(club_id, [])
             states = Counter(row.participation.statistics for row in side)
             people = human_players(match.raw, club_id)
-            if states["withheld"]:
-                kind = "someone_withheld"
-            elif people is None:
-                kind = "unknown_headcount"
-            else:
-                kind = "eleven_people" if people == 11 else "with_ai_players"
-            inflated[kind][states["inflated"]] += 1
-
-            if any(row.events is None for row in side):
+            goals = to_count(_dict(team).get("goals"))
+            totals = [row.named("goals") for row in side]
+            named.append(
+                (
+                    goals,
+                    sum(totals) if side and people == len(side) and None not in totals else None,
+                )
+            )
+            if club_id not in complete:
+                score.append((goals, None))
+                events.append((goals, None))
                 continue
-            goals = to_count(_dict(_dict(match.raw.get("clubs")).get(club_id)).get("goals"))
-            # An inflated row contributes its named total: the person's goals plus the surplus.
-            scored = [
-                row.named("goals")
-                if row.participation.statistics == "inflated"
-                else row.events[214]
+            events.append((goals, _count(side, 214)))
+            # Select on passes alone, without seeing whether the goal counts agree.
+            deltas = [
+                row.named("passesmade") - _count([row], *COMPLETED.codes)
                 for row in side
+                if row.named("passesmade") is not None
             ]
-            score.append((goals, None if None in scored else sum(scored)))
+            if len(deltas) == len(side):
+                kind = (
+                    "someone_withheld"
+                    if states["withheld"]
+                    else "eleven_people"
+                    if people == 11
+                    else "under_eleven"
+                    if people < 11
+                    else "over_eleven"
+                )
+                inflated[kind][states["inflated"]] += 1
+                hybrid = [
+                    row.named("goals") if delta > COMPLETED.tolerance else row.events[214]
+                    for row, delta in zip(side, deltas, strict=True)
+                ]
+                score.append((goals, None if None in hybrid else sum(hybrid)))
+            else:
+                score.append((goals, None))
             assists.append(_count(side, 115) <= _count(side, 11))
-            other = next((team for club, team in clubs.items() if club != club_id), None)
-            if other and all(row.events is not None for row in other):
+            if len(teams) == 2 and complete == teams.keys():
+                other = next(team for club, team in clubs.items() if club != club_id)
                 fouls.append((_count(side, 2, 3), _count(other, 4)))
                 penalties.append((_count(side, 94), _count(other, 203)))
     return {
-        # Expected: one inflated row per side with AI players, none in a full human side.
         "inflated_rows_per_side": dict(sorted(inflated.items())),
-        # The score should equal people's goals plus the inflated row's surplus. Own goals break it.
+        "unclassified_sides": len(score) - sum(sum(c.values()) for c in inflated.values()),
+        "score_from_events": agreement(events),
+        "score_from_named": agreement(named),
         "score_explained": agreement(score),
         "second_assists_within_assists": {"held": sum(assists), "tested": len(assists)},
-        # AI players have no rows, so these can differ in either direction.
         "fouls_committed_and_won": agreement(fouls),
         "penalties_conceded_and_won": agreement(penalties),
     }
@@ -232,53 +291,84 @@ def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _screens(session: Session, club_id: int) -> dict[tuple[str, str], PlayerScreen]:
-    """The latest entry per match and player."""
-    current: dict[tuple[str, str], PlayerScreen] = {}
-    for raw in session.scalars(
-        select(ClubSnapshot.raw)
+def _screens(session: Session, club_id: int, matches: dict[str, Match], own: str):
+    """Resolve corrections by our own roster only. Retain provenance for the current pairs."""
+    current = {}
+    rejected = {}
+    history = []
+    rosters = {}
+    for snapshot in session.scalars(
+        select(ClubSnapshot)
         .where(ClubSnapshot.club_id == club_id, ClubSnapshot.source_endpoint == "manual:in_game")
         .order_by(ClubSnapshot.observed_at, ClubSnapshot.id)
     ):
-        observation = usable_observation(raw)
-        for match_id, players in observation.screens.items() if observation else ():
+        observation = usable_observation(snapshot.raw)
+        if not observation or not observation.screens:
+            continue
+        history.append([snapshot.id, snapshot.observed_at, snapshot.raw])
+        for match_id, players in observation.screens.items():
+            match = matches.get(match_id)
+            if match and match_id not in rosters:
+                rosters[match_id] = {r.player_id: r for r in _sides(match).get(own, [])}
             for player_id, screen in players.items():
+                key = (match_id, player_id)
                 if screen is None:
-                    current.pop((match_id, player_id), None)
-                else:
-                    current[match_id, player_id] = screen
-    return current
+                    current.pop(key, None)
+                    rejected.pop(key, None)
+                    continue
+                row = rosters.get(match_id, {}).get(player_id)
+                if not row or snapshot.observed_at < row.played_at:
+                    rejected[key] = "no_own_played_row_at_import"
+                    continue
+                if screen.player and screen.player != row.raw.get("playername"):
+                    rejected[key] = "player_name_mismatch"
+                    continue
+                if key in current and not screen.has_data():
+                    continue
+                rejected.pop(key, None)
+                current[key] = (row, screen, snapshot.id)
+    return current, rejected, history
 
 
-def _screen_checks(
-    matches: dict[str, Match], screens: dict[tuple[str, str], PlayerScreen]
-) -> dict[str, Any]:
-    rows = {
-        (row.match_id, row.player_id): row
-        for match_id in {match_id for match_id, _ in screens}
-        if match_id in matches
-        for side in _sides(matches[match_id]).values()
-        for row in side
-    }
-    paired = [(rows[key], screen) for key, screen in screens.items() if key in rows]
+def _screen_checks(matches, current, rejected) -> dict[str, Any]:
+    paired = [(row, screen) for row, screen, _ in current.values()]
     report: dict[str, Any] = {
-        "players_compared": len(paired),
-        "entries_without_a_played_row": len(screens) - len(paired),
+        "players_compared": sum(screen.has_data() for _, screen in paired),
+        "entries_without_a_played_row": len(rejected),
+        "unmatched": [
+            {"ea_match_id": mid, "ea_player_id": pid, "reason": reason}
+            for (mid, pid), reason in rejected.items()
+        ],
+        "sources": [
+            {
+                "ea_match_id": row.match_id,
+                "ea_player_id": row.player_id,
+                "snapshot_id": sid,
+                "match_hash": matches[row.match_id].content_hash,
+                "ea_role": row.role,
+                "position_played": screen.position_played,
+                "row": row.participation.statistics,
+            }
+            for row, screen, sid in current.values()
+        ],
         "statistics": {},
         "other_labels": {},
     }
     for statistic in CATALOGUE:
         listed = [
-            (r, s.statistics[statistic.name]) for r, s in paired if statistic.name in s.statistics
+            (r, s.statistics[statistic.name], s.position_played or "unknown")
+            for r, s in paired
+            if statistic.name in s.statistics
         ]
-        shown = [(row, value) for row, value in listed if value is not None]
+        shown = [(row, value, role) for row, value, role in listed if value is not None]
         if not listed:
             continue
         entry: dict[str, Any] = {"status": statistic.status, "not_shown": len(listed) - len(shown)}
-        for label, wanted in (("exploratory", False), ("fresh", True)):
-            subset = [(r, v) for r, v in shown if (r.played_at >= statistic.declared) is wanted]
-            if subset:
-                entry[label] = _compare(statistic, subset)
+        groups = defaultdict(list)
+        for row, value, role in shown:
+            groups[_cohort(matches[row.match_id], statistic.declared)].append((row, value, role))
+        for label, subset in groups.items():
+            entry[label] = _compare(statistic, subset)
         report["statistics"][statistic.name] = entry
     labels = sorted({label for _, screen in paired for label in screen.other})
     for label in labels:
@@ -292,7 +382,7 @@ def _screen_checks(
     return report
 
 
-def _compare(statistic, shown: list[tuple[Row, int]]) -> dict[str, Any]:
+def _compare(statistic, shown: list[tuple[Row, int, str]]) -> dict[str, Any]:
     def sources(row: Row) -> dict[str, int | None]:
         found = {}
         if statistic.named:
@@ -301,55 +391,100 @@ def _compare(statistic, shown: list[tuple[Row, int]]) -> dict[str, Any]:
             found["events"] = total(row.events, statistic.codes) if row.events else None
         return found
 
-    found = [(row, value, sources(row)) for row, value in shown]
-    by_role: dict[str, dict[str, Any]] = {}
-    for role in sorted({row.role for row, _ in shown}):
-        rows = [(value, counts) for row, value, counts in found if row.role == role]
-        by_role[role] = {
-            source: agreement((counts[source], value) for value, counts in rows)
-            for source in rows[0][1]
+    found = [(row, value, role, sources(row)) for row, value, role in shown]
+    keys = found[0][3].keys()
+
+    def by_role(observed: bool):
+        groups = defaultdict(list)
+        for row, value, role, counts in found:
+            groups[role if observed else row.role].append((value, counts))
+        return {
+            role: {source: agreement((c[source], v) for v, c in pairs) for source in keys}
+            for role, pairs in sorted(groups.items())
+        }
+
+    support = {}
+    for source in keys:
+        informative = [r for r, v, _, c in found if c[source] is not None and (v or c[source])]
+        support[source] = {
+            "matches": len({r.match_id for r in informative}),
+            "players": len({r.player_id for r in informative}),
         }
     return {
-        "matches": len({row.match_id for row, _ in shown}),
-        "players": len({row.player_id for row, _ in shown}),
-        "by_role": by_role,
-        # Every single code that also fits. More than one means the screens cannot yet tell.
-        "fitting_codes": _fitting_codes(shown),
+        "matches": len({row.match_id for row, _, _ in shown}),
+        "players": len({row.player_id for row, _, _ in shown}),
+        "by_role": by_role(False),
+        "by_observed_role": by_role(True),
+        "support": support,
+        "fitting_codes": _fitting_codes([(r, v) for r, v, _ in shown]),
         "disagreements": [
             {
                 "ea_match_id": row.match_id,
                 "ea_player_id": row.player_id,
                 "role": row.role,
+                "position_played": role,
                 "row": row.participation.statistics,
                 "screen": value,
                 **counts,
             }
-            for row, value, counts in found
-            if any(count != value for count in counts.values())
+            for row, value, role, counts in found
+            if any(count is not None and count != value for count in counts.values())
         ],
     }
 
 
 def _fitting_codes(shown: list[tuple[Row, int]]) -> list[int]:
-    if any(row.events is None for row, _ in shown) or not any(value for _, value in shown):
+    if any(not row.events for row, _ in shown) or not any(value for _, value in shown):
         return []
     codes = {code for row, _ in shown for code in row.events}
     return sorted(c for c in codes if all(row.events[c] == value for row, value in shown))
 
 
+def check_screen_rosters(
+    engine: Engine, club_id: int, observation: Observation, now: datetime
+) -> None:
+    """Reject mismatched imports before they can supersede a good observation."""
+    with Session(engine) as session:
+        matches = _matches(session, club_id, set(observation.screens))
+        own = session.scalar(select(Club.ea_club_id).where(Club.id == club_id))
+    for mid, players in observation.screens.items():
+        match = matches.get(mid)
+        if not match or match.played_at > now:
+            raise ValueError(f"no played match for this club: {mid}")
+        roster = {r.player_id: r.raw.get("playername") for r in _sides(match).get(own, [])}
+        for pid, screen in players.items():
+            if screen is None:
+                continue  # Allow withdrawal after a roster correction.
+            if pid not in roster or (screen.player and roster[pid] != screen.player):
+                raise ValueError(f"screen does not match the club roster: {mid}/{pid}")
+
+
 def write_screen_template(
-    engine: Engine, club_id: int, path: Path, ea_match_id: str | None = None
+    engine: Engine,
+    club_id: int,
+    path: Path,
+    ea_match_id: str | None = None,
+    statistics: list[str] | None = None,
 ) -> str:
     """Write a blank form for one match, by default the latest. It shows no EA counts, so that
     the screens are read without knowing the answer. Never overwrites a file."""
     with Session(engine) as session:
-        matches = _matches(session, club_id)
+        if ea_match_id is None:
+            ea_match_id = session.scalar(
+                select(Match.ea_match_id)
+                .join(ClubMatch)
+                .where(ClubMatch.club_id == club_id)
+                .order_by(Match.played_at.desc(), Match.id.desc())
+                .limit(1)
+            )
+        matches = _matches(session, club_id, {ea_match_id} if ea_match_id else set())
         own = session.scalar(select(Club.ea_club_id).where(Club.id == club_id))
-    if ea_match_id is None:
-        ea_match_id = next(reversed(matches), None)
     if ea_match_id not in matches:
         raise LookupError("no such stored match; run a collection first")
-    blank = {statistic.name: None for statistic in CATALOGUE}
+    known = {s.name for s in CATALOGUE}
+    if statistics and set(statistics) - known:
+        raise ValueError("unknown statistic in template selection")
+    blank = {s.name: None for s in CATALOGUE if not statistics or s.name in statistics}
     players = {
         row.player_id: {
             "player": row.raw.get("playername"),
@@ -359,7 +494,15 @@ def write_screen_template(
         }
         for row in _sides(matches[ea_match_id]).get(own, [])
     }
+    if not players:
+        raise LookupError("no confirmed appearances for this club in this match")
+    form = {
+        "match_played_at": matches[ea_match_id].played_at.isoformat(),
+        "recording_reference": None,
+        "notes": None,
+        "screens": {ea_match_id: players},
+    }
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:
-        json.dump({"screens": {ea_match_id: players}}, file, indent=2, ensure_ascii=False)
+        json.dump(form, file, indent=2, ensure_ascii=False)
     return ea_match_id

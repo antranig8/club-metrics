@@ -30,6 +30,9 @@ class PlayerScreen(BaseModel):
     statistics: dict[str, Count | None] = {}
     other: dict[str, StrictInt | float | str | None] = {}  # Anything else, by its screen label.
 
+    def has_data(self) -> bool:
+        return any(value is not None for value in (*self.statistics.values(), *self.other.values()))
+
 
 class Observation(BaseModel):
     """A `baseline` file. Other keys are allowed and stored, but nothing interprets them."""
@@ -52,7 +55,7 @@ class Observation(BaseModel):
         return self
 
 
-def check_observation(raw: Any, now: datetime) -> None:
+def check_observation(raw: Any, now: datetime) -> Observation:
     """Raise ValueError if a file would be stored but misunderstood."""
     try:
         observation = Observation.model_validate(raw)
@@ -69,6 +72,7 @@ def check_observation(raw: Any, now: datetime) -> None:
         for screen in players.values():
             if screen and (unknown := sorted(screen.statistics.keys() - known)):
                 raise ValueError(f"unknown statistics, use `other`: {', '.join(unknown)}")
+    return observation
 
 
 def usable_observation(raw: Any) -> Observation | None:
