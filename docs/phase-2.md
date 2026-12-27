@@ -1,6 +1,6 @@
 # Phase 2: judging foundation
 
-**2026-12-27 · Phase 2B research can start after owner review, merge and passing CI on main.** The
+**2026-12-27 · Merged. Continued in [Phase 2B](phase-2b.md).** The
 [constitution](judging-constitution.md) governs evaluation. There is no scoring or ranking.
 The [policy](../backend/app/judging/policy.toml) remains a proposal.
 
@@ -85,47 +85,17 @@ its phase. Neither implies that a classification was known at kickoff.
   withheld, 181 conflicted and 7 could not be checked. The revised report separates each
   comparison. Two zeros alone do not corroborate activity. A missing value cannot
   contradict an event. A conflict in one field does not invalidate the whole appearance.
+  Phase 2B [investigated attribution](phase-2b.md#attribution). The cause remains open.
 - **Position** is EA's broad role for that match. Of 174 players with five or more matches,
   66 appeared in more than one role. EA gives no role timeline or preferred position.
 
 ## Event codes
 
-`match_event_aggregate_*` holds `code:count` pairs without a published dictionary. The code
-compares four statistics with EA's named fields. The original agreement estimates
-conditioned on the other three agreeing and at least one nonzero value for the target.
-The original calculation also coerced missing named values to zero for that check.
-This selects easier cases. In the separate private check, conditioning hid every shot
-discrepancy. Passing tolerance is diagnostic only. Agreement between fields from one
-provider cannot validate either field against play.
-
-| Statistic | Codes | Agreement |
-|---|---|---:|
-| Goals | 214 | 1,690 of 1,690 |
-| Assists | 11 | 1,402 of 1,403 |
-| Shots, on and off target | 217 + 218 | 2,777 of 2,784 |
-| Completed passes, including offside | 215 + 153 | 3,634 of 3,737 within two |
-
-These could improve positional fairness but are **not used**, because no named field can
-confirm them. The meanings are community claims. Only their plausibility was tested here.
-
-| Candidate | Code | Value for judging | Evidence so far |
-|---|---|---|---|
-| Interceptions | 6 | Defensive work | Average per full match: defenders 2.6, forwards 1.0. A third party's in-game screens matched. |
-| Second assists | 115 | Build-up play | At or below assists in 580 of 610 sides. Third-party screens matched. |
-| Dribbles completed | 174 | Ball progression | Third-party screens matched. |
-| Defensive aerials | 266 | Defensive work | Defenders 1.3, forwards 0.1 |
-| Possession won, by third | 108 to 110 | Pressing and defending | In-game totals matched for only 4 of 8 players |
-| Fouls | 2, 3, 4 | Discipline | Fouls committed and won by opposing sides correlated at 0.70 |
-| Blocks | 5 | Defensive work | Uncertain even among community sources |
-
-Tackle attempts as codes 0 + 1 or 163 + 164 were tested and **rejected**. No source was found
-for expected goals, key passes, duels won, or shot and position maps.
-
-**Phase 2B validation.** Collect paired, consented in-game screens and raw events for
-multiple roles including keepers, defenders, position changes and interrupted games.
-Predeclare mappings, then check fresh matches separately. Report exact agreement,
-nonzero support, missingness and disagreements by role, including failures. Do not
-substitute events for named fields or add correlated counters together.
+`match_event_aggregate_*` holds `code:count` pairs without a published dictionary. Phase 2 matched
+four of EA's named fields: goals, assists, shots and completed passes. The original agreement
+rates selected easier cases, and the captures behind them are gone. Phase 2B retested every
+candidate. See the [statistical inventory](data-inventory.md) for the current status and the
+[Phase 2B notes](phase-2b.md) for the evidence.
 
 ## Other research
 

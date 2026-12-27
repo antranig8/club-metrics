@@ -19,14 +19,17 @@ from app.db.models import (
 )
 from app.ea.parsing import missing_and_invalid, player_statistics
 from app.judging.classification import RULE_VERSION, compare_classifications
-from app.judging.participation import assess, human_players, match_clock
+from app.judging.participation import assess, human_players, match_clock, measure
 from app.judging.policy import ELIGIBLE, UNDECIDED, Policy
+from app.judging.statistics import FINGERPRINT, VERIFIED
 
 NOTICE = (
     "Coverage only. No scores, no ranking. Phases are retrospective and can depend on later "
     "results. Opponent observations are post-match. Neither is pre-match evidence. "
     "Eligibility and enough_evidence refer only to the selected appearance filters. "
-    "Clock shares use the longest observed duration. Conflicts never invalidate an entire role."
+    "Clock shares use the longest observed duration. Conflicts never invalidate an entire role. "
+    "Measurements show exact internal agreement only. Individual attribution is unverified. "
+    "An inflated row denotes a pass surplus, not a known cause. Never credit disputed counts."
 )
 
 
@@ -50,7 +53,7 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
         classified, pending = compare_classifications(session, club_id)
         matches: list[dict[str, Any]] = []
         players: dict[int, _PlayerEvidence] = {}
-        inputs: list[Any] = [RULE_VERSION, club_id]
+        inputs: list[Any] = [RULE_VERSION, FINGERPRINT, club_id]
 
         views = session.execute(
             select(ClubMatch, Match, Club.ea_club_id, OpponentSnapshot)
@@ -145,6 +148,11 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                     participation=participation,
                 )
                 player.add(stats.raw, participation, verdict, reason, described.get("phase"))
+                checked = {
+                    name: found
+                    for name, found in measure(stats.raw, participation).items()
+                    if found["status"] in (VERIFIED, "named_only")
+                }
                 per_player.append(
                     {
                         "player_id": stats.player_id,
@@ -154,6 +162,17 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
                         "participation": participation.status,
                         "statistics": participation.statistics,
                         "comparisons": participation.comparisons,
+                        "individual_attribution": "unverified",
+                        "measurements": {
+                            name: found["value"]
+                            for name, found in checked.items()
+                            if found["value"] is not None
+                        },
+                        "disputed": {
+                            name: {"named": found["named"], "events": found["events"]}
+                            for name, found in checked.items()
+                            if found["value"] is None
+                        },
                         "possible_early_exit": participation.left_early,
                     }
                 )
@@ -167,6 +186,7 @@ def evidence_report(engine: Engine, club_id: int, policy: Policy) -> dict[str, A
             "undecided": policy.undecided,
         },
         "classification_rules": RULE_VERSION,
+        "statistics_catalogue": FINGERPRINT,
         # Unchanged evidence and conclusions give the same fingerprint.
         "input_fingerprint": hashlib.sha256(
             json.dumps(inputs, sort_keys=True, default=str).encode()

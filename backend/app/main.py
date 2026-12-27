@@ -22,6 +22,16 @@ from app.judging.classification import classify_club
 from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
 from app.judging.policy import DEFAULT_POLICY, load_policy
+from app.judging.validation import check_screen_rosters, validation_report, write_screen_template
+
+
+def _unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key in observation: {key}")
+        result[key] = value
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,7 +51,22 @@ def main(argv: list[str] | None = None) -> int:
         "evidence", help="report what the stored data can support; no scores or ranking"
     )
     evidence.add_argument("--policy", type=Path, default=DEFAULT_POLICY, help="TOML file")
+    validate = commands.add_parser(
+        "validate", help="test what EA's statistics mean against stored matches and screens"
+    )
+    validate.add_argument(
+        "--template", type=Path, metavar="FILE", help="write a blank form for in-game screens"
+    )
+    validate.add_argument("--match", metavar="ID", help="EA match for the form; default latest")
+    validate.add_argument(
+        "--statistics",
+        nargs="+",
+        metavar="NAME",
+        help="limit the blank form to selected statistics",
+    )
     args = parser.parse_args(argv)
+    if args.command == "validate" and (args.match or args.statistics) and not args.template:
+        parser.error("--match and --statistics require --template")
 
     # Names may contain characters that a legacy Windows console encoding cannot print.
     sys.stdout.reconfigure(errors="replace")
@@ -69,19 +94,30 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if report["healthy"] else 1
     if args.command == "baseline":
         try:
-            raw = json.loads(args.file.read_text(encoding="utf-8"))
-            check_observation(raw, now)
+            raw = json.loads(
+                args.file.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_keys
+            )
+            observation = check_observation(raw, now)
+            if observation.screens:
+                check_screen_rosters(engine, configured_club(engine, settings), observation, now)
             record_baseline(engine, settings, raw, now)
-        except (LookupError, ValueError) as exc:
+        except (LookupError, ValueError, OSError) as exc:
             print(exc, file=sys.stderr)
             return 1
         return 0
 
-    if args.command in ("classify", "evidence"):
+    if args.command in ("classify", "evidence", "validate"):
         try:
             club_id = configured_club(engine, settings)
             if args.command == "classify":
                 report = {"new_conclusions": classify_club(engine, club_id, now)}
+            elif args.command == "validate" and args.template:
+                match_id = write_screen_template(
+                    engine, club_id, args.template, args.match, args.statistics
+                )
+                report = {"ea_match_id": match_id, "written": str(args.template)}
+            elif args.command == "validate":
+                report = validation_report(engine, club_id)
             else:
                 report = evidence_report(engine, club_id, load_policy(args.policy))
         except (LookupError, RuntimeError, ValueError, OSError) as exc:

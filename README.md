@@ -1,17 +1,20 @@
 # ClubMetrics
 
-A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and
-progression into PostgreSQL. Two further commands classify the stored matches and report
-what they can support. Nothing scores or ranks players yet. Local backfill and repeat
-collection worked for the intended club. Continuous hosted collection remains untested.
+A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and progression
+into PostgreSQL. Further commands classify the stored matches, report what they can support
+and test what EA's statistics mean. Nothing scores or ranks players yet. Local backfill and
+repeat collection worked for the intended club. Continuous hosted collection remains
+untested.
 
 | For | Read |
 |---|---|
 | Design, constraints and roadmap | [Architecture](ARCHITECTURE.md) |
 | Test evidence, fixes and launch decisions | [Phase 1 review](docs/phase-1.md) |
-| Available fields, coverage and judging limitations | [Data inventory](docs/data-inventory.md) |
+| Every statistic, its status and its limits | [Statistical inventory](docs/data-inventory.md) |
+| Confirming statistics during your own matches | [In-game procedure](docs/in-game-validation.md) |
 | Principles that govern all judging | [Judging Constitution](docs/judging-constitution.md) |
 | Classification evidence, decisions awaiting approval | [Phase 2 findings](docs/phase-2.md) |
+| Statistics evidence, readiness for judging | [Phase 2B notes](docs/phase-2b.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup
@@ -55,6 +58,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `status` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps and unresolved rejections. |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
 | `classify` | Classify stored matches offline after collection or baseline changes. Appends changes to conclusions, evidence or rule version. |
+| `validate [--template FILE [--match ID] [--statistics NAME ...]]` | Compare stored rows and recorded screens privately. With `--template`, write a blank form for one match, optionally limited to selected fields. |
 | `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the proposed evidence rules](backend/app/judging/policy.toml) or your own copy. |
 
 `collect` and `backfill` exit 1 for failed or partial cycles. An overlapping run skips
@@ -88,6 +92,11 @@ A `baseline` file may hold any JSON object. These keys are checked and used by `
 maps EA match IDs (listed by `evidence`) to the phase you saw. Use `league`, `promotion`
 or `relegation`, and only for what you saw in game. A later file overrides an earlier one,
 `null` withdraws a statement, and all files are kept.
+
+Use `screens` only for identified single-match performances. Keep cumulative season,
+squad and archetype captures separate. Create a blank form with `validate --template`
+and follow the [in-game procedure](docs/in-game-validation.md). Internal agreement
+does not establish individual credit.
 
 ## Configuration
 

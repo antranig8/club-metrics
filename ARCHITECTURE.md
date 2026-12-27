@@ -6,8 +6,8 @@ Ordinary collection must run independently of any player's console, presence or 
 
 **Implemented scope** · One Python package, a synchronous polling worker, a CLI and
 PostgreSQL. See [operations](README.md), [verification and open decisions](docs/phase-1.md),
-[the data contract observed in practice](docs/data-inventory.md) and
-[classification findings](docs/phase-2.md).
+[the statistical inventory](docs/data-inventory.md),
+[classification findings](docs/phase-2.md) and [statistics findings](docs/phase-2b.md).
 
 ## Data flow
 
@@ -20,6 +20,7 @@ flowchart LR
     DB --> Status["Status and inventory"]
     DB --> Classify["Classification"] --> DB
     DB --> Evidence["Evidence report"]
+    DB --> Validate["Statistics validation"]
 ```
 
 | Boundary | Responsibility |
@@ -27,7 +28,7 @@ flowchart LR
 | [CLI](backend/app/main.py) and [settings](backend/app/config.py) | Validate configuration, select a command and manage worker shutdown. |
 | [EA adapter](backend/app/ea/) | Identify the client, fetch JSON, normalize strings and UTC timestamps, and preserve unknown fields. |
 | [Ingestion](backend/app/ingestion/) | Schedule work, isolate endpoint failures, coordinate transactions and report coverage. |
-| [Judging](backend/app/judging/) | Classify stored matches, assess participation and report coverage under a versioned policy. Runs on demand, never calls EA and never changes source records. |
+| [Judging](backend/app/judging/) | Classify stored matches, assess participation, define and test statistics, and report coverage under a versioned policy. Runs on demand, never calls EA and never changes source records. |
 | [Models](backend/app/db/models.py) and [migrations](backend/migrations/) | Define the relational schema, constraints, indexes and JSONB evidence. |
 | [Tests](backend/tests/) | Synthetic HTTP responses, real PostgreSQL integration and a separate opt-in live contract check. |
 
@@ -81,7 +82,7 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 |---|---|
 | 1 · Collection | Local backfill and repeat verified on the intended club. Hosted continuity remains open. |
 | 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings and open policy decisions](docs/phase-2.md). |
-| 2B · Validation | Check progression and candidate event meanings against paired in-game observations. Measure coverage and disagreement by role before enriching statistics. |
+| 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
 | 3 · Judging | Agree on season boundaries, participation, position handling, match inclusion and explainability. Keep policy versioned and reproducible. |
 | 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later standings. |
 | 5 · Dashboard | Add a private web client for profiles, comparisons, match history and the competition. |
@@ -93,6 +94,13 @@ The report rechecks the latest row per match and aspect against one database sna
 It withholds stale conclusions and flags participants omitted from corrected rosters.
 The phase before a match is separate from its effect on progression. Owner observations
 add snapshots. Cases with several possible explanations stay ambiguous.
+
+Statistics are derived from raw rows on demand and never stored. The
+[catalogue](backend/app/judging/statistics.py) alone gives event codes a meaning, and reports carry
+its fingerprint. Measurements require exact internal agreement. Individual attribution
+remains unverified. Keep observations in private manual snapshots. New integer fields
+can start under `other` and enter the catalogue through a reviewed mapping with a new
+declaration date. Reuse raw events and screen history without changing ingestion.
 
 This on-demand process reads a club's full history, including for a date-limited report.
 Measure runtime and memory on longer archives before using it for interactive requests.
