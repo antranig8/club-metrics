@@ -30,7 +30,8 @@ NOTICE = (
     "Human counts use positive recorded time only. Clock shares use the longest observed duration. "
     "History includes exclusions. Exit flags include zero-time rows and remain unconfirmed. "
     "Measurements show exact internal agreement only. Individual attribution is unverified. "
-    "An inflated row denotes a pass surplus, not a known cause. Never credit disputed counts."
+    "An inflated row denotes a pass surplus, not a known cause. Never credit disputed counts. "
+    "Work through other characters is research only and earns no award credit or blame."
 )
 
 

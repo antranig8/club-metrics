@@ -424,8 +424,9 @@ independently verify attribution.
 
 **Next, after review.**
 
-1. Keep [ANY credit](judging-methodology.md#owner-decisions-still-open) open. Test the
-   accounting explanation independently of whether such actions should earn credit.
+1. Establish which source isolates each person's own pro. [Decision 11](judging-methodology.md#approved-decisions)
+   leaves work through other characters out of initial award scoring. That settles the policy, not
+   the accounting. Keep both sources and the surplus for research.
 2. For a separately agreed follow-up, prioritize a declaration, actual kickoff controls, changes,
    exits, full-match video and character summaries. Add detailed tabs for fields under test.
 3. Compare similar ordinary line-ups with and without ANY. Vary the controller while keeping

@@ -27,6 +27,7 @@ fits the approved policy but may still change. **Open** means nobody has decided
 | 10a | Ballon d'Or | One award for the FC 27 annual cycle, targeted for August–September 2027 | |
 | 10b | Player of the Month | The first window is 1–31 January 2027, then every calendar month. Evidence, method and release gates still apply. | A promised January winner. Monthly results adding to the Ballon d'Or. |
 | 10c | Historical evidence | The annual award uses all available FC 27 competitive evidence that is reliable and attributable, including the December 2026 archive. Cumulative totals are supporting context. | Rebuilding matches from totals. Claiming complete coverage. Matches before January in the January award. |
+| 11 | Work through ANY, the slot that controls AI teammates | Initial award scoring judges the reliably attributable actions of each person's own pro. Additional statistics from controlling other characters are kept apart, for research. | Credit or blame for what a person did through other characters. Reading the exclusion as poor or missing play. |
 
 **One match is set aside.** On 27 December 2026 the owner limited the
 [first pilot match](phase-3b.md#pilot-result) to technical validation. It counts toward no individual
@@ -64,7 +65,7 @@ The middle column is binding. The right column names what still needs a decision
 | 1. Fix the inputs | One club, window, rules version and input fingerprint | Contender rule open |
 | 2. Admit appearances | Decisions 6 and 10. The [evidence policy](../backend/app/judging/policy.toml) holds categories and dates. Report what was left out and why. | Window dates open |
 | 3. Give each field one state | Measured, true zero, missing, invalid, disputed or not applicable. States never merge. | |
-| 4. Credit each action once | One place across statistics, roles, context, cover and achievements. [Families](data-inventory.md#counting-statistics) mark known overlap. | Proposed: EA's rating, man of the match, clean sheets and results earn no credit. They repeat other actions or describe the team. |
+| 4. Credit each action once | Own-pro actions only, under decision 11. One place across statistics, roles, context, cover and achievements. [Families](data-inventory.md#counting-statistics) mark known overlap. | Proposed: EA's rating, man of the match, clean sheets and results earn no credit. They repeat other actions or describe the team. |
 | 5. Interpret the role | Impact relative to the role actually played, alongside universal contribution. An unknown role stays unknown. | Reference group open. If outside norms are used, measure them after any cap and carry their uncertainty forward. |
 | 6. Form one result per match | Judge actual playing time. No projection. | How a match with unreadable fields becomes one result is open. Proposed: one cap per match. |
 | 7. Apply context | Symmetric, recorded before kickoff, inside one combined limit | Definitions, limit and matches with unknown stakes open |
@@ -115,12 +116,11 @@ time limits.
 |---|---|---|
 | **Time zone and annual dates** | Best fixed before 1 January, so nobody chooses knowing the results. Under UTC a late evening match can fall in the next month. | One named zone for all windows, the squad's own. Annual start at the first reliable match. Cutoff announced ahead. |
 | **When contenders are reliably distinguished** | In simulations a leader was separated in 0–5% of cases with 8 matches each and 7–32% with 40. A strict standard defers most months. A loose one rewards chance. | Agree the acceptable chance of a wrong winner, then compare award and deferral rates on synthetic data |
-| **Who is a contender** | Ignoring every thin record risks an implicit attendance cutoff. A missing match can affect several rivals. | Test opportunity and reliability across roles without an appearance threshold. Keep thin evidence unknown. Check whether plausible gaps change the result for anyone under decision 5. |
+| **Who is a contender** | If thin evidence always blocks, a player seen once could hold up every award. If it never does, that is an attendance cutoff. A missing match can affect several rivals. | Test opportunity and reliability across roles without an appearance threshold. Keep thin evidence unknown. Check whether plausible gaps change the result for anyone under decision 5. |
 | **A single contender** | There is nobody to compare with | Defer |
 | **Roles that cannot be judged** | Defending and goalkeeping are barely measured. Article 2 requires a credible path for every position. | No cross-role award while the result depends on such a role. Test a single appearance in one with plausible values, as in decision 5. |
 | **Size of each influence** | Peaks, slumps, context, cover and achievement pull against each other. One promotion match can qualify for several. | Choose them together after synthetic tests, before seeing real results |
 | **Definitions** | What is decisive, how strong an opponent is, which successes are comparable, and what proves a contribution | Record stakes before kickoff. Describe a contribution by actions, not presence. |
-| **Manual control through ANY** | Character, account and person can differ. [First-half evidence](phase-3b.md#pilot-result) supports manual passes through other characters. The API does not isolate those actions. | Test credit for demonstrated manual actions once, across characters, accounting for opportunity and role. Separate autonomous play and unresolved control. Neither owning the character nor receiving an aggregate settles credit. Test plausible alternatives under decision 5. No default exclusion or award. |
 | **Setting a match aside** | The pilot match was excluded after its result was known. As a habit, that could remove poor matches or a rival's best one. | Only when declared before kickoff, for every player in the match, with a recorded reason |
 | **Player of the Month rules** | Sharing, release date and how long a deferral stays open | One winner or none |
 | **Role of EA's rating** | Decision 2 allows it as supporting evidence | Show it beside a result, without credit |
@@ -133,7 +133,7 @@ The owner cannot settle these by choice. Each needs data or simulation.
 
 | Question | Where | Blocks |
 |---|---|---|
-| Do recorded actions belong to the person? | [3B.2](phase-3b.md#2-personal-attribution) | Every individual result |
+| Which recorded actions are the own pro's, made by that person? Decision 11 needs this and does not answer it. No EA field is confirmed to separate them, or to exclude play by the AI after an exit. Until one is, disputed counts stay disputed under decision 5. | [3B.2](phase-3b.md#2-personal-attribution) | Every individual result |
 | Which fields measure defending and goalkeeping? | [3B.3](phase-3b.md#3-defending-and-goalkeeping) | Those roles, and cross-role awards |
 | Is EA's role the role played? Can cover be evidenced? | [3B.4](phase-3b.md#4-roles-played) | Steps 5 and 9 |
 | What is normal for each role? | [3B.5](phase-3b.md#5-role-norms) | Cross-role comparison |
@@ -173,9 +173,10 @@ Run the whole procedure together on synthetic data. The first four need an agree
   may resolve a dispute but cannot multiply its sample size. New independent appearances of
   equivalent quality may improve confidence. Volume alone cannot affect merit or promote a
   lower-merit player.
-- Switch controllers mid-match, include autonomous actions, vary the number of open slots, and
-  let a character continue after a departure. Test for duplicate credit or an advantage from
-  access to more characters alone.
+- Actions through other characters, good or bad, change neither merit nor confidence, however many
+  slots are open. Switch controllers mid-match, include autonomous actions, and let a character
+  continue after a departure. Test whether being on ANY changes a person's own opportunities enough
+  to distort comparison.
 - The agreed treatment of a long slump shows against steady play with the same average. An empty
   period changes nothing.
 - Good and poor decisive performances move merit symmetrically. Every approved limit holds when
