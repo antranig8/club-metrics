@@ -100,8 +100,8 @@ explanations predict different things:
 | Events are missing | Own actions | Fewer than own actions |
 
 In the [pilot](#pilot-result) one row's surplus nearly equals the AI players' total, and its events were
-not missing. The owner says that person was on "Any" and so controlled AI teammates. That fits the
-first two explanations alike. A match with AI teammates and nobody on "Any" can begin to separate them.
+not missing. [Video of the first half](#pilot-result) supports the second explanation: that person
+controlled the AI teammates and made their passes. This is one untypical match.
 
 **Possible later discovery in scripted friendlies.** Record video and count each person's
 passes, shots and tackles separately from those of AI teammates. Give players different targets so that totals
@@ -178,9 +178,9 @@ Save the phase shown in game with the [baseline command](../README.md#in-game-ob
 **before** kickoff. Its import time is the audit record. A statement added later can still
 describe the match, but it cannot show what was known beforehand.
 
-Also record the actual kickoff and final whistle for a few matches. EA gives one time per match. The
-pilot match was finished and collected nine minutes after it, so that time was probably not
-kickoff. Until this is settled, a file saved before EA's time may still have been saved during play.
+Also record the actual kickoff and final whistle for a few matches. EA gives one time per match. In the
+pilot it was about 14 minutes after the kickoff seen on video, so it is not kickoff and is probably
+close to the final whistle. A file saved before EA's time may therefore have been saved during play.
 
 *Fails if* phases are missed often, or more often after certain results. Count every league
 match, recorded or not. How to treat matches with unknown stakes is an
@@ -330,8 +330,29 @@ answer rests on memory.
 pilot they equal the screen for B's passes, shots, goals, assists and successful dribbles. Codes 164
 and 229 + 230 also gave both midfielders' completed tackles. That was noticed afterwards, and on stored
 reconciled rows with any tackle, code 164 equals the named count in 58 of 64. Attempted tackles, saves
-and the rating exist only as named values, so on a surplus row they need the screen. The owner believes
-B made the 18 passes and AI the rest. No source here shows that.
+and the rating exist only as named values, so on a surplus row they need the screen. The game
+shows the 18 passes under B's own character.
+
+**Video of the first half shows B making those passes.** B had recorded it. A separate session, told
+none of the statistics, logged every action and locked the log before it was compared here.
+
+| Kicks in the first half | Number | Under B's marker | Power bar filled before the kick |
+|---|---:|---:|---|
+| Passes by AI teammates | 40 | 40 | 39, and 1 as the ball was struck |
+| Passes by B's own character | 9 | 9 | 9 |
+| Passes and crosses by the other two people | 23 | 0 | 0 |
+| Clearances by AI teammates | 2 | 0 | 0 |
+
+The game fills that bar while the person recording holds a kick button. An automatic measurement
+agreed on all of these except the one borderline pass. The log also equals the half-time screen for B,
+with 9 passes, all completed, and 1 shot on target. For the team it has 76 passes, crosses and keeper
+throws or kicks against 75 on screen.
+
+So in this half events describe B's own character, and the surplus is probably what B did through the
+AI teammates. Four limits remain. EA gives no half-time numbers, so its totals were not tested
+directly. That the marker shows control is an inference, though the bar supports it. The logger's own
+repeat was not blind. Tackles do not match, with 2 logged for B against 0 on screen, and 26 against 13
+for the team, so video cannot check them until the game's definition is known.
 
 **This match was not typical, and must not set expectations.** The owner says that a person on "Any"
 normally controls only two or three center-backs, because seven or more people play. The surplus in
@@ -376,8 +397,8 @@ season totals recorded the loss. The members' totals kept B's surplus and missed
 
 - No declaration was saved before kickoff, and the screenshots carry no capture time.
 - One of six performance tabs was captured, so defending and passing detail went untested.
-- Nobody logged who acted or who was on "Any". That and the striker's exit rest on memory. No video
-  exists.
+- Nobody logged who was on "Any" or when the striker left. Both rest on memory, and the video ends at
+  half-time.
 - `validate` compares whole numbers only. The rating differences were compared separately.
 
 **Next, after review.**
