@@ -25,6 +25,15 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["backend/app"]
 
+[tool.uv]
+# Source and catalogue changes must invalidate previously built local wheels.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "README.md" },
+    { file = "backend/app/**/*.py" },
+    { file = "backend/app/**/*.toml" },
+]
+
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 addopts = "-ra"

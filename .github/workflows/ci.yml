@@ -34,3 +34,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t club-metrics .
       - run: docker run --rm club-metrics club-metrics --help
+      - run: docker run --rm club-metrics club-metrics validate --help
