@@ -12,7 +12,12 @@ from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
 from app.judging.policy import DEFAULT_POLICY, load_policy
 from app.judging.statistics import CATALOGUE, DECLARED
-from app.judging.validation import agreement, validation_report, write_screen_template
+from app.judging.validation import (
+    agreement,
+    check_screen_rosters,
+    validation_report,
+    write_screen_template,
+)
 from factories import CLUB_ID, OPPONENT_ID, match, player
 from test_judging import LEAGUE, NOW
 
@@ -95,7 +100,7 @@ def test_screens_are_compared_with_both_sources(stored, engine, settings):
     check_observation(raw, NOW)
     record_baseline(engine, settings, raw, RECORDED)
     report = validation_report(engine, stored)["screens"]
-    assert (report["players_compared"], report["entries_without_a_played_row"]) == (3, 2)
+    assert (report["players_compared"], report["entries_without_a_row"]) == (3, 2)
     goals = report["statistics"]["goals"]["fresh"]
     # The screen shows the person's own goals, so EA's named total is the source that fails.
     assert goals["by_role"]["forward"]["events"] == agreement([(2, 2), (0, 0)])
@@ -109,9 +114,40 @@ def test_screens_are_compared_with_both_sources(stored, engine, settings):
     assert report["other_labels"]["Steals"]["fitting_codes"] == [6]
 
 
+def test_a_screen_for_a_row_without_playing_time_is_kept(
+    collector, ea, engine, settings, clock, tmp_path
+):
+    """EA can record zero seconds for someone the game credits with a full match."""
+    clock.now = RECORDED
+    lost = player("Two", secondsPlayed="0", rating="3.00", userResult="11", goals="0")
+    lost |= {f"match_event_aggregate_{bucket}": "" for bucket in range(4)}
+    raw = match(FRESH, players={"501": player("One", **SOUND), "502": lost})
+    ea.responses[LEAGUE] = [raw]
+    collector.run()
+    club, match_id = configured_club(engine, settings), raw["matchId"]
+    path = tmp_path / "form.json"
+    write_screen_template(engine, club, path)
+    form = json.loads(path.read_text(encoding="utf-8"))
+    form["screens"][match_id]["502"]["statistics"]["goals"] = 1
+    observation = check_observation(form, NOW)
+    check_screen_rosters(engine, club, observation, RECORDED)
+    record_baseline(engine, settings, form, RECORDED)
+    report = validation_report(engine, club)
+    assert report["screens"]["unmatched"] == []
+    (found,) = report["screens"]["statistics"]["goals"]["fresh"]["disagreements"]
+    assert (found["screen"], found["named"], found["events"], found["row"]) == (1, 0, None, "none")
+    # The stored checks still use rows with playing time only.
+    assert sum(sum(c.values()) for c in report["stored"]["fresh"]["rows_by_role"].values()) == 2
+
+
 def test_a_later_screen_replaces_or_withdraws_an_earlier_one(stored, engine, settings):
     match_id = match(FRESH)["matchId"]
-    for entry, compared in ((screen(goals=1), 1), (screen(goals=2), 1), (None, 0)):
+    for entry, compared in (
+        (screen(goals=1), 1),
+        (screen(goals=2), 1),
+        (screen(goals=2), 1),
+        (None, 0),
+    ):
         record_baseline(engine, settings, {"screens": {match_id: {"501": entry}}}, RECORDED)
         report = validation_report(engine, stored)["screens"]
         assert report["players_compared"] == compared
@@ -214,7 +250,7 @@ def test_screens_cannot_cross_clubs_or_precede_match(stored, engine, settings):
     record_baseline(engine, settings, {"screens": {new: {"901": screen(goals=1)}}}, RECORDED)
     report = validation_report(engine, stored)["screens"]
     assert report["players_compared"] == 0
-    assert report["entries_without_a_played_row"] == 2
+    assert report["entries_without_a_row"] == 2
 
 
 def test_screen_provenance_role_and_nonzero_support(stored, engine, settings):

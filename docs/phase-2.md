@@ -77,7 +77,10 @@ its phase. Neither implies that a classification was known at kickoff.
 
 ## Participation
 
-- **Zero seconds** came with rating 3.00 in the sample. It supplies no performance.
+- **Zero seconds** came with rating 3.00 in the sample. It supplies no performance and does not
+  prove absence. In the [pilot](phase-3b.md#pilot-result) the game showed a full match for such a
+  character. Participation remains undecided. The [pilot exemption](judging-methodology.md#approved-decisions)
+  independently excludes everyone in that match from awards.
 - **Possible early departures** (positive `userResult`, meaning unverified) were associated
   with missing statistics. In the original study, 187 of
   204 such rows had eight zero counts despite event activity. These counts cover goals,
@@ -110,7 +113,8 @@ candidate. See the [statistical inventory](data-inventory.md) for the current st
 
 ## Competitive context
 
-Human counts come from positive reported time. Unknown durations prevent an exact count.
+Human counts come from positive reported time. Unknown durations prevent an exact count, and a
+person recorded with zero seconds is missing from it.
 Opponent rating is a separate later lookup. In 32 matches the
 rating gap correlated with goal difference at 0.49, and the higher-rated side won 18 of 27
 decisive matches. It may already reflect the outcome. The side with more people won

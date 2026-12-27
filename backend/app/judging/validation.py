@@ -126,8 +126,8 @@ def _matches(session: Session, club_id: int, ids: set[str] | None = None) -> dic
     return {match.ea_match_id: match for match in session.scalars(query)}
 
 
-def _sides(match: Match) -> dict[str, list[Row]]:
-    """Everyone who played, on both sides, by club."""
+def _sides(match: Match, *, unrecorded: bool = False) -> dict[str, list[Row]]:
+    """Everyone with playing time, on both sides, by club. Optionally also rows with none."""
     squads = match.raw.get("players")
     clock = match_clock(match.raw)
     sides: dict[str, list[Row]] = {}
@@ -139,7 +139,8 @@ def _sides(match: Match) -> dict[str, list[Row]]:
                 *(match.ea_match_id, club_id, player_id, match.played_at),
                 *(raw, parse_events(raw), assess(raw, clock)),
             )
-            if row.participation.status == "played":
+            status = row.participation.status
+            if status == "played" or (unrecorded and status == "unrecorded"):
                 sides.setdefault(club_id, []).append(row)
     return sides
 
@@ -309,7 +310,8 @@ def _screens(session: Session, club_id: int, matches: dict[str, Match], own: str
         for match_id, players in observation.screens.items():
             match = matches.get(match_id)
             if match and match_id not in rosters:
-                rosters[match_id] = {r.player_id: r for r in _sides(match).get(own, [])}
+                side = _sides(match, unrecorded=True).get(own, [])
+                rosters[match_id] = {r.player_id: r for r in side}
             for player_id, screen in players.items():
                 key = (match_id, player_id)
                 if screen is None:
@@ -318,7 +320,7 @@ def _screens(session: Session, club_id: int, matches: dict[str, Match], own: str
                     continue
                 row = rosters.get(match_id, {}).get(player_id)
                 if not row or snapshot.observed_at < row.played_at:
-                    rejected[key] = "no_own_played_row_at_import"
+                    rejected[key] = "no_own_row_at_import"
                     continue
                 if screen.player and screen.player != row.raw.get("playername"):
                     rejected[key] = "player_name_mismatch"
@@ -334,7 +336,7 @@ def _screen_checks(matches, current, rejected) -> dict[str, Any]:
     paired = [(row, screen) for row, screen, _ in current.values()]
     report: dict[str, Any] = {
         "players_compared": sum(screen.has_data() for _, screen in paired),
-        "entries_without_a_played_row": len(rejected),
+        "entries_without_a_row": len(rejected),
         "unmatched": [
             {"ea_match_id": mid, "ea_player_id": pid, "reason": reason}
             for (mid, pid), reason in rejected.items()
@@ -451,7 +453,8 @@ def check_screen_rosters(
         match = matches.get(mid)
         if not match or match.played_at > now:
             raise ValueError(f"no played match for this club: {mid}")
-        roster = {r.player_id: r.raw.get("playername") for r in _sides(match).get(own, [])}
+        side = _sides(match, unrecorded=True).get(own, [])
+        roster = {r.player_id: r.raw.get("playername") for r in side}
         for pid, screen in players.items():
             if screen is None:
                 continue  # Allow withdrawal after a roster correction.
@@ -492,10 +495,10 @@ def write_screen_template(
             "statistics": blank,
             "other": {},
         }
-        for row in _sides(matches[ea_match_id]).get(own, [])
+        for row in _sides(matches[ea_match_id], unrecorded=True).get(own, [])
     }
     if not players:
-        raise LookupError("no confirmed appearances for this club in this match")
+        raise LookupError("no readable rows for this club in this match")
     form = {
         "match_played_at": matches[ea_match_id].played_at.isoformat(),
         "recording_reference": None,
