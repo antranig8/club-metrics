@@ -59,7 +59,7 @@ are excluded from this sample. The collector uses the current-season lookup for 
    leave multiple plausible histories. A fresh sync cannot prove completeness.
 3. **Before judging**, agree on season boundaries, DNF, friendlies, zero/partial play,
    role changes and corrections. Resolve ambiguous cases with the group. No formula,
-   thresholds or weights were selected.
+   thresholds or weights were selected. The [methodology](judging-methodology.md) records later decisions.
 
 The current package boundaries suit one club. New imports still issue several statements
 per participant. At five-minute intervals a club can generate about 105,000 run records

@@ -154,7 +154,7 @@ latest known gamertag on `players`. The original per-match name remains in
 | `cleansheetsdef`, `cleansheetsgk` | `clean_sheet_defender`, `clean_sheet_goalkeeper` | 25 defender and 7 keeper flags. One of each occurred with zero seconds. |
 | `redcards`, `mom` | `red_cards`, `man_of_the_match` | Five reds. 31 tracked MOTM flags. No tracked winner in 22 matches. |
 
-**Participation requires a decision.** All 15 zero-second rows had rating 3.00.
+**Participation.** All 15 zero-second rows had rating 3.00.
 Positive durations ranged from 105 to 5,650 seconds, with 164 above 5,400.
 `gameTime` differed from `secondsPlayed` in 11 rows. Preserve the reported clocks
 separately. Zero attempts, zero seconds and unknown values have different meanings.

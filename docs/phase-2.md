@@ -2,7 +2,8 @@
 
 **2026-12-27 · Merged. Continued in [Phase 2B](phase-2b.md).** The
 [constitution](judging-constitution.md) governs evaluation. There is no scoring or ranking.
-The [policy](../backend/app/judging/policy.toml) remains a proposal.
+The [evidence policy](../backend/app/judging/policy.toml) applies the approved match categories.
+Award dates remain open.
 
 ## Independent review
 
@@ -116,26 +117,21 @@ decisive matches. It may already reflect the outcome. The side with more people 
 160 of 288 decisive matches. Neither figure establishes causal difficulty. Keep ratings
 in post-match research only. No pre-match strength estimate is supplied.
 
-## Decisions for approval
+## Evidence rules
 
-The [policy file](../backend/app/judging/policy.toml) covers dates, categories, duration
-filters and minimum appearances. An approved
-file requires those fields and rejects extra keys including weights. Its status is an
-operator declaration. It cannot authorize policy. The other decisions below remain outside
-configuration. Omitted filters are open in the preview. The appearance minimum does not
-establish statistical sufficiency.
+The [methodology](judging-methodology.md#approved-decisions) now decides which matches count and
+how missing or thin evidence is treated. The [policy file](../backend/app/judging/policy.toml)
+applies the categories and rejects extra keys including weights. A policy marked approved must
+state its period and categories. The status is an operator declaration and cannot authorize policy.
 
-| Decision | Proposal | Reason |
-|---|---|---|
-| Evaluation period | **Undecided.** Prefer fixed UTC dates announced in advance, starting after reliable collection begins. | EA's season boundary is not exposed. Dates chosen afterwards could favor someone. |
-| Friendlies | Exclude, but keep collecting | Opponents and stakes can be arranged. |
-| Playoffs | Include | Competitive. Their stakes need a separate decision. |
-| Forfeited matches | Test the proposed 2,700 seconds for both sides | The finish flags cannot establish who disconnected. Test how many valid appearances would be lost. |
-| Partial participation | Test the proposed 900 seconds against alternatives | The longest reported playing time is only a proxy. Check role and disconnect bias near both duration cutoffs. |
-| Withheld or conflicting statistics | Keep the field unresolved | Never turn missing data into a penalty or silently substitute events. |
-| Minimum evidence | Test the proposed 10 appearances | Dependence across matches and role differences undermine a universal confidence claim. Measure sensitivity without rewarding volume. [Phase 3A](phase-3a.md#decisions-for-approval) proposes how to choose it. |
-| Ambiguous phases | Preserve uncertainty | No stakes decision follows from an unknown phase. |
-| Data sharing | Agree with the group before showing player data | Match exports include identities and opponent information. |
+| Earlier proposal | Outcome |
+|---|---|
+| At least 10 appearances | **Dropped.** Evidence is judged by its quality, not a count. |
+| 2,700 seconds for forfeited matches, 900 seconds for a player | **Dropped as rules.** Matches that ended early and partial play count. Both filters stay available for testing whether short play distorts results by role or disconnect. The longest reported playing time is only a proxy for match length. |
+| Exclude friendlies, include playoffs | **Approved.** Friendlies are still collected. |
+| Withheld or conflicting statistics stay unresolved | **Approved.** Never turn missing data into a penalty or silently substitute events. |
+| Ambiguous phases stay uncertain | Unchanged. No stakes follow from an unknown phase. |
+| Evaluation period and data sharing | [Open](judging-methodology.md#owner-decisions-still-open). EA does not expose its season boundary. Match exports include identities and opponent information. |
 
 ## Fairness checks before judging
 
@@ -158,4 +154,4 @@ establish statistical sufficiency.
 
 **Owner input** includes in-game screens showing the phase before
 league matches (see [the format](../README.md#in-game-observations)), performance screens for
-the event check, usual positions if relevant to Article 2, and the decisions above.
+the event check, usual positions and the open decisions above.

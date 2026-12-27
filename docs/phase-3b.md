@@ -1,7 +1,7 @@
 # Phase 3B: evidence validation plan
 
 **2026-12-27 · Evidence plan.** Begin with [one ordinary competitive match](#first-batch).
-The [owner decisions](phase-3a.md#owner-decisions) guide what to observe. The
+The [approved decisions](judging-methodology.md#approved-decisions) guide what to observe. The
 [in-game procedure](in-game-validation.md) explains how to capture and compare a match.
 
 ## Scope
@@ -127,7 +127,7 @@ discovery.
 
 *Fails if* the screen and the field disagree without an explanation declared beforehand, or the
 field exists only for some roles. *If no source gives shots faced*, goalkeeping stays unjudgeable
-and the [unsupported-role decision](phase-3a.md#decisions-for-approval) applies.
+and the [open decision on such roles](judging-methodology.md#owner-decisions-still-open) applies.
 
 ### 4. Roles played
 

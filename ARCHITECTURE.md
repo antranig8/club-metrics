@@ -1,7 +1,7 @@
 # ClubMetrics architecture
 
 ClubMetrics preserves a club's match history beyond EA's recent window. The longer-term
-goal is a private, explainable season competition that accounts for different positions.
+goal is private, explainable annual and monthly awards that account for different positions.
 Ordinary collection must run independently of any player's console, presence or account.
 
 **Implemented scope** · One Python package, a synchronous polling worker, a CLI and
@@ -81,13 +81,13 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 | Phase | Scope |
 |---|---|
 | 1 · Collection | Local backfill and repeat verified on the intended club. Hosted continuity remains open. |
-| 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings and open policy decisions](docs/phase-2.md). |
+| 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings](docs/phase-2.md). |
 | 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
-| 3A · Methodology | [Proposed method](docs/phase-3a.md), synthetic comparisons, owner decisions and validation needs. No scoring. |
+| 3A · Methodology | [Approved policy and open decisions](docs/judging-methodology.md), backed by [synthetic comparisons](docs/phase-3a.md). No scoring. |
 | 3B · Evidence | [Validation plan](docs/phase-3b.md) for attribution, roles, norms and lost evidence, within manual collection for the intended club. |
-| 3 · Judging | Agree on season boundaries, participation, position handling, match inclusion and explainability. Keep policy versioned and reproducible. |
-| 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later standings. |
-| 5 · Dashboard | Add a private web client for profiles, comparisons, match history and the competition. |
+| 3C–3E · Judging | Synthetic method, blind trial and release, in the order of the [prerequisites](docs/judging-methodology.md#prerequisites-for-scoring). |
+| 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later awards. |
+| 5 · Dashboard | Add a private web client for profiles, comparisons, match history and awards. |
 | 6 · Operations | Extend deployment monitoring, access controls, recovery checks and feedback as usage grows. |
 
 Classifications belong to a club's view of a match. Each append-only
@@ -108,6 +108,6 @@ This on-demand process reads a club's full history, including for a date-limited
 Measure runtime and memory on longer archives before using it for interactive requests.
 
 Capture private in-game observations across regular league, promotion, relegation,
-transitions, failed attempts and resets to confirm the inferred rules. Scoring, API and
-frontend work starts only after the decisions in [Phase 2](docs/phase-2.md) and
-[Phase 3A](docs/phase-3a.md) are approved.
+transitions, failed attempts and resets to confirm the inferred rules. Approved policy does not
+open scoring, which stays behind its prerequisites. API and dashboard work needs separate
+approval by the owner.

@@ -89,7 +89,7 @@ a match-level event comparison. Identifiers and originals remain private.
   IDs, match hashes and input fingerprints. The [manual workflow](in-game-validation.md)
   was exercised against a restored database with synthetic entries and corrections.
 - Phase 3 can design explanations, role comparisons, uncertainty and checks for
-  double counting. Production needs approved [policy](phase-2.md#decisions-for-approval),
+  double counting. Production needs the [remaining decisions](judging-methodology.md#prerequisites-for-scoring),
   reliable coverage, independently checked attribution, and sufficient evidence by
   role, especially defenders and keepers. Only 16 defender rows and one keeper row
   were available. Excluding disputed players or rewarding coverage would bias opportunity.
