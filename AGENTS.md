@@ -1,0 +1,45 @@
+# Working in ClubMetrics
+
+Use this file for repository-wide instructions. Keep local guidance in a nested
+`AGENTS.md` only when a subtree needs a different rule. Keep Claude's entry point
+as an import of this file. Change a rule at its source.
+
+## Version control
+
+- Start each major phase or independent workstream from current `main` on one scoped
+  branch, such as `phase-1/ingestion-and-persistence`. Integrate through a focused PR.
+- Use Conventional Commits (`type(scope): summary`, scope optional). Commit coherent
+  changes as they become testable and push meaningful milestones. Preserve existing
+  work and useful history. Avoid unrelated edits, artificial splits and force pushes.
+- Keep the PR concise. Explain the change, key decisions, validation and remaining risks.
+  Link the relevant architecture or phase notes.
+- Before merging substantial changes, require independent review and passing local
+  checks and CI on the proposed revision. Resolve material findings and recheck changes.
+  Record the reviewed commit and outcome in the PR.
+- Leave the final merge to the owner unless they explicitly delegate it. Verify CI
+  on merged `main` before starting dependent work.
+
+## Read only what the task needs
+
+| Task | Start here |
+|---|---|
+| Run, configure, troubleshoot | [README](README.md), `backend/app/main.py` |
+| Verify phase status, open decisions | [Independent review](docs/phase-1.md) |
+| Check available evidence for judging | [Data inventory](docs/data-inventory.md) |
+| Change boundaries or plan phases | [Architecture](ARCHITECTURE.md) |
+| Change an endpoint or field | `backend/app/ea/{client,parsing}.py`, `backend/tests/{factories,test_client,test_parsing}.py` |
+| Trace a cycle or a write | `backend/app/ingestion/{collector,store}.py`, `backend/app/db/models.py`, `backend/tests/test_collector.py` |
+| Investigate freshness or retries | `backend/app/ingestion/{status,worker}.py`, `backend/tests/test_worker.py` |
+
+## Preserve these boundaries
+
+- Inspect Git status, including untracked work. Keep one Python package, one worker and
+  PostgreSQL. Add directories when they have a consumer. Avoid duplicate design or status files.
+- Keep private configuration, gamer identities, baselines, captures and dumps out of source
+  control. Use synthetic fixtures. Respect refusals and rate limits. Live checks are opt-in.
+- Keep raw evidence, nullable values, stable IDs, endpoint scopes and atomic match writes.
+  Pair model changes with forward Alembic migrations. Test repeats, partial responses and recovery.
+- Keep inferred competition state and judging policy out of ingestion. Leave uncertain facts
+  unknown. Record evidence and obtain agreement before implementing ranking rules.
+- Run the relevant checks in [README](README.md). Report skipped checks separately,
+  especially PostgreSQL, live EA, container and deployment checks.
