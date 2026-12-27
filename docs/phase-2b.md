@@ -1,125 +1,97 @@
-# Phase 2B: statistics validation
+# Phase 2B independent review
 
-**2026-12-27 · Infrastructure ready. In-game evidence still to be collected.** The
-[constitution](judging-constitution.md) governs evaluation. There are no scores, weights or
-rankings. The result for each statistic is in the [statistical inventory](data-inventory.md).
+**2026-12-27 · Ready for Phase 3 design after review, merge and passing main CI.**
+Individual evaluation is blocked. The [Constitution](judging-constitution.md) governs
+all decisions. No scoring rules or thresholds were approved.
 
-## In short
+## Attribution
 
-- **Seven statistics are verified** inside EA's data: goals, assists, shots, passes attempted and
-  completed, and tackles attempted and completed. Twelve more are inferred, 13 experimental and
-  4 contradictory. Nothing is verified for goalkeepers.
-- **EA's named totals can include AI teammates.** None of the sources reviewed explains this. Using
-  the totals as they are would credit one person per match with work they did not do.
-- **The remaining gap needs the game itself.** No amount of stored data can confirm a label. The
-  [procedure](in-game-validation.md) starts with one match that should settle the largest question.
+Reviewed `974bcf7` against the merged Phase 2 foundation. A separate recount parsed
+the four raw event buckets on both sides of ten archived league matches. The 116
+positive-time appearances came from 58 IDs. Both teams share the same match.
 
-## EA adds the AI players to one person
+- Seven rows had eight zero named counts despite event activity. All seven had a
+  nonzero exit indicator. Neither the cause nor an individual penalty follows.
+- Seventeen rows had 18–87 more completed passes in the named field than in codes
+  215 + 153. Sixteen of sixteen sides with fewer than eleven positive-time rows and
+  no zeroed row had exactly one such surplus. The sole eleven-player side had none.
+  Of the other three sides, one had a surplus.
+- On the 17 sides without zeroed rows, the correlation between unfilled slots
+  (11 minus positive-time rows) and excess attempts on the surplus row was 0.908.
+  Omitting each match in turn gave 0.896–0.941. Two IDs supplied ten of the 17
+  surplus rows. This is descriptive. Headcount does not measure time under AI control.
+- Event goals summed to the score on 17/20 sides. Named goals did so on 19/20.
+  Selecting on completed-pass discrepancy alone and using named goals on those rows
+  reproduced 20/20. Five goals on three sides account for the event shortfall.
+  This comparison uses the same data that suggested the hypothesis.
+- For all 20 sides the seven named totals also summed to the corresponding raw
+  team aggregates. These fields provide no independent check of who performed an action.
 
-In a club match, AI players fill the places nobody takes. They have no rows of their own. In the
-stored matches, one person's named totals exceeded their own event counts by 18 to 87 completed
-passes. Everyone else's agreed, apart from seven early leavers whose fields EA had zeroed.
+**AI contributions are plausible and unproven.** Other explanations include one person
+controlling multiple players, team bookkeeping attached to a designated account,
+different event definitions, missing event coverage and handoffs after disconnection.
+The pattern on sides without zeroed rows weakens an exit-only explanation. A screen
+matching one source distinguishes displayed totals on that occasion. It cannot show
+who controlled the action. Compare repeated sessions with different control assignments,
+full and short rosters, and independently logged actions. Keep failures.
 
-| Test on 20 team sides | Result |
+Mean EA ratings were 6.70 on surplus rows and 7.35 on the other 92 nonzeroed rows.
+The original model's 16/17 negative residuals lack a reproducible specification in the
+repository. Role, player, match result and contribution differ. Do not correct or
+attribute a rating based on this association.
+
+## Statistical checks
+
+The [inventory](data-inventory.md) covers 36 entries. Five internally cross-checkable
+fields, two named-only tackle counts, twelve inferred, thirteen experimental and four
+contradictory. No individual mapping has been validated against a paired performance
+screen. The original 92-row subset was selected for agreement. For example, 56/56
+shots agreed there, compared with 62/75 across all nonzero pairs.
+
+| Hypothesis tested on stored rows | Recount |
 |---|---|
-| Sides with AI players and nobody withheld: inflated rows per side | Exactly one, in 16 of 16 |
-| The one side with eleven people | None |
-| Team score equals people's goals plus the inflated row's surplus | 20 of 20. In three sides AI players had scored. |
-| Surplus passes attempted against the number of AI players, 17 sides | Correlation 0.90, about 9 per AI player |
-| Other rows with intact named fields: goals, assists, shots | 35/35, 26/26 and 56/56 exact |
+| Tackle attempts equal 0 + 1 or 163 + 164 | 23/85 and 10/85 selected, 23/108 and 10/107 overall |
+| Completed tackles equal 164 | 54/60 selected, 55/80 overall |
+| 217 equals 13 + 18 | 66/66 |
+| 218 equals 14 + 19 | 26/27, rising to 27/27 with 47 and 167 |
+| 157 equals 36 + 37 | 33/33 |
+| Length breakdown equals 215, or 215 + 153 | 96/116 and 111/116 |
+| Penalties conceded and won agree across teams | 3/4 nonzero comparisons. Insufficient to label 203. |
 
-The cause is **inferred**. EA documents nothing, and no screen has been compared yet.
+Identities can hold for several meanings. Candidate labels came from the prior
+[community research](https://github.com/Interactive-63/eafc-pro-clubs-api-research),
+[screen discussion](https://github.com/Interactive-63/eafc-pro-clubs-api-research/issues/1)
+and [API project](https://github.com/1erkandogan/fc27-clubs-api). No external corpus
+was replayed. Discovery and fitting on these rows remain exploratory.
 
-**What is not settled.** How often it happens. Phase 2 counted 181 conflicts across roughly 610
-sides, and the MIT project reported 4 unexplained rows among 59 in ten matches. Both are well below
-one per side. Their data is not available here to compare. What decides who receives the surplus is
-also unknown. It stayed with the same person in consecutive matches.
+## Scope checks
 
-**Why it matters for judging.** The largest surpluses were 87 completed passes, 7 tackles, 5 shots,
-3 goals and 2 assists. In this archive one regular member was affected in every match they played.
-Crediting named totals would break Article 1. EA's rating may be affected too: 16 of the 17
-inflated rows had a lower rating than a simple fit on the person's own events predicted, by 0.8 on
-average. That fit used 91 unaffected outfield rows. It is exploratory, not part of `validate`, and
-has other possible explanations.
+Private owner captures corroborated six season totals on the current leaderboard.
+At that observation **currentDivision 2 corresponded to Division 1**, with zero
+of 22 points toward Elite. Leaderboard points were different. One pairing cannot
+establish a universal offset, an Elite code or the rules for moving between divisions.
+The owner confirmed promotion after the latest match, without subsequent play.
+That supplies post-match context only. No kickoff phase was inferred from it.
 
-**What the code does.** Such a row is marked `inflated`. A count is usable only if both sources
-still agree on it. Otherwise both are listed as disputed, and neither is chosen.
+All 72 visible squad values matched `members/stats` by displayed ID. Only 33 of
+36 comparable values matched `members/career/stats`. Season appearances differed
+from squad appearances for four of five matching display names. The cumulative
+archetype panel has no match key or verified period. None of these screens supplies
+a match-level event comparison. Identifiers and originals remain private.
 
-## Community claims tested here
+## Corrections and remaining decisions
 
-Sources: the MIT-licensed [fc27-clubs-api](https://github.com/1erkandogan/fc27-clubs-api) and the
-[research project](https://github.com/Interactive-63/eafc-pro-clubs-api-research) it draws on,
-including its issue threads, which correct both published tables.
-
-| Claim | Result on stored rows |
-|---|---|
-| Treat EA's named fields as authoritative for totals | **Contradicted** for inflated and withheld rows |
-| Tackles won and lost are 0 and 1 | **Contradicted.** Their sum equals EA's attempts in 23 of 85 sound rows. |
-| 163 and 164 are dangerous and clean tackles, or failed and won | **Unresolved.** Their sum equals attempts in 10 of 85. |
-| Shots off target are 14 + 19 | **Incomplete.** 26 of 27, and 27 of 27 with 47 and 167, as the issue thread proposes |
-| 203 marks a goal type | **Contradicted.** It follows penalties won, as the issue thread later concluded. |
-| Completed passes without a length or direction are unknown | **Mostly explained.** The breakdowns add up to completed plus offside passes in 111 of 116, against 96 without the offside ones. |
-| 157 only partly counts attempted crosses | It equals completed plus failed crosses in 33 of 33. |
-| Possession won and lost are 105 to 110 | **Contradictory.** The project's own screens matched 4 of 8 people. |
-
-The offside-pass and cross relations were noticed in these same rows, so only fresh matches can
-test them. The same holds for the explanation of inflated rows.
-
-**ProClubsTracker** publishes no event mapping, minimum sample or treatment of early leavers on the
-pages read. It offers second assists and completed dribbles as advanced statistics, labels its goal
-and control figures as modelled, and judges keepers on saves and clean sheets. Its terms reserve
-its analytics. Nothing was reused.
-
-**Licences.** No code or data was copied. Names, tests and wording here are our own, and the
-research project is credited as it asks. Its 51,395-row dataset has no licence, contains other
-players' names, and is what the mappings were derived from, so it was not downloaded.
-
-## What was built
-
-| Part | Purpose |
-|---|---|
-| [Catalogue](../backend/app/judging/statistics.py) | One definition per statistic: source, status, family and the date it was declared. Reports carry its fingerprint. |
-| `measure` in [participation](../backend/app/judging/participation.py) | Derives every statistic from the raw row on demand. Gives a value only when verified and undisputed. |
-| [`validate`](../backend/app/judging/validation.py) | Repeats the tests above on whatever is stored, and compares in-game screens with both sources by role. |
-| `baseline` files | Now accept screens. They stay append-only beside the API snapshots, so no migration was needed. |
-
-- **Leakage.** Matches played before a mapping was declared are reported as exploratory. Only later
-  matches test it. The blank form shows no EA counts. Statistics describe a finished match and must
-  never feed a pre-match adjustment.
-- **Double counting.** Each statistic belongs to a family. Interceptions, tackles and possession
-  won overlap, as do goals, shots and shots on target.
-- **Missing data** stays null, and an unreadable source is never read as zero.
-
-## Checks for fresh matches
-
-Written down before any new match was collected:
-
-1. A side with eleven people for the whole match has no inflated row. A side with AI players has
-   at most one.
-2. The score equals people's goals plus the surplus, except after an own goal.
-3. On the screen of an inflated player, passes match the event count and not the named total.
-4. The relations listed in `validate` keep holding at their current rates.
-
-A failure of the third means that events miss part of the person's match, and the explanation above
-is wrong.
-
-## Readiness for Phase 3
-
-| Area | Ready | Reason |
-|---|---|---|
-| Evidence rules, periods, appearances, explanations | **Yes**, once the [Phase 2 decisions](phase-2.md#decisions-for-approval) are made | Independent of what event codes mean |
-| Forwards and creative midfielders | Partly | Goals, assists, shots and passing are verified. Creation before the assist is not. |
-| Defenders and holding midfielders | **No** | Only tackles are verified. Interceptions, blocks, aerials and possession are not. |
-| Goalkeepers | **No** | One row in the archive, and it contradicts itself. |
-| Comparing people across positions | **No** | Scoring today would reward attacking output, against Article 2. |
-
-Design work can start. Scoring should wait for at least the first three capture priorities.
-
-## Decisions for the owner
-
-| Decision | Recommendation |
-|---|---|
-| Which count represents a person whose named totals are inflated or withheld | Use the event count once a screen confirms it for goals, assists, shots and passes. Until then, neither. |
-| When a statistic becomes verified | The [29-comparison rule](in-game-validation.md#how-much-is-enough) |
-| Use of EA's rating | Do not use it as a main measure while the effect of AI players is unexplained. |
-| Recording the squad's screens | Get everyone's agreement first. |
+- `evidence` keeps both sources for disputes. Pass tolerance only groups rows.
+  Unchecked tackles, impossible totals and unsupported zeros cannot supply measurements.
+  `inflated` describes a pass surplus only. No appearance earns or loses merit for it.
+- `validate` separates time cohorts, friendlies, unknown categories, EA roles and
+  observed roles. It exposes source-specific support, unmatched entries, snapshot
+  IDs, match hashes and input fingerprints. The [manual workflow](in-game-validation.md)
+  was exercised against a restored database with synthetic entries and corrections.
+- Phase 3 can design explanations, role comparisons, uncertainty and checks for
+  double counting. Production needs approved [policy](phase-2.md#decisions-for-approval),
+  reliable coverage, independently checked attribution, and sufficient evidence by
+  role, especially defenders and keepers. Only 16 defender rows and one keeper row
+  were available. Excluding disputed players or rewarding coverage would bias opportunity.
+- The [verification proposal](in-game-validation.md#how-much-is-enough) remains open.
+  Require independent review of new mappings. No automatic promotion or substitution.

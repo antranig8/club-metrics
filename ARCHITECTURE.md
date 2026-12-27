@@ -97,8 +97,10 @@ add snapshots. Cases with several possible explanations stay ambiguous.
 
 Statistics are derived from raw rows on demand and never stored. The
 [catalogue](backend/app/judging/statistics.py) alone gives event codes a meaning, and reports carry
-its fingerprint. A statistic has a usable value only when its meaning is verified and no source in
-that row disputes it. Named totals can include AI teammates, so they are never assumed individual.
+its fingerprint. Measurements require exact internal agreement. Individual attribution
+remains unverified. Keep observations in private manual snapshots. New integer fields
+can start under `other` and enter the catalogue through a reviewed mapping with a new
+declaration date. Reuse raw events and screen history without changing ingestion.
 
 This on-demand process reads a club's full history, including for a date-limited report.
 Measure runtime and memory on longer archives before using it for interactive requests.

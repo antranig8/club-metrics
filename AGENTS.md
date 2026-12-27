@@ -42,10 +42,10 @@ as an import of this file. Change a rule at its source.
   control. Use synthetic fixtures. Respect refusals and rate limits. Live checks are opt-in.
 - Keep raw evidence, nullable values, stable IDs, endpoint scopes and atomic match writes.
   Pair model changes with forward Alembic migrations. Test repeats, partial responses and recovery.
-- Bump `RULE_VERSION` when classification rules change. Label every conclusion verified, inferred,
-  ambiguous or unavailable. Mark a statistic verified only after it reproduces a known one or
-  passes the [in-game rule](docs/in-game-validation.md#how-much-is-enough). Never let one source
-  stand in for another.
+- Bump `RULE_VERSION` when match classification rules change. Label conclusions verified,
+  inferred, ambiguous or unavailable. Date new mappings and test on independent captures.
+  [Verification criteria](docs/in-game-validation.md#how-much-is-enough) remain proposals.
+  Require review before promotion. Never substitute sources or infer personal credit from agreement.
 - Keep inferred competition state and judging policy out of ingestion. Leave uncertain facts
   unknown. Record evidence and obtain agreement before implementing ranking rules.
 - Run the relevant checks in [README](README.md). Report skipped checks separately,

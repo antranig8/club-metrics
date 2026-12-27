@@ -58,7 +58,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `status` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps and unresolved rejections. |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
 | `classify` | Classify stored matches offline after collection or baseline changes. Appends changes to conclusions, evidence or rule version. |
-| `validate [--template FILE [--match ID]]` | Print private JSON testing the [statistics catalogue](docs/data-inventory.md) against stored matches and in-game screens. With `--template`, write a blank form for one match instead. |
+| `validate [--template FILE [--match ID] [--statistics NAME ...]]` | Compare stored rows and recorded screens privately. With `--template`, write a blank form for one match, optionally limited to selected fields. |
 | `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the proposed evidence rules](backend/app/judging/policy.toml) or your own copy. |
 
 `collect` and `backfill` exit 1 for failed or partial cycles. An overlapping run skips
@@ -93,8 +93,10 @@ maps EA match IDs (listed by `evidence`) to the phase you saw. Use `league`, `pr
 or `relegation`, and only for what you saw in game. A later file overrides an earlier one,
 `null` withdraws a statement, and all files are kept.
 
-A file can also hold post-match `screens`, which `validate` compares with EA's counts. Create it with
-`validate --template` and follow the [in-game procedure](docs/in-game-validation.md).
+Use `screens` only for identified single-match performances. Keep cumulative season,
+squad and archetype captures separate. Create a blank form with `validate --template`
+and follow the [in-game procedure](docs/in-game-validation.md). Internal agreement
+does not establish individual credit.
 
 ## Configuration
 

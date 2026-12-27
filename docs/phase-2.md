@@ -85,7 +85,7 @@ its phase. Neither implies that a classification was known at kickoff.
   withheld, 181 conflicted and 7 could not be checked. The revised report separates each
   comparison. Two zeros alone do not corroborate activity. A missing value cannot
   contradict an event. A conflict in one field does not invalidate the whole appearance.
-  Phase 2B [explained the conflicts it could examine](phase-2b.md#ea-adds-the-ai-players-to-one-person).
+  Phase 2B [investigated attribution](phase-2b.md#attribution). The cause remains open.
 - **Position** is EA's broad role for that match. Of 174 players with five or more matches,
   66 appeared in more than one role. EA gives no role timeline or preferred position.
 
