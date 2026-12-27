@@ -17,7 +17,7 @@ from app.db.session import make_engine
 from app.ea.client import EAClient, EAError
 from app.ingestion.collector import Collector, record_baseline
 from app.ingestion.status import collection_status
-from app.ingestion.worker import run_worker, wait_for_stop
+from app.ingestion.worker import run_worker, unattended_cycle, wait_for_stop
 from app.judging.classification import classify_club
 from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
@@ -41,9 +41,15 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("name")
     search.add_argument("--platform", default="common-gen5")
     commands.add_parser("backfill", help="import everything EA currently offers, then exit")
-    commands.add_parser("collect", help="run one collection cycle, then exit")
-    commands.add_parser("worker", help="collect continuously")
-    commands.add_parser("status", help="report freshness and gaps; exits 1 when stale")
+    collect = commands.add_parser("collect", help="run one collection cycle, then exit")
+    collect.add_argument(
+        "--unattended", action="store_true", help="for schedulers; needs UNATTENDED_UNTIL"
+    )
+    commands.add_parser("worker", help="collect continuously; needs UNATTENDED_UNTIL")
+    status = commands.add_parser("status", help="report freshness and gaps; exits 1 when stale")
+    status.add_argument(
+        "--strict", action="store_true", help="also exit 1 when anything needs attention"
+    )
     baseline = commands.add_parser("baseline", help="record an in-game observation")
     baseline.add_argument("file", type=Path, help="JSON file; its contents are stored as given")
     commands.add_parser("classify", help="classify stored matches from the collected evidence")
@@ -91,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "status":
         report = collection_status(engine, settings, now)
         print(json.dumps(report, indent=2, default=lambda value: value.isoformat()))
-        return 0 if report["healthy"] else 1
+        return 0 if report["healthy"] and not (args.strict and report["attention"]) else 1
     if args.command == "baseline":
         try:
             raw = json.loads(
@@ -126,17 +132,33 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2, default=lambda value: value.isoformat()))
         return 0
 
+    unattended = args.command == "worker" or (args.command == "collect" and args.unattended)
+    if unattended and not settings.allows_unattended(now):
+        print(
+            "unattended collection is not authorized: UNATTENDED_UNTIL is unset or has passed",
+            file=sys.stderr,
+        )
+        return 3
+
     stop = threading.Event()
     wait = partial(wait_for_stop, stop)
     client = EAClient(settings.ea_platform, sleep=wait)
     collector = Collector(engine, client, settings)
+    heartbeat_url = str(settings.heartbeat_url) if settings.heartbeat_url else None
+    cycle = partial(unattended_cycle, collector, heartbeat_url)
     try:
         if args.command == "worker":
             for signum in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(signum, lambda *_: stop.set())
-            run_worker(collector.run, settings.poll_interval_seconds, wait)
+
+            def wait_while_authorized(seconds: float) -> bool:
+                return wait(seconds) or not settings.allows_unattended(datetime.now(UTC))
+
+            run_worker(cycle, settings.poll_interval_seconds, wait_while_authorized)
             return 0
-        result = collector.run(force_aggregates=args.command == "backfill")
+        result = (
+            cycle() if unattended else collector.run(force_aggregates=args.command != "collect")
+        )
         return 0 if result.status in ("success", "skipped") else 1
     finally:
         client.close()

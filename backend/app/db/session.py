@@ -1,9 +1,13 @@
 """Engine creation and the lock that keeps collection to a single active worker."""
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Engine, create_engine, func, select
+from sqlalchemy import Connection, Engine, create_engine, func, select
+from sqlalchemy.exc import DBAPIError
+
+log = logging.getLogger(__name__)
 
 
 def make_engine(database_url: str) -> Engine:
@@ -16,21 +20,31 @@ def make_engine(database_url: str) -> Engine:
 
 
 @contextmanager
-def advisory_lock(engine: Engine, key: str) -> Iterator[bool]:
+def advisory_lock(engine: Engine, key: str, lease_seconds: int | None = None) -> Iterator[bool]:
     """Yield whether this process got the lock for `key`.
 
-    The lock belongs to a dedicated session, so PostgreSQL releases it if the worker dies.
+    The lock belongs to a dedicated session, so PostgreSQL releases it if the worker dies. A
+    host that freezes instead can leave that session open for hours. It stays idle while the
+    lock is held, so PostgreSQL ends it after `lease_seconds`, which must exceed the work.
+    Without a lease the lock is held until the process ends.
     """
     lock_id = func.hashtextextended(key, 0)
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        _set_idle_timeout(connection, f"{lease_seconds or 0}s")
         acquired = bool(connection.scalar(select(func.pg_try_advisory_lock(lock_id))))
         try:
             yield acquired
         finally:
-            if acquired:
-                try:
+            try:
+                if acquired:
                     connection.execute(select(func.pg_advisory_unlock(lock_id)))
-                except Exception:
-                    # Never return a connection that may still hold the lock to the pool.
-                    connection.invalidate()
-                    raise
+                _set_idle_timeout(connection, "0")
+            except DBAPIError:
+                # Closing the connection releases the lock if the lease has not already. Never
+                # return a connection that may still hold it to the pool.
+                log.warning("the collection lock's connection was lost before the cycle ended")
+                connection.invalidate()
+
+
+def _set_idle_timeout(connection: Connection, value: str) -> None:
+    connection.execute(select(func.set_config("idle_session_timeout", value, False)))

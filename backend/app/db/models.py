@@ -290,3 +290,5 @@ class IngestionRun(Base):
     endpoint_results: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
     suspected_gaps: Mapped[list[Any]] = mapped_column(server_default="[]")
     error_summary: Mapped[str | None] = mapped_column(Text)
+    # Set when EA refused or rate limited us. No cycle calls EA again before this time.
+    retry_at: Mapped[datetime | None]
