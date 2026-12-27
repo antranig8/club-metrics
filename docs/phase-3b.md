@@ -1,8 +1,9 @@
 # Phase 3B: evidence validation plan
 
-**2026-12-27 · Evidence plan.** Begin with [one ordinary competitive match](#first-batch).
-The [approved decisions](judging-methodology.md#approved-decisions) guide what to observe. The
-[in-game procedure](in-game-validation.md) explains how to capture and compare a match.
+**2026-12-27 · Ready for the pilot.** Begin with [one ordinary competitive match](#first-batch).
+The [methodology](judging-methodology.md#questions-for-evidence) lists what each workstream
+unlocks. The [in-game procedure](in-game-validation.md) explains how to capture and compare a
+match. The first monthly window [opens on 1 January](#january-window).
 
 ## Scope
 
@@ -49,8 +50,8 @@ once, need their own allowance.
 | [3](#3-defending-and-goalkeeping) | Which statistics measure defending and goalkeeping? | Now | Any award with those roles |
 | [4](#4-roles-played) | Is the listed role the role played? | Now, in the same captures | Role comparison |
 | [5](#5-role-norms) | Can we learn what is normal for each role? | Estimate now. Outside clubs need permission. | Cross-role awards |
-| [6](#6-decisive-matches) | Can stakes be recorded before kickoff? | Now | Any context weight |
-| [7](#7-lost-evidence-and-continuity) | Who loses evidence, and how much of a season is stored? | Now | Minimum evidence, deferral rules |
+| [6](#6-decisive-matches) | Can stakes, opponents and contributions to success be recorded? | Now | Context and achievements |
+| [7](#7-lost-evidence-and-continuity) | Who loses evidence, and how much of a season is stored? | Now | Evidence standard, deferral rules |
 | [8](#8-overlapping-credit) | Which statistics count the same action? | Now | One credit per action |
 
 ### 1. Stored baseline
@@ -139,9 +140,10 @@ Before looking at EA's label or any statistic, record for each player:
 - who controlled spare players
 - whether a midfielder held or attacked, because EA gives both one label
 
-Then compare with EA's label. Record what the club needed and how effectively the player
-covered it. If reliable role norms become available, use them to interpret the contribution.
-The simulated cost of unfamiliarity is an assumption.
+Then compare with EA's label. For cover, state what the club needed beforehand and describe
+afterwards what the player did to meet it. Only successful, evidenced cover can earn credit, and
+playing several positions proves nothing by itself. EA supplies no position map, so keep any
+position or heat map screen the game shows. The simulated cost of unfamiliarity is an assumption.
 
 *Fails if* labels are wrong often enough to matter for the result, using the agreed error, or if
 switches within a match are common. Those appearances then have an unknown role. Never correct a
@@ -176,7 +178,14 @@ and it is unknown whether that marks the start or the end. Until then, "before k
 checked exactly.
 
 *Fails if* phases are missed often, or more often after certain results. Count every league
-match, recorded or not. Context then stays switched off.
+match, recorded or not. How to treat matches with unknown stakes is an
+[open decision](judging-methodology.md#owner-decisions-still-open).
+
+**Opponents.** Record any strength or division the game shows before kickoff. EA's rating is
+fetched after the match and may already reflect it, so it cannot serve as pre-match evidence.
+
+**Achievements.** When a promotion or title happens, save when, and which matches led to it. A
+player's contribution is what they did in those matches. Being present is not a contribution.
 
 ### 7. Lost evidence and continuity
 
@@ -190,8 +199,13 @@ neither. To measure coverage, note the counter and the time at the start and end
 period, then compare the increase with the matches stored in between.
 
 *Fails if* losses follow a role, a person or a result. The lost-record check cannot correct for
-that, and the owner should expect deferred awards. *Before any season award*, agree how complete a
-stored season must be. Continuous collection would help and needs separate approval.
+that, and the owner should expect deferred awards. *Before the annual award*, state the covered
+window and test whether the gaps could change the result. Continuous collection would help and
+needs separate approval.
+
+**Short play and exits.** Matches that ended early and partial play count. Compare
+discrepancies and results by playing time, role and exit. A minimum time may be proposed only if
+short play proves misleading.
 
 ### 8. Overlapping credit
 
@@ -203,27 +217,76 @@ measure how strongly fields move together within each role.
 
 ## First batch
 
-Start with **one ordinary competitive match** of the intended club under the existing
-[permissions](#scope). The pilot tests whether the procedure is practical. It cannot validate
-a statistic, establish individual credit or serve as a confirmation match.
+**One ordinary competitive match** of the intended club, within the existing [permissions](#scope).
+The pilot tests whether the procedure is practical. It cannot validate a statistic, establish
+individual credit or serve as a confirmation match. Disagreeing sources do not make it a failure.
 
-1. Before play, agree consent, withdrawal, recorder and fields. Declare the match and what
-   would make the capture unusable. Log any requested cover and the club need.
-2. Record the kickoff, final whistle, roles, switches and control changes. If league stakes
-   are visible, save them before kickoff. Keep unknowns explicit.
-3. Capture consenting participants' match screens. Follow the [in-game procedure](in-game-validation.md)
-   to collect manually and transcribe before viewing API values. Stop on uncertain pairing.
-4. Record time spent, omissions and mismatches privately. Review feasibility before planning
-   further sessions. Scripted friendlies and confirmation batches are outside this pilot.
+| When | Do |
+|---|---|
+| Before kickoff | Agree consent, withdrawal and a recorder. Save the declaration below. |
+| During play | Log kickoff, final whistle, roles, switches, exits and who controls spare players. Record gameplay if practical, because only video shows who acted. |
+| Before leaving the lobby | Capture the performance tabs of consenting players and any position screen. |
+| After play | Collect once, create the blank form, confirm match ID, time and roster, and transcribe **before viewing any EA value**. Then compare. The [procedure](in-game-validation.md#capture-a-match) has the commands. |
+| Then stop | Write the private feasibility record. Plan nothing further until it is reviewed. |
+
+**Declaration.** With the database running, save this with `club-metrics baseline` before kickoff.
+The import time shows what was known beforehand. Leave out `phase` if the game does not show it.
+`classify` reads only `observed_at` and `phase`. The rest is stored as written. It may not link
+the phase to the newest match by itself, so confirm it in the
+[transcription](in-game-validation.md#capture-a-match) afterwards.
+
+```json
+{
+  "observed_at": "2026-12-28T20:10:00Z",
+  "phase": "league",
+  "pilot": {
+    "match": "next league match",
+    "recorder": "A",
+    "consenting": ["A", "B"],
+    "statistics": ["goals", "assists", "shots", "passes_completed", "passes_attempted"],
+    "stakes": {"division": null, "points": null, "opponent_shown": null},
+    "roles": {
+      "A": {"usual": "midfielder", "planned": "defender", "requested": true, "club_need": "no defender online"}
+    },
+    "unusable_if": ["match cannot be paired", "EA values seen before transcription"]
+  }
+}
+```
+
+**Feasibility record.** Keep it short and private:
+
+- Minutes spent capturing, transcribing and comparing
+- Players and fields planned, captured and readable
+- Whether pairing was certain and transcription stayed blind
+- Agreement and conflict per source, and EA's role against the role observed
+- What could not be observed, and withdrawals
+- One conclusion. Repeat as is, change the procedure first, or stop.
+
+Scripted friendlies and confirmation batches are outside this pilot.
+
+## January window
+
+The first monthly window covers 1–31 January 2027, whether or not a method is ready. It promises no
+award. Some evidence cannot be recovered later, so agree this manual routine with the squad:
+
+- **Matches.** EA serves about ten recent matches per category. Collect after each session, before
+  ten more of one category are played.
+- **Season counter.** Collect just before the first match of the month and after the last one, to
+  [measure coverage](#7-lost-evidence-and-continuity).
+- **Stakes.** Save the phase before kickoff and confirm it by match ID afterwards, as in the pilot.
+- **Roles.** Note usual role, role played, requested cover and the club need.
+
+Anything missed stays unknown and costs nobody merit. December matches stay out of the January
+window and remain evidence for the annual award.
 
 ## What each result allows
 
 | Result | Then |
 |---|---|
 | Attribution fails for a field | It stays disputed. No method change can restore it. |
-| Attribution passes, defending or goalkeeping does not | Trials within supported roles only, if the owner allows them |
+| Attribution passes, defending or goalkeeping does not | Cross-role awards stay deferred. Recognition within supported roles would be a new award and needs approval. |
 | All roles measured, norms missing | Descriptive reports only. No cross-role comparison. |
-| Everything passes review | The method from Phase 3C may be tried privately on real data, once the owner has approved its rules |
+| Everything passes review | The [blind trial](judging-methodology.md#prerequisites-for-scoring) may follow once the owner has approved and frozen the rules |
 
 Every status change needs a reviewed PR with anonymized evidence. Approval of this plan is not
 approval of a statistic, a threshold or an award.

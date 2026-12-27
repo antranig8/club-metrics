@@ -65,7 +65,7 @@ The middle column is binding. The right column names what still needs a decision
 | 10. Assess the evidence | Separate from merit, per field, role and session | Standard open |
 | 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | Bounds open. The [simulated check](phase-3a.md#exploratory-methods) assumes normal variation and is no worst case. |
 | 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | Confidence standard open. Proposed: redraw sessions and norms together. |
-| 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints | |
+| 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints. The file saved before kickoff proves when stakes were known. | |
 
 **Alternatives are tests, not votes.** Freeze a short list of defensible rule variations first.
 They can cast doubt on a leader and never hand anyone the award. Context is approved policy, so

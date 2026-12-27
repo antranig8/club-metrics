@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import app.main as cli
 import httpx
@@ -13,6 +14,7 @@ from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
 from app.judging.participation import assess
 from app.judging.policy import DEFAULT_POLICY, Policy, load_policy
+from app.judging.statistics import CATALOGUE
 from factories import CLUB_ID, LEAGUE_LOSS, LEAGUE_WIN, OPPONENT_ID, match, player
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -306,6 +308,14 @@ def test_misleading_observations_are_refused(raw):
 
 def test_free_form_observations_are_still_accepted():
     check_observation({"division": 4, "note": "from the season screen"}, NOW)
+
+
+def test_documented_pilot_declaration_can_be_saved():
+    plan = (Path(__file__).parents[2] / "docs" / "phase-3b.md").read_text(encoding="utf-8")
+    declaration = json.loads(plan.split("```json")[1].split("```")[0])
+    observation = check_observation(declaration, datetime(2027, 1, 1, tzinfo=UTC))
+    assert (observation.phase, observation.screens) == ("league", {})
+    assert set(declaration["pilot"]["statistics"]) <= {s.name for s in CATALOGUE}
 
 
 def test_commands(promoted, engine, monkeypatch, capsys, database_url, tmp_path):
