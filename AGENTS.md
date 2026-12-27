@@ -24,7 +24,7 @@ as an import of this file. Change a rule at its source.
 | Task | Start here |
 |---|---|
 | Run, configure, troubleshoot | [README](README.md), `backend/app/main.py` |
-| Verify phase status, open decisions | [Independent review](docs/phase-1.md) |
+| Verify phase status, open decisions | [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md) |
 | Check available evidence for judging | [Data inventory](docs/data-inventory.md) |
 | Change boundaries or plan phases | [Architecture](ARCHITECTURE.md) |
 | Decide anything about judging | [Constitution](docs/judging-constitution.md), then [Phase 2 findings](docs/phase-2.md) |

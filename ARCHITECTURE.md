@@ -79,18 +79,23 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 
 | Phase | Scope |
 |---|---|
-| 1 · Collection | Local implementation above. Hosted continuity and intended-club acceptance remain open. |
-| 2 · Judging foundation | Classification, participation and evidence rules, implemented under the [constitution](docs/judging-constitution.md). Confirmation against the intended club remains open. |
+| 1 · Collection | Local backfill and repeat verified on the intended club. Hosted continuity remains open. |
+| 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings and open policy decisions](docs/phase-2.md). |
+| 2B · Validation | Check progression and candidate event meanings against paired in-game observations. Measure coverage and disagreement by role before enriching statistics. |
 | 3 · Judging | Agree on season boundaries, participation, position handling, match inclusion and explainability. Keep policy versioned and reproducible. |
 | 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later standings. |
 | 5 · Dashboard | Add a private web client for profiles, comparisons, match history and the competition. |
 | 6 · Operations | Extend deployment monitoring, access controls, recovery checks and feedback as usage grows. |
 
-Classifications belong to a club's view of a match. `match_classifications` is append-only:
-each row holds the value, certainty, source, evidence and rule version, and the latest row
-per match and aspect is current. The phase before a match is separate from the match's
-effect on progression. Owner observations correct a classification by adding a snapshot,
-never by editing one. Cases with several possible explanations stay ambiguous.
+Classifications belong to a club's view of a match. Each append-only
+`match_classifications` row holds the value, certainty, source, evidence and rule version.
+The report rechecks the latest row per match and aspect against one database snapshot.
+It withholds stale conclusions and flags participants omitted from corrected rosters.
+The phase before a match is separate from its effect on progression. Owner observations
+add snapshots. Cases with several possible explanations stay ambiguous.
+
+This on-demand process reads a club's full history, including for a date-limited report.
+Measure runtime and memory on longer archives before using it for interactive requests.
 
 Capture private in-game observations across regular league, promotion, relegation,
 transitions, failed attempts and resets to confirm the inferred rules. Scoring, API and

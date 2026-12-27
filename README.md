@@ -2,8 +2,8 @@
 
 A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and
 progression into PostgreSQL. Two further commands classify the stored matches and report
-what they can support. Nothing scores or ranks players yet. Continuous hosted collection
-and the intended club still need verification.
+what they can support. Nothing scores or ranks players yet. Local backfill and repeat
+collection worked for the intended club. Continuous hosted collection remains untested.
 
 | For | Read |
 |---|---|
@@ -54,12 +54,18 @@ All commands use `uv run club-metrics` followed by a command below.
 | `worker` | Repeat cycles, with backoff on refusals or rate limits. |
 | `status` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps and unresolved rejections. |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
-| `classify` | Classify stored matches without contacting EA. Repeat after collecting. Adds rows only where a conclusion changed. |
+| `classify` | Classify stored matches offline after collection or baseline changes. Appends changes to conclusions, evidence or rule version. |
 | `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the proposed evidence rules](backend/app/judging/policy.toml) or your own copy. |
 
 `collect` and `backfill` exit 1 for failed or partial cycles. An overlapping run skips
 and exits 0. A missing leaderboard entry is recorded as `not_found` and can coexist with
 a successful run.
+
+Run `classify` before reading `evidence`. The report withholds stale conclusions and
+sets `classification_needed` if any need refreshing. A policy period limits appearances
+and matches shown. Phase inference can still use later results and observations.
+Neither inferred phases nor post-match ratings establish what was known at kickoff.
+Keep both the input and policy fingerprints with private exports.
 
 **Health measures match freshness.** `status` exits 1 if there has never been a successful
 match sync or the last one is older than three poll intervals. A recent sync can coexist
