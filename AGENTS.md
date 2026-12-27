@@ -24,9 +24,11 @@ as an import of this file. Change a rule at its source.
 | Task | Start here |
 |---|---|
 | Run, configure, troubleshoot | [README](README.md), `backend/app/main.py` |
-| Verify phase status, open decisions | [Independent review](docs/phase-1.md) |
+| Verify phase status, open decisions | [Phase 1](docs/phase-1.md), [Phase 2](docs/phase-2.md) |
 | Check available evidence for judging | [Data inventory](docs/data-inventory.md) |
 | Change boundaries or plan phases | [Architecture](ARCHITECTURE.md) |
+| Decide anything about judging | [Constitution](docs/judging-constitution.md), then [Phase 2 findings](docs/phase-2.md) |
+| Change classification or evidence rules | `backend/app/judging/`, `backend/tests/test_{progression,judging,participation}.py` |
 | Change an endpoint or field | `backend/app/ea/{client,parsing}.py`, `backend/tests/{factories,test_client,test_parsing}.py` |
 | Trace a cycle or a write | `backend/app/ingestion/{collector,store}.py`, `backend/app/db/models.py`, `backend/tests/test_collector.py` |
 | Investigate freshness or retries | `backend/app/ingestion/{status,worker}.py`, `backend/tests/test_worker.py` |
@@ -39,6 +41,8 @@ as an import of this file. Change a rule at its source.
   control. Use synthetic fixtures. Respect refusals and rate limits. Live checks are opt-in.
 - Keep raw evidence, nullable values, stable IDs, endpoint scopes and atomic match writes.
   Pair model changes with forward Alembic migrations. Test repeats, partial responses and recovery.
+- Bump `RULE_VERSION` when classification rules change. Add an event code only after it
+  reproduces a known statistic. Label every conclusion verified, inferred, ambiguous or unavailable.
 - Keep inferred competition state and judging policy out of ingestion. Leave uncertain facts
   unknown. Record evidence and obtain agreement before implementing ranking rules.
 - Run the relevant checks in [README](README.md). Report skipped checks separately,

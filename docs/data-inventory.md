@@ -1,7 +1,8 @@
 # Available data for judging research
 
 **Verified 2026-12-27** · Four public `common-gen5` clubs selected for category
-coverage. The intended private club was unavailable. These are recent windows from
+coverage. The [intended-club check](phase-2.md#independent-review) was separate.
+These are recent windows from
 2026-11-26 through 2026-12-27 UTC. The sample cannot establish season coverage or
 typical performance by role.
 
@@ -66,7 +67,12 @@ the remaining 22 are preserved for research.
   `reflexSaves` and `cleansheetsany`. The last was always zero. Save subtype overlap
   and attribution are unverified.
 - `match_event_aggregate_0` through `_3`. The first two were nonempty on 132 and 81
-  rows respectively. The other two were empty. No event dictionary was verified.
+  rows respectively. The other two were empty. EA publishes no dictionary. Codes for goals,
+  assists, shots and completed passes were later [corroborated](phase-2.md#event-codes).
+
+**Named statistics can disagree with events.** The original [participation study](phase-2.md#participation)
+reported 190 of 4,010 played rows with eight zero counts despite event activity.
+The exit indicator and the cause of missing activity remain unverified.
 
 No explicit yellow cards, expected goals, chance quality, interceptions, possession
 losses, substitution timeline or promotion/relegation label were verified. Do not infer
@@ -83,6 +89,7 @@ first/last match dates agreed with the source records.
 | `currentSeasonLeaderboard/search` | Games, wins/losses/ties, promotions, relegations, division code and leaderboard points. Raw goals, clean sheets and playoff counts. No confirmed mapping to in-game division points or current phase. |
 | `club/playoffAchievements` | Four historical entries across three nonempty responses. Raw `seasonId`, `seasonName`, `bestDivision` and `bestFinishGroup` cannot date an individual match. |
 | `members/stats` and `members/career/stats` | 48 entries each, with names, games, goals, assists, rating average, MOTM, position, previous goals and position counts. The first also included profile details, passes/tackles made, success rates, red cards and clean sheets. No stable player ID observed. Keep the scopes separate. |
+| `clubs/overallStats` for opponents | Stored in `opponent_snapshots` for matches up to 24 hours old. Skill rating and totals may already include the match. |
 | `manual:in_game` | Optional owner-supplied JSON. Tested synthetically. No intended-club baseline was available. |
 
 ## Refresh on the intended club

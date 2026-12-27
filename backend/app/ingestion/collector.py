@@ -13,7 +13,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import Settings
 from app.db.models import Club, ClubSnapshot, IngestionRun, PlayerStatSnapshot
 from app.db.session import advisory_lock
-from app.ea.client import MATCH_TYPES, EABlockedError, EAClient, EAError, EAInterruptedError
+from app.ea.client import (
+    MATCH_TYPES,
+    EABlockedError,
+    EAClient,
+    EAError,
+    EAInterruptedError,
+    EARequestError,
+    EASchemaError,
+)
 from app.ea.parsing import MatchParseError, ParsedMatch, parse_match, to_count, to_int
 from app.ingestion import store
 
@@ -33,6 +41,10 @@ _PROGRESSION_FIELDS = {
     "unbeaten_streak": ("unbeatenstreak", to_count),
     "skill_rating": ("skillRating", to_int),
 }
+
+# Later readings say little about an opponent's strength on the day.
+OPPONENT_WINDOW = timedelta(hours=24)
+OPPONENTS_PER_CYCLE = 10
 
 
 class SuspectResponseError(Exception):
@@ -213,6 +225,7 @@ class Collector:
             )
 
         self._collect_aggregates(result, club, force_aggregates)
+        self._collect_opponents(result, club)
 
         outcomes = result.endpoint_results
         result.matches_synced = all(
@@ -433,6 +446,40 @@ class Collector:
                 last = store.last_observed(session, model, club.id, endpoint)
             if force or self._due(last):
                 self._step(result, endpoint, action)
+
+    def _collect_opponents(self, result: CycleResult, club: Club) -> None:
+        """Capture post-match context. It cannot establish strength before kickoff."""
+        now = self._now()
+        with self._sessions() as session:
+            pending = store.opponents_to_observe(
+                session, club.id, since=now - OPPONENT_WINDOW, until=now, limit=OPPONENTS_PER_CYCLE
+            )
+        if not pending:
+            return
+
+        def observe(outcome: dict[str, Any]) -> None:
+            failed = 0
+            observed = {}
+            for club_match_id, opponent_id in pending:
+                if opponent_id not in observed:
+                    try:
+                        raw = self._client.overall_stats(opponent_id)
+                    except (EARequestError, EASchemaError):
+                        raw = None
+                    observed[opponent_id] = (raw, self._now())
+                raw, seen_at = observed[opponent_id]
+                if raw is None:
+                    failed += 1
+                    continue
+                with self._sessions.begin() as session:
+                    store.store_opponent(
+                        session, club_match_id, raw, to_int(raw.get("skillRating")), seen_at
+                    )
+            outcome["fetched"] = len(pending) - failed
+            if failed:
+                outcome["warning"] = f"{failed} opponent(s) returned no usable totals"
+
+        self._step(result, "clubs/overallStats:opponents", observe)
 
 
 def club_key(settings: Settings) -> str:

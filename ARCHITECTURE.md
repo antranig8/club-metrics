@@ -5,8 +5,9 @@ goal is a private, explainable season competition that accounts for different po
 Ordinary collection must run independently of any player's console, presence or account.
 
 **Implemented scope** · One Python package, a synchronous polling worker, a CLI and
-PostgreSQL. See [operations](README.md), [verification and open decisions](docs/phase-1.md)
-and [the data contract observed in practice](docs/data-inventory.md).
+PostgreSQL. See [operations](README.md), [verification and open decisions](docs/phase-1.md),
+[the data contract observed in practice](docs/data-inventory.md) and
+[classification findings](docs/phase-2.md).
 
 ## Data flow
 
@@ -17,6 +18,8 @@ flowchart LR
     Worker --> DB[("PostgreSQL")]
     Manual["Optional in-game observation"] --> DB
     DB --> Status["Status and inventory"]
+    DB --> Classify["Classification"] --> DB
+    DB --> Evidence["Evidence report"]
 ```
 
 | Boundary | Responsibility |
@@ -24,6 +27,7 @@ flowchart LR
 | [CLI](backend/app/main.py) and [settings](backend/app/config.py) | Validate configuration, select a command and manage worker shutdown. |
 | [EA adapter](backend/app/ea/) | Identify the client, fetch JSON, normalize strings and UTC timestamps, and preserve unknown fields. |
 | [Ingestion](backend/app/ingestion/) | Schedule work, isolate endpoint failures, coordinate transactions and report coverage. |
+| [Judging](backend/app/judging/) | Classify stored matches, assess participation and report coverage under a versioned policy. Runs on demand, never calls EA and never changes source records. |
 | [Models](backend/app/db/models.py) and [migrations](backend/migrations/) | Define the relational schema, constraints, indexes and JSONB evidence. |
 | [Tests](backend/tests/) | Synthetic HTTP responses, real PostgreSQL integration and a separate opt-in live contract check. |
 
@@ -45,7 +49,9 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
    Record disjoint newer windows before importing, then write oldest first. Empty results
    after prior history are suspect. Overlap cannot prove continuity.
 4. Fetch `members/stats`, `members/career/stats` and `club/playoffAchievements` on their
-   slower schedule. Keep sources separate. Finish the run with endpoint outcomes and counts.
+   slower schedule. Keep sources separate. Fetch `clubs/overallStats` once per opponent of
+   the last 24 hours, because EA only serves current totals. Finish the run with endpoint
+   outcomes and counts.
 5. Retry transient failures with bounded jitter and honor `Retry-After`. A refusal or
    exhausted rate limit stops subsequent requests in that cycle. The worker backs off.
    Review persistent schema errors, blocks and stale snapshots before trusting coverage.
@@ -73,21 +79,24 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 
 | Phase | Scope |
 |---|---|
-| 1 · Collection | Local implementation above. Hosted continuity and intended-club acceptance remain open. |
-| 2 · Classification research | Validate progression against observations before assigning competition state. |
+| 1 · Collection | Local backfill and repeat verified on the intended club. Hosted continuity remains open. |
+| 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings and open policy decisions](docs/phase-2.md). |
+| 2B · Validation | Check progression and candidate event meanings against paired in-game observations. Measure coverage and disagreement by role before enriching statistics. |
 | 3 · Judging | Agree on season boundaries, participation, position handling, match inclusion and explainability. Keep policy versioned and reproducible. |
 | 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later standings. |
 | 5 · Dashboard | Add a private web client for profiles, comparisons, match history and the competition. |
 | 6 · Operations | Extend deployment monitoring, access controls, recovery checks and feedback as usage grows. |
 
-For Phase 2, capture a private baseline with observed time, season, division, in-game
-points, remaining chances and phase. Compare sequential evidence across regular league,
-promotion, relegation, playoffs, transitions, failed attempts and resets. The original
-comparison of four reported promotion games with six earlier games found no discriminator.
-Keep a deciding match distinct from a competition phase. Leave ambiguous cases unknown,
-especially when several games span two observations.
+Classifications belong to a club's view of a match. Each append-only
+`match_classifications` row holds the value, certainty, source, evidence and rule version.
+The report rechecks the latest row per match and aspect against one database snapshot.
+It withholds stale conclusions and flags participants omitted from corrected rosters.
+The phase before a match is separate from its effect on progression. Owner observations
+add snapshots. Cases with several possible explanations stay ambiguous.
 
-Any future classification should belong to a club's view of a match and retain source,
-confidence, evidence, rule version and change history. Manual corrections need an approved
-workflow that leaves the source records intact. No classification table, scoring logic,
-API, frontend or additional service is needed for the collector.
+This on-demand process reads a club's full history, including for a date-limited report.
+Measure runtime and memory on longer archives before using it for interactive requests.
+
+Capture private in-game observations across regular league, promotion, relegation,
+transitions, failed attempts and resets to confirm the inferred rules. Scoring, API and
+frontend work starts only after the decisions in [Phase 2](docs/phase-2.md) are approved.

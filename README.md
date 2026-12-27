@@ -1,14 +1,17 @@
 # ClubMetrics
 
 A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and
-progression into PostgreSQL. Phase 1 runs locally. Continuous hosted collection and
-the intended club still need verification.
+progression into PostgreSQL. Two further commands classify the stored matches and report
+what they can support. Nothing scores or ranks players yet. Local backfill and repeat
+collection worked for the intended club. Continuous hosted collection remains untested.
 
 | For | Read |
 |---|---|
 | Design, constraints and roadmap | [Architecture](ARCHITECTURE.md) |
 | Test evidence, fixes and launch decisions | [Phase 1 review](docs/phase-1.md) |
 | Available fields, coverage and judging limitations | [Data inventory](docs/data-inventory.md) |
+| Principles that govern all judging | [Judging Constitution](docs/judging-constitution.md) |
+| Classification evidence, decisions awaiting approval | [Phase 2 findings](docs/phase-2.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup
@@ -50,15 +53,41 @@ All commands use `uv run club-metrics` followed by a command below.
 | `collect` | Poll once, including aggregates when due. |
 | `worker` | Repeat cycles, with backoff on refusals or rate limits. |
 | `status` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps and unresolved rejections. |
-| `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. |
+| `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
+| `classify` | Classify stored matches offline after collection or baseline changes. Appends changes to conclusions, evidence or rule version. |
+| `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the proposed evidence rules](backend/app/judging/policy.toml) or your own copy. |
 
 `collect` and `backfill` exit 1 for failed or partial cycles. An overlapping run skips
 and exits 0. A missing leaderboard entry is recorded as `not_found` and can coexist with
 a successful run.
 
+Run `classify` before reading `evidence`. The report withholds stale conclusions and
+sets `classification_needed` if any need refreshing. A policy period limits appearances
+and matches shown. Phase inference can still use later results and observations.
+Neither inferred phases nor post-match ratings establish what was known at kickoff.
+Keep both the input and policy fingerprints with private exports.
+
 **Health measures match freshness.** `status` exits 1 if there has never been a successful
 match sync or the last one is older than three poll intervals. A recent sync can coexist
 with a later failure, missing snapshots, old gaps or field warnings. Inspect these separately.
+
+### In-game observations
+
+EA's API never states whether a match was a promotion or relegation match. Only you can.
+A `baseline` file may hold any JSON object. These keys are checked and used by `classify`:
+
+```json
+{
+  "observed_at": "2026-12-27T20:15:00Z",
+  "phase": "promotion",
+  "matches": {"1234567890": "promotion"}
+}
+```
+
+`phase` is what the game showed at `observed_at`, before the next league match. `matches`
+maps EA match IDs (listed by `evidence`) to the phase you saw. Use `league`, `promotion`
+or `relegation`, and only for what you saw in game. A later file overrides an earlier one,
+`null` withdraws a statement, and all files are kept.
 
 ## Configuration
 

@@ -1,0 +1,90 @@
+import pytest
+from app.ea.events import parse_events
+from app.ea.parsing import missing_and_invalid
+from app.judging.participation import assess, human_players, match_clock
+from factories import CLUB_ID, OPPONENT_ID, match, player
+
+# Agrees with the factory's 2 goals, 1 assist, 4 shots and 15 completed passes.
+EVENTS = "214:2,11:1,217:3,218:1,215:14"
+NAMED = ("goals", "assists", "shots", "passattempts", "passesmade", "tackleattempts")
+NAMED += ("tacklesmade", "saves")
+
+
+def with_events(first: str = EVENTS, second: str = "153:1", **overrides):
+    return player(match_event_aggregate_0=first, match_event_aggregate_1=second, **overrides)
+
+
+def test_events_add_up_across_buckets():
+    raw = player(match_event_aggregate_0="215:4,6:1", match_event_aggregate_3="215:2")
+    assert parse_events(raw) == {215: 6, 6: 1}
+
+
+@pytest.mark.parametrize("text", [None, "215", "215:x", "a:1", "215:-1", "-1:3", 7])
+def test_unreadable_events_are_unknown_not_zero(text):
+    assert parse_events(player(match_event_aggregate_1=text)) is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (with_events(), "reconciled"),
+        (with_events(passesmade="13"), "reconciled"),
+        (with_events(passesmade="9"), "conflicting"),
+        (with_events(goals="1"), "conflicting"),
+        (with_events(goals=None), "unchecked"),
+        (with_events(**dict.fromkeys(NAMED, "0")), "withheld"),
+        (with_events("", ""), "unchecked"),
+        (with_events("oops", ""), "unchecked"),
+    ],
+)
+def test_named_statistics_are_checked_against_events(raw, expected):
+    assert assess(raw, 5400).statistics == expected
+
+
+def test_not_playing_differs_from_unknown_and_from_zero_output():
+    absent = assess(player(secondsPlayed="0", rating="3.00"), 5400)
+    assert (absent.status, absent.statistics) == ("not_played", "none")
+    unknown = assess(player(secondsPlayed=None), 5400)
+    assert (unknown.status, unknown.clock_share) == ("unknown", None)
+    partial = assess(with_events(secondsPlayed="2700", userResult="6"), 5400)
+    assert (partial.status, partial.clock_share, partial.left_early) == ("played", 0.5, True)
+
+
+def test_missing_and_invalid_values_are_told_apart():
+    raw = player(goals="-1", assists=None, rating="0.00")
+    del raw["saves"]
+    missing, invalid = missing_and_invalid(raw)
+    assert set(missing) == {"assists", "saves"}
+    assert "goals" in invalid
+
+
+def test_match_context_ignores_people_who_never_played():
+    raw = match(players={"501": player(), "502": player(secondsPlayed="0")})
+    raw["players"][OPPONENT_ID]["901"]["secondsPlayed"] = "5500"
+    assert match_clock(raw) == 5500
+    assert human_players(raw, CLUB_ID) == 1
+    assert human_players(raw, "unknown") is None
+
+
+def test_partial_rosters_cannot_establish_a_headcount():
+    for malformed in (["unexpected"], {CLUB_ID: {}}, {CLUB_ID: {"1": player(secondsPlayed="?")}}):
+        assert human_players({"players": malformed}, CLUB_ID) is None
+        assert match_clock({"players": malformed}) is None
+
+
+def test_uncertain_exit_and_unrelated_events_do_not_verify_low_output():
+    raw = with_events("6:4", "", userResult="?", **dict.fromkeys(NAMED, "0"))
+    assert assess(raw, 5400).statistics == "unchecked"
+    assert assess(raw, 5400).left_early is None
+    assert assess(player(secondsPlayed="0", userResult="6"), 5400).left_early is None
+
+
+def test_conflicts_are_local_to_a_field_and_do_not_depend_on_role():
+    for role in ("defender", "goalkeeper", "forward", "midfielder"):
+        row = with_events(pos=role, assists="0", passesmade="13", goals=None)
+        assert assess(row, 5400).comparisons == {
+            "goals": "unchecked",
+            "assists": "conflicting",
+            "shots": "exact",
+            "passes_completed": "within_tolerance",
+        }
