@@ -396,7 +396,7 @@ to all three participants regardless of time, without deleting history.
 | Shown in the game | In EA's data |
 |---|---|
 | Goals, assists, shots, passes, tackles, rating | Available |
-| Minutes | EA reports seconds. 5,607 seconds is consistent with 93 displayed minutes for both midfielders. The striker's time is missing in practice. |
+| Minutes | EA reports seconds, consistent with the displayed minutes for both midfielders. The striker's time is missing in practice. |
 | Pass and tackle accuracy | Derivable from the counts |
 | Successful dribbles | Derivable from code 174. Both readable rows were exact. Still inferred. |
 | Shots on target | Code 217 agreed only on A's zero. B's shot was on target on screen, but the events gave 218 instead of 217. |
@@ -409,11 +409,10 @@ to all three participants regardless of time, without deleting history.
 **Progression.** The game showed Division 1 and 0 of 22 points before and after, and remaining chances
 falling from three to two. EA's division code stayed at 2, as in the
 [earlier pairing](phase-2b.md#scope-checks). Its leaderboard points did not move and are a different
-number (44). No field in the stored EA responses establishes remaining chances or the phase.
-The season record moved from 57 to 58 games, 21 to 22 losses, 226 to 227 goals and 189 to 197
-against. This supports a 1–8 loss. It cannot verify a general division mapping, phase transition
-or advance knowledge of stakes. The members' totals added B's 83 completions and 10 successful
-tackles, so they cannot independently verify attribution.
+number. No field in the stored EA responses establishes remaining chances or the phase. The season
+record moved by exactly this loss and its goals. It cannot verify a general division mapping, phase
+transition or advance knowledge of stakes. The members' totals added B's surplus, so they cannot
+independently verify attribution.
 
 **Feasibility: change the procedure first.** Pairing and blind transcription worked. These did not:
 
