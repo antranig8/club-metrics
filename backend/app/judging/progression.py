@@ -24,6 +24,8 @@ TOP_DIVISION = 1
 # Points at which the promotion phase began. Higher divisions were not observed.
 PROMOTION_THRESHOLD = {6: 7, 5: 9, 4: 12}
 LOSSES_BEFORE_RELEGATION_PHASE = 3
+# Observed pattern, distinct from league losses. This is not an eligibility rule.
+ATTEMPT_LOSSES = 3
 GAIN = {"win": 3, "draw": 1, "loss": 0}
 
 
@@ -40,7 +42,7 @@ class Counters:
 @dataclass(frozen=True)
 class _State:
     phase: str
-    losses: int = 0  # League losses since entering the phase, at most the limit.
+    losses: int = 0  # Losses within the current phase only.
     earned: int | None = None  # Points since entering the division, if known.
     division: int | None = None
     # Changes since the last counters. None matches anything.
@@ -144,13 +146,15 @@ def _anywhere(division: int | None) -> Iterator[_State]:
     delta = None if division is None else 0
     for losses in range(LOSSES_BEFORE_RELEGATION_PHASE + 1):
         yield _State(LEAGUE, losses, None, division, delta, delta, delta)
-    yield _State(PROMOTION, 0, None, division, delta, delta, delta)
+    # Joining mid-attempt does not establish how many losses already occurred.
+    for losses in range(ATTEMPT_LOSSES):
+        yield _State(PROMOTION, losses, None, division, delta, delta, delta)
     if division != BOTTOM_DIVISION:
         yield _State(RELEGATION, 0, None, division, delta, delta, delta)
 
 
 def _play(state: _State, result: str | None) -> Iterable[tuple[str, _State]]:
-    if state.division == TOP_DIVISION or result is None:
+    if result is None or (state.division is not None and state.division not in PROMOTION_THRESHOLD):
         # No evidence describes these cases, so anything may follow.
         unknown = [_State(s.phase, s.losses) for s in _anywhere(None)]
         return [(o, s) for s in unknown for o in (NONE, PROMOTED, RELEGATED, ATTEMPT_FAILED)]
@@ -172,7 +176,8 @@ def _league(state: _State, result: str) -> Iterator[tuple[str, _State]]:
     if state.earned is not None and threshold is not None:
         earned = min(threshold, state.earned + gain)
         phase = PROMOTION if earned == threshold else LEAGUE
-        yield NONE, _move(state, phase, points=earned - state.earned, losses=state.losses)
+        losses = 0 if phase == PROMOTION else state.losses
+        yield NONE, _move(state, phase, points=earned - state.earned, losses=losses)
         return
     yield NONE, _move(state, LEAGUE, points=gain, losses=state.losses)
     for points in range(1, gain + 1):
@@ -196,12 +201,16 @@ def _promotion(state: _State, result: str) -> Iterator[tuple[str, _State]]:
         if state.division != BOTTOM_DIVISION:  # Division 5 took two wins.
             yield NONE, state
         return
-    yield NONE, state
-    if result == "loss":
-        penalties = (1,) if state.division == BOTTOM_DIVISION else (1, 2, 3)
-        for penalty in penalties:
-            for losses in range(LOSSES_BEFORE_RELEGATION_PHASE + 1):
-                yield ATTEMPT_FAILED, _move(state, LEAGUE, points=-penalty, losses=losses)
+    if result != "loss":
+        yield NONE, state
+        return
+    if state.losses + 1 < ATTEMPT_LOSSES:
+        yield NONE, _move(state, PROMOTION, losses=state.losses + 1)
+        return
+    penalties = (1,) if state.division == BOTTOM_DIVISION else (1, 2, 3)
+    for penalty in penalties:
+        for losses in range(LOSSES_BEFORE_RELEGATION_PHASE + 1):
+            yield ATTEMPT_FAILED, _move(state, LEAGUE, points=-penalty, losses=losses)
 
 
 def _relegation(state: _State, result: str) -> Iterator[tuple[str, _State]]:

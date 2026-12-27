@@ -81,6 +81,24 @@ def test_a_loss_alone_proves_nothing():
     assert phases_of(Chain(["loss"], {0: same, 1: same})) == [PHASES]
 
 
+@pytest.mark.parametrize("division", [2, 3])
+def test_unobserved_divisions_do_not_borrow_lower_division_rules(division):
+    before = Counters(40, 6 - division, 0, division)
+    after = Counters(40, 7 - division, 0, division - 1)
+    [conclusion] = infer(Chain(["win"], {0: before, 1: after}))
+    assert conclusion.phases == PHASES and len(conclusion.outcomes) > 1
+
+
+def test_promotion_attempt_does_not_inherit_league_losses():
+    # In this model only the three losses after reaching the threshold end the attempt.
+    chain = Chain(results("LLWWWLLL"), season_start=True)
+    assert [i.outcomes for i in infer(chain)[-3:]] == [
+        ("no_change",),
+        ("no_change",),
+        ("attempt_failed",),
+    ]
+
+
 def test_ordinary_points_mean_a_league_match_and_relegation_is_recognized():
     before = Counters(20, 1, 0, 5)
     assert phases_of(Chain(["draw"], {0: before, 1: Counters(21, 1, 0, 5)})) != [PHASES]
@@ -162,6 +180,19 @@ def test_recorded_gaps_cut_the_timeline():
     # Even a hole right next to a stored match, as from a rejected payload.
     hole = matches[2].played_at
     assert len(build_segments(matches, readings, gaps=[(hole, hole)])) > 1
+
+
+def test_equal_match_times_cannot_establish_order():
+    matches, readings = season("WDWLW", [5])
+    matches[3] = LeagueMatch(3, matches[2].played_at, matches[3].result)
+    assert inferred(matches, readings)[3] == PHASES
+
+
+def test_future_game_cannot_be_placed_in_earlier_snapshot():
+    matches, final = season("WDWLW", [5])
+    too_early = reading("WDWLW", simulate("WDWLW")[1], 4, 2, hours_after=0.1)
+    (segment,) = build_segments(matches, [too_early, *final])
+    assert set(segment.snapshots) == {5}
 
 
 def test_a_new_season_is_separate():

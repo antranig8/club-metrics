@@ -68,7 +68,9 @@ def build_segments(
     """`matches` and `readings` are in chronological order. `gaps` may hide missing matches."""
     times = [match.played_at for match in matches]
     placed, cuts = _place(matches, times, list(readings))
-    for after, before in gaps:
+    # Equal timestamps have no reliable order, even if insertion IDs differ.
+    ties = {(a, b) for a, b in pairwise(times) if a == b}
+    for after, before in [*gaps, *ties]:
         low, high = sorted((bisect_right(times, after), bisect_left(times, before)))
         cut = range(low, high + 1)
         cuts.update(cut)
@@ -79,7 +81,11 @@ def build_segments(
     observed: dict[int, str] = {}
     for time, phase in phases_by_time:
         position = bisect_right(times, time)
-        if position not in cuts:
+        if (
+            position < len(matches)
+            and position not in cuts
+            and (not position or time != times[position - 1])
+        ):
             observed[position] = phase
     explicit = phases_by_match or {}
 
@@ -154,7 +160,7 @@ def _place(
             continuous = offset == 0 and _record(matches[:count]) == reading.record
         else:
             continuous = anchor.reading.games - anchor.position == offset
-        between = _between(waiting, offset, start, count) if continuous else []
+        between = _between(waiting, offset, start, count, times) if continuous else []
         if not continuous:
             following.joins_earlier = False
             if anchor:
@@ -190,12 +196,18 @@ def _place(
     return placed, cuts
 
 
-def _between(waiting: list[Reading], offset: int, low: int, high: int) -> list[_Placed]:
-    return [
-        _Placed(reading, reading.games - offset)
-        for reading in waiting
-        if low <= reading.games - offset <= high
-    ]
+def _between(
+    waiting: list[Reading], offset: int, low: int, high: int, times: list[datetime]
+) -> list[_Placed]:
+    placed = []
+    for reading in waiting:
+        position = reading.games - offset
+        # A delayed response may describe an earlier game, never a future one.
+        if not low <= position <= min(high, bisect_right(times, reading.last_observed_at)):
+            continue
+        placed.append(_Placed(reading, position))
+        low = position
+    return placed
 
 
 def _record(matches: Sequence[LeagueMatch]) -> tuple[int, int, int]:
