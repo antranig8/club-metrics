@@ -81,9 +81,9 @@ Statistics in one family count some of the same actions. Never credit two of the
 | Red card | EA's field | Attribution on disputed rows is untested. |
 | Archetype | Raw `archetypeid` | Player build, not a performance |
 
-**Season totals from `members/stats` cannot resolve attribution.** Their scope differs
-from the recent match window, and in the pilot they took over both the surplus and the lost
-record. Preserve match-level discrepancies.
+**Member totals cannot resolve attribution.** Their scope differs from the recent match window.
+In the pilot, `members/stats` retained the surplus. Both member endpoints added a game for
+the striker but no goal. Preserve those differences without reconstructing individual actions.
 
 ## Unavailable
 

@@ -1,6 +1,6 @@
 # Phase 3B: evidence validation plan
 
-**2026-12-27 · First pilot done, awaiting independent review.** See the [result](#pilot-result).
+**2026-12-27 · First pilot independently checked for feasibility.** See the [result](#pilot-result).
 The [methodology](judging-methodology.md#questions-for-evidence) lists what each workstream
 unlocks. The [in-game procedure](in-game-validation.md) explains how to capture and compare a
 match. The first monthly window [opens on 1 January](#january-window).
@@ -24,6 +24,8 @@ only anonymized totals through a reviewed PR.
    catalogue date.
 2. **Separate discovery from confirmation.** A match that suggested an idea cannot confirm it.
 3. **Count sessions, not rows.** Matches played together and people seen repeatedly are related.
+   Identify each match and player within edition and platform. Link copies and additional views
+   to the same observations. Preserve revisions, resolve conflicts and count each action once.
 4. **Keep failures.** Missed captures, unreadable fields and withdrawn consent stay in the count.
    Do not restart a batch because it failed.
 5. **One repeatable failure is enough** to rule a field out for that setup. Successes in other
@@ -69,6 +71,8 @@ Readable, exactly agreeing, unusable and fitted rows are counted separately. Two
 effect of leaving out one person or match, with role norms kept or measured again. **Neither is a
 confidence interval.** A manifest records the club's local row, edition, platform, selection
 rules, season snapshot and code version. The fingerprint covers these, the counter value and stored match references and hashes.
+The report includes the pilot for technical analysis. Zero-time club rows appear separately in
+`lost_evidence.unrecorded_by_role` and never enter the reliability estimates.
 
 First result, from ten matches and 68 of the club's rows from ten people:
 
@@ -99,9 +103,9 @@ explanations predict different things:
 | One person controlled several players | Everything they did | Everything they did, or only part |
 | Events are missing | Own actions | Fewer than own actions |
 
-In the [pilot](#pilot-result) one row's surplus nearly equals the AI players' total, and its events were
-not missing. [Video of the first half](#pilot-result) supports the second explanation: that person
-controlled the AI teammates and made their passes. This is one untypical match.
+In the [pilot](#pilot-result) one surplus nearly equals the other eight characters' combined
+counts for several fields. Video supports manual control across characters for many first-half
+passes. It does not establish which actions the named fields aggregate.
 
 **Possible later discovery in scripted friendlies.** Record video and count each person's
 passes, shots and tackles separately from those of AI teammates. Give players different targets so that totals
@@ -121,7 +125,7 @@ confirm anything about league matches.
 *Fails if* a person is repeatedly credited with actions they did not perform, or loses actions
 they did. The field then stays disputed in that setup. *Passes only* for the setups tested, with
 the tolerable error the owner chose. A screen that matches one source shows what EA displays. It
-does not show who acted. Only the video can.
+does not show who acted. Video can support attribution if control indicators are understood.
 
 ### 3. Defending and goalkeeping
 
@@ -229,7 +233,7 @@ individual credit or serve as a confirmation match. Disagreeing sources do not m
 | When | Do |
 |---|---|
 | Before kickoff | Agree consent, withdrawal and a recorder. Save the declaration below. |
-| During play | Log kickoff, final whistle, roles, switches, exits and who is on "Any". Record gameplay if practical, because only video shows who acted. |
+| During play | Log kickoff, final whistle, roles, switches, exits and who is on "Any". Record gameplay if practical to check control. |
 | Before leaving the lobby | Capture the performance tabs of consenting players and any position screen. |
 | After play | Collect once, create the blank form, confirm match ID, time and roster, and transcribe **before viewing any EA value**. Then compare. The [procedure](in-game-validation.md#capture-a-match) has the commands. |
 | Then stop | Write the private feasibility record. Plan nothing further until it is reviewed. |
@@ -272,40 +276,45 @@ Scripted friendlies and confirmation batches are outside this pilot.
 
 ### Pilot result
 
-**One league match on 27 December 2026, with three people and eight AI teammates.** The owner
-supplied nine screenshots. They were transcribed, hashed and imported before the match was
-collected, and nothing was corrected afterwards. The match counts for
+**One league match on 27 December 2026, three human starters and eight other characters.** The
+owner supplied nine screenshots, eight distinct images. The preserved transcription predates
+the API import. The match-linked form followed it. The match counts for
 [technical validation only](judging-methodology.md#approved-decisions). No field changes status.
 
-**Pairing was certain.** One new match appeared. EA's squad list gives the in-game name and overall
+**Pairing is strongly supported.** One new match appeared. EA's squad list gives the name and overall
 rating shown on the final screen for each of the three accounts, and the lobby shows the same accounts
 in those slots, two of them partly cut off. EA's season totals before the match equal the screen, and
-moved by one loss.
+moved by one loss. The screens lack a match ID and capture time. The association and the
+recorder's blindness cannot be proved from hashes or import order.
 
-| Person | Statistic | Game screen | EA named | EA events |
+| Character | Statistic | Game screen | EA named | EA events |
 |---|---|---:|---:|---:|
-| Midfielder A | All seven named counts | same | same | same, where a code exists |
+| Midfielder A (RCM) | Goals, assists, shots, passes attempted/completed, tackles attempted/completed | 0, 1, 1, 29/20, 7/3 | same | first five agree |
 | | Rating | 7.9 | 7.9 | |
-| Midfielder B | Passes attempted | 18 | **102** | 18 |
+| Midfielder B (LCM) | Passes attempted | 18 | **102** | 18 |
 | | Passes completed | 14 | **83** | 14 |
 | | Shots | 1 | **2** | 1 |
-| | Tackles attempted, completed | 2, 2 | **17, 10** | none |
+| | Tackles attempted, completed | 2, 2 | **17, 10** | attempts unknown, 2 by candidate codes |
 | | Rating | 7.3 | **6.3** | |
-| Striker | Minutes | 93 | **0** | |
+| Striker | Playing time | 93 minutes | **0 seconds** | |
 | | Goals, shots, passes completed | 1, 2, 15 | **0, 0, 0** | empty |
 | | Rating | 7.0 | **3.0** | |
 
-**Midfielder B's surplus nearly equals the AI players' total.** That total is the team column minus the
-three people:
+**Midfielder B's surplus nearly equals the remainder.** Subtract the three selected characters
+from the team, regardless of who controlled them. Completions are inferred under nearest-percent
+rounding. For passes, 117 or 118 of 147 round to 80%, and the selected three account for 49.
 
 | | Passes attempted | Passes completed | Shots | Tackles attempted | Tackles completed |
 |---|---:|---:|---:|---:|---:|
-| AI players on screen | 82 | 68 or 69 | 1 | 16 | 8 |
+| Other eight characters combined | 82 | 68 or 69 | 1 | 16 | 8 |
 | Surplus of midfielder B | 84 | 69 | 1 | 15 | 8 |
 
-Missing events do not explain it, because B's events equal the screen. The striker's lost actions do
-not either, because they would raise the surplus to 100 attempted passes. The differences of two
-passes and one tackle are unexplained.
+**None of the three predictions recorded before API inspection fit exactly.** B's named passes
+exceed the screen, while event passes agree. Simple event loss predicts the opposite. Adding all
+eight characters misses by two pass attempts and one tackle attempt. Adding the striker too
+would give 100 extra passes. Partial transfers after an exit, autonomous play, differences in
+event definitions or reporting errors could coexist. The revised account-versus-character
+explanation was developed after inspection.
 
 **B may have controlled those players.** After seeing the first result, the owner said B was on
 "Any", the slot for controlling AI teammates. The lobby screenshot shows B in the LCM slot and "Any"
@@ -316,41 +325,44 @@ separate these. So neither source is established as B's contribution. Events may
 and named counts may include work B did not do.
 
 This replaces an earlier reading that AI actions were probably miscredited to B. That reading relied
-on the empty slot. Neither row order nor player ID predicts who carries the surplus in 19 stored
-sides with exactly one such row.
+on the empty slot. Of 19 sides with one completed-pass surplus above two, four recipients had
+the lowest positive-time player ID and three the highest. Neither extreme is a rule. PostgreSQL
+JSONB does not preserve object key order, so stored iteration cannot test EA's original row order.
 
-**The owner's memory fits "Any".** The club's ten earlier matches each have one surplus row. Those
-accounts were saved and hashed before the owner was asked who was on "Any", and shown only after the
-answer. The owner named two people without assigning matches. The surplus was on one of them in 10 of
-10 matches, where a random pick among those playing would give about 2. This is weaker than it looks:
-each evening had a single surplus account, so ten matches are about two independent cases, and the
-answer rests on memory.
+**The owner's memory fits "Any".** The club's ten earlier matches each have one surplus row.
+The saved predictions match the raw data. The owner reportedly answered before seeing them,
+naming two people without assigning matches. The surplus was on one of them in 10 of
+10 matches. Uniform picks among positive-time rows give 2.27 expected hits. This comparison
+assumes interchangeable players. The recipients cluster by evening (four and six matches), and
+role, roster and habitual assignments can explain clustering. Independence is unestablished.
 
-**A person's own numbers.** Events are the candidate for what each person's own character did. In the
+**Character-level counts.** Events are a candidate for what each person's own character did. In the
 pilot they equal the screen for B's passes, shots, goals, assists and successful dribbles. Codes 164
 and 229 + 230 also gave both midfielders' completed tackles. That was noticed afterwards, and on stored
-reconciled rows with any tackle, code 164 equals the named count in 58 of 64. Attempted tackles, saves
-and the rating exist only as named values, so on a surplus row they need the screen. The game
-shows the 18 passes under B's own character.
+reconciled rows with a nonzero comparison, code 164 equals the named count in 58 of 64,
+and 229 + 230 in 55 of 64. No candidate establishes individual credit. Attempted tackles,
+saves and the rating have no validated event counterpart.
 
-**Video of the first half shows B making those passes.** B had recorded it. A separate session, told
-none of the statistics, logged every action and locked the log before it was compared here.
+**First-half video supports manual control.** The recorder was identified as B. A separate
+session logged actions before comparison. The table summarizes the log.
 
 | Kicks in the first half | Number | Under B's marker | Power bar filled before the kick |
 |---|---:|---:|---|
-| Passes by AI teammates | 40 | 40 | 39, and 1 as the ball was struck |
+| Passes by other characters outside the three starters | 40 | 40 | 39, and 1 borderline |
 | Passes by B's own character | 9 | 9 | 9 |
 | Passes and crosses by the other two people | 23 | 0 | 0 |
-| Clearances by AI teammates | 2 | 0 | 0 |
+| Clearances by other characters | 2 | 0 | 0 |
 
-The game fills that bar while the person recording holds a kick button. An automatic measurement
-agreed on all of these except the one borderline pass. The log also equals the half-time screen for B,
-with 9 passes, all completed, and 1 shot on target. For the team it has 76 passes, crosses and keeper
-throws or kicks against 75 on screen.
+An independent check sampled the lower-right bar at 30 fps from 1:00 to 8:00. Green fill
+above 4% in the 0.4 seconds through each logged kick appeared on 39/40 other-character passes,
+9/9 by B's character and 0/23 passes or crosses by the other people. Moving the window 0.1 s
+later catches the borderline pass but also two kicks by other people. This is a control proxy,
+without a direct input trace. The log agrees with B's half-time screen on nine completed passes
+and one shot on target. Team passes, crosses and keeper distributions total 76 against 75 shown.
 
-So in this half events describe B's own character, and the surplus is probably what B did through the
-AI teammates. Four limits remain. EA gives no half-time numbers, so its totals were not tested
-directly. That the marker shows control is an inference, though the bar supports it. The logger's own
+The recording supports manual passes through multiple characters. It cannot reconcile the
+full-match surplus or show whether EA separates manual from autonomous play. There are no
+half-time API totals. The marker interpretation is inferred. The logger's own
 repeat was not blind. Tackles do not match, with 2 logged for B against 0 on screen, and 26 against 13
 for the team, so video cannot check them until the game's definition is known.
 
@@ -358,7 +370,7 @@ for the team, so video cannot check them until the game's definition is known.
 normally controls only two or three center-backs, because seven or more people play. The surplus in
 the club's stored matches shrinks accordingly, but stays most of that person's named passes:
 
-| People with recorded time | Matches | Mean surplus passes attempted | Mean passes in events | Mean surplus tackles won |
+| People with recorded time | Matches | Mean surplus passes attempted | Mean passes in events | Mean named tackles made minus code 164 |
 |---|---:|---:|---:|---:|
 | 7 or 8 | 6 | 27 | 12 | 2 |
 | 5 or 6 | 4 | 45 | 16 | 6 |
@@ -366,21 +378,28 @@ the club's stored matches shrinks accordingly, but stays most of that person's n
 
 Use the pilot to learn how EA records things. Use normal line-ups to learn how much it matters.
 
-**EA lost the striker's match.** The row has zero seconds and an exit marker, and the team's only
-goal belongs to nobody. The club's other two zero-second rows carry the same marker. The owner,
-asked afterwards, believes the striker left after about the 80th minute. If so, EA discarded most of
-a match. Other exits in the stored matches kept the time played until then. The game shows the
-character's full match, so AI may have played the end, and who scored the goal is unknown.
-`evidence` now reports such rows as undecided instead of "did not play".
+**The striker's participation survived in some sources only.** The video log includes eight
+first-half striker passes under another person's marker. The final character screen shows 93
+minutes and a goal. EA stored zero seconds, eight zero counts, empty event buckets, rating 3.0
+and `userResult=11`. No player row accounts for the team goal. Both member endpoints added
+one appearance and no goal. The owner recalls an exit around minute 80. The time, cause of
+data loss and controller at the goal remain unknown.
+
+The two earlier zero-time club rows also carry 11. All eight positive-time rows with a nonzero
+flag were opponents with code 6, eight zero counts and active events. Some lasted almost the
+whole recorded match. These are different patterns, not verified exit types. Keep such gaps
+visible. Zero-time participation is ordinarily undecided. The specific pilot exclusion applies
+to all three participants regardless of time, without deleting history.
 
 **Availability.** *Available* means a named field, subject to the errors above.
 
 | Shown in the game | In EA's data |
 |---|---|
-| Goals, assists, shots, passes, tackles, minutes, rating | Available |
+| Goals, assists, shots, passes, tackles, rating | Available |
+| Minutes | EA reports seconds. 5,607 seconds is consistent with 93 displayed minutes for both midfielders. The striker's time is missing in practice. |
 | Pass and tackle accuracy | Derivable from the counts |
 | Successful dribbles | Derivable from code 174. Both readable rows were exact. Still inferred. |
-| Shots on target | Code 217 agreed for A. B's only shot was on target in the game and off target in the event. |
+| Shots on target | Code 217 agreed only on A's zero. B's shot was on target on screen, but the events gave 218 instead of 217. |
 | Dribbles attempted | No field. 174 + 105 + 106 + 107 gives both readings, but was found afterwards and two rows fit many sums. Exploratory. |
 | Possession won and lost | Known codes failed on both rows |
 | Fouls, offsides | All zero, so this match tests nothing |
@@ -390,8 +409,11 @@ character's full match, so AI may have played the end, and who scored the goal i
 **Progression.** The game showed Division 1 and 0 of 22 points before and after, and remaining chances
 falling from three to two. EA's division code stayed at 2, as in the
 [earlier pairing](phase-2b.md#scope-checks). Its leaderboard points did not move and are a different
-number. **No EA response contains the chances or the phase.** Both must come from the screen. The
-season totals recorded the loss. The members' totals kept B's surplus and missed the striker's goal.
+number (44). No field in the stored EA responses establishes remaining chances or the phase.
+The season record moved from 57 to 58 games, 21 to 22 losses, 226 to 227 goals and 189 to 197
+against. This supports a 1–8 loss. It cannot verify a general division mapping, phase transition
+or advance knowledge of stakes. The members' totals added B's 83 completions and 10 successful
+tackles, so they cannot independently verify attribution.
 
 **Feasibility: change the procedure first.** Pairing and blind transcription worked. These did not:
 
@@ -403,15 +425,13 @@ season totals recorded the loss. The members' totals kept B's surplus and missed
 
 **Next, after review.**
 
-1. The owner decides whether [work done through AI teammates](judging-methodology.md#owner-decisions-still-open)
-   counts.
-2. Repeat with a declaration, every tab, the AI players' screens, and the clock time of the final
-   whistle and of any exit. Record who is on "Any" at kickoff and any change.
-3. Compare a match with someone on "Any" and one with nobody on it, both with AI teammates. Only video
-   shows which actions the person performed.
-
-Steps 2 and 3 need normal line-ups of seven or more people. One match cannot show how often any of this
-happens.
+1. Keep [ANY credit](judging-methodology.md#owner-decisions-still-open) open. Test the
+   accounting explanation independently of whether such actions should earn credit.
+2. For a separately agreed follow-up, prioritize a declaration, actual kickoff controls, changes,
+   exits, full-match video and character summaries. Add detailed tabs for fields under test.
+3. Compare similar ordinary line-ups with and without ANY. Vary the controller while keeping
+   captain and open slots comparable. Prefer the club's usual seven or more people for relevance.
+   Report missing footage and failed pairings. A single comparison cannot establish frequency.
 
 ## January window
 
@@ -425,8 +445,8 @@ award. Some evidence cannot be recovered later, so agree this manual routine wit
 - **Stakes.** Save the phase before kickoff and confirm it by match ID afterwards, as in the pilot.
 - **Roles.** Note usual role, role played, requested cover and the club need.
 
-Anything missed stays unknown and costs nobody merit. December matches stay out of the January
-window and remain evidence for the annual award.
+Anything missed stays unknown and costs nobody merit. December matches stay out of January.
+Reliable, attributable competitive evidence may support the annual award, except the technical pilot.
 
 ## What each result allows
 
