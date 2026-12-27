@@ -1,7 +1,7 @@
 # Phase 3B: evidence validation plan
 
-**2026-12-27 · Plan. It changes no rule, status or award.** It answers factual questions that the
-[proposed method](phase-3a.md) depends on, whichever version of the method is approved. The
+**2026-12-27 · Evidence plan.** Begin with [one ordinary competitive match](#first-batch).
+The [owner decisions](phase-3a.md#owner-decisions) guide what to observe. The
 [in-game procedure](in-game-validation.md) explains how to capture and compare a match.
 
 ## Scope
@@ -61,27 +61,28 @@ With the local database running, from the repository root:
 uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
 ```
 
-The report reads the database once, names nobody and changes nothing. It gives reliability by
-statistic with and without disputed rows, lost evidence by role and outside players by role.
+The report uses a read-only snapshot for the matches and season counter. It names nobody.
+It reports outfield reliability by statistic for all readable rows and for reconciled rows,
+plus lost evidence and outside player counts by role.
 Readable, exactly agreeing, unusable and fitted rows are counted separately. Two ranges show the
 effect of leaving out one person or match, with role norms kept or measured again. **Neither is a
 confidence interval.** A manifest records the club's local row, edition, platform, selection
-rules, season snapshot and code version. The fingerprint changes when any input does.
+rules, season snapshot and code version. The fingerprint covers these, the counter value and stored match references and hashes.
 
 First result, from ten matches and 68 of the club's rows from ten people:
 
 - **Reliability is too uncertain to use.** The rating gives 0.20, with 0.12–0.28 when one person
-  or match is left out. Completed passes give 0.62, and 0.05 without disputed rows. Leaving out
+  or match is left out. Completed passes give 0.62, and 0.05 on reconciled rows. Leaving out
   one match and measuring norms again moves the 0.62 anywhere from 0.37 to 0.71.
 - **Reconciled does not mean exact.** Of 58 reconciled rows, one still differs on completed
   passes and five on attempted passes.
-- **Lost evidence is concentrated.** All ten disputed rows belong to two people. Eight of them
-  are midfield rows. One person has no undisputed row at all.
+- **Lost evidence is concentrated.** Two people account for all ten non-reconciled club rows.
+  Eight are midfield rows. One person has no reconciled row.
 - **Roles are thin.** There are 28 forward, 29 midfield and 11 defender rows, and no keeper. No
   opponent appears twice.
 
-An independent recount gave the same rows, estimates and ranges. These are associations, not
-findings about any player.
+An independent recount reproduced the rating and passing estimates and ranges. These
+associations cannot establish individual credit.
 
 *Stop:* never raise a statistic's status from this report. *Next use:* sample sizes, then
 repeated estimates once attribution is settled.
@@ -97,8 +98,8 @@ explanations predict different things:
 | One person controlled several players | Everything they did | Everything they did, or only part |
 | Events are missing | Own actions | Fewer than own actions |
 
-**Discovery, in scripted friendlies.** Record video and count each person's passes, shots and
-tackles, separately from those of AI teammates. Give players different targets so that totals
+**Possible later discovery in scripted friendlies.** Record video and count each person's
+passes, shots and tackles separately from those of AI teammates. Give players different targets so that totals
 cannot match by accident. Change one condition at a time:
 
 1. Every slot filled by a person, if eleven consenting players are available. Otherwise skip it,
@@ -138,9 +139,9 @@ Before looking at EA's label or any statistic, record for each player:
 - who controlled spare players
 - whether a midfielder held or attacked, because EA gives both one label
 
-Then compare with EA's label. Once norms exist, compare a person's play in each role with that
-role's norm. This is the only way to learn what covering a role costs here. The cost used in the
-simulations is assumed.
+Then compare with EA's label. Record what the club needed and how effectively the player
+covered it. If reliable role norms become available, use them to interpret the contribution.
+The simulated cost of unfamiliarity is an assumption.
 
 *Fails if* labels are wrong often enough to matter for the result, using the agreed error, or if
 switches within a match are common. Those appearances then have an unknown role. Never correct a
@@ -202,16 +203,18 @@ measure how strongly fields move together within each role.
 
 ## First batch
 
-A feasibility exercise with whoever is available and willing. It confirms nothing.
+Start with **one ordinary competitive match** of the intended club under the existing
+[permissions](#scope). The pilot tests whether the procedure is practical. It cannot validate
+a statistic, establish individual credit or serve as a confirmation match.
 
-1. Agree who takes part, who records, and how to withdraw. Write the declaration.
-2. Play the four friendlies in workstream 2, in one or two sessions. Record roles as well.
-3. For the next five league matches, save the phase, kickoff and final whistle, and capture
-   the performance screens of everyone who agreed.
-4. Collect once after each session. Fill in the forms **before** viewing EA's values.
-5. Report the setup and time of each session, missed captures, exits, conflicting fields and how
-   much work it took. Limit every conclusion to the setups tried. Revise the procedure, then
-   declare confirmation on new sessions.
+1. Before play, agree consent, withdrawal, recorder and fields. Declare the match and what
+   would make the capture unusable. Log any requested cover and the club need.
+2. Record the kickoff, final whistle, roles, switches and control changes. If league stakes
+   are visible, save them before kickoff. Keep unknowns explicit.
+3. Capture consenting participants' match screens. Follow the [in-game procedure](in-game-validation.md)
+   to collect manually and transcribe before viewing API values. Stop on uncertain pairing.
+4. Record time spent, omissions and mismatches privately. Review feasibility before planning
+   further sessions. Scripted friendlies and confirmation batches are outside this pilot.
 
 ## What each result allows
 
