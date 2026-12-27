@@ -19,8 +19,8 @@ if using your own database. Skip the copy step if you already have a private `.e
 
 ```sh
 uv sync --frozen
-docker compose up -d db
 cp .env.example .env
+docker compose up -d db
 uv run club-metrics search "Your Club"
 ```
 
