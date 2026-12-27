@@ -333,6 +333,18 @@ reconciled rows with any tackle, code 164 equals the named count in 58 of 64. At
 and the rating exist only as named values, so on a surplus row they need the screen. The owner believes
 B made the 18 passes and AI the rest. No source here shows that.
 
+**This match was not typical, and must not set expectations.** The owner says that a person on "Any"
+normally controls only two or three center-backs, because seven or more people play. The surplus in
+the club's stored matches shrinks accordingly, but stays most of that person's named passes:
+
+| People with recorded time | Matches | Mean surplus passes attempted | Mean passes in events | Mean surplus tackles won |
+|---|---:|---:|---:|---:|
+| 7 or 8 | 6 | 27 | 12 | 2 |
+| 5 or 6 | 4 | 45 | 16 | 6 |
+| 2, the pilot | 1 | 84 | 18 | 8 |
+
+Use the pilot to learn how EA records things. Use normal line-ups to learn how much it matters.
+
 **EA lost the striker's match.** The row has zero seconds and an exit marker, and the team's only
 goal belongs to nobody. The club's other two zero-second rows carry the same marker. The owner,
 asked afterwards, believes the striker left after about the 80th minute. If so, EA discarded most of
@@ -377,8 +389,8 @@ season totals recorded the loss. The members' totals kept B's surplus and missed
 3. Compare a match with someone on "Any" and one with nobody on it, both with AI teammates. Only video
    shows which actions the person performed.
 
-Seven or more people are normal for this club, so use usual line-ups. One match cannot show how often
-any of this happens.
+Steps 2 and 3 need normal line-ups of seven or more people. One match cannot show how often any of this
+happens.
 
 ## January window
 
