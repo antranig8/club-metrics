@@ -14,7 +14,7 @@ fits the approved policy but may still change. **Open** means nobody has decided
 | # | Topic | Approved | Ruled out |
 |---|---|---|---|
 | 1 | Merit and confidence | Judge performance in the appearances actually played. Report separately how certain the evidence is. An uncertain lead is provisional. | Match volume raising or lowering merit. Handing the award to a better documented player of lower merit. |
-| 2 | Individual impact | Overall individual impact comes first. The role played sets expectations, actions establish contribution, club needs give cover its value, and context sets significance. Credit supported creation and defending even when teammates fail to finish or defend. | EA's rating as an authority. A penalty or bonus for a role change in itself. A stand-in for work that was not measured. |
+| 2 | Individual impact | Overall individual impact comes first. The role played sets expectations, actions establish contribution, club needs give cover its value, and context sets significance. Credit supported creation and defending even when teammates fail to finish or defend. Say so when valuable work goes unmeasured. | EA's rating as an authority. A penalty or bonus for a role change in itself. A stand-in for work that was not measured. |
 | 3 | Consistency and peaks | Sustained high quality matters meaningfully. Exceptional performances keep recognition according to their impact and context. Prolonged underperformance can lower merit. | A disproportionate penalty for an occasional poor match or for variation alone. Treating missed matches as poor play. Rewarding stable mediocrity. |
 | 4 | Qualification | Decide whether evidence suffices from its quality, playing time and opportunities, independence, role coverage and reliability. Assess each window separately. Too little evidence means unknown. | A mandatory number of appearances or share of matches. Treating thin evidence as poor performance. |
 | 5 | Missing or disputed evidence | Evaluate the reliable evidence, disclose every gap, and test whether plausible values could change the outcome for any contender. Proceed if the result holds. Defer if it may not. | Zero for unknown. Picking a favorable source. Automatic exclusion. Merit gained or lost through a recording failure. |
@@ -54,18 +54,18 @@ The middle column is binding. The right column names what still needs a decision
 | Step | Required | Proposed or open |
 |---|---|---|
 | 1. Fix the inputs | One club, window, rules version and input fingerprint | Contender rule open |
-| 2. Admit appearances | Decisions 6 and 10. The [evidence policy](../backend/app/judging/policy.toml) applies them. Report what was left out and why. | Window dates open |
+| 2. Admit appearances | Decisions 6 and 10. The [evidence policy](../backend/app/judging/policy.toml) holds categories and dates. Report what was left out and why. | Window dates open |
 | 3. Give each field one state | Measured, true zero, missing, invalid, disputed or not applicable. States never merge. | |
 | 4. Credit each action once | One place across statistics, roles, context, cover and achievements. [Families](data-inventory.md#counting-statistics) mark known overlap. | Proposed: EA's rating, man of the match, clean sheets and results earn no credit. They repeat other actions or describe the team. |
 | 5. Interpret the role | Impact relative to the role actually played, alongside universal contribution. An unknown role stays unknown. | Reference group open. If outside norms are used, measure them after any cap and carry their uncertainty forward. |
 | 6. Form one result per match | Judge actual playing time. No projection. | How a match with unreadable fields becomes one result is open. Proposed: one cap per match. |
 | 7. Apply context | Symmetric, recorded before kickoff, inside one combined limit | Definitions, limit and matches with unknown stakes open |
 | 8. Summarize the window | The same record repeated must give the same merit. Sustained quality counts, empty periods do not. | Summary, cap and treatment of a slump open. A cap alone [cannot see a slump](phase-3a.md#what-the-scenarios-showed). |
-| 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Sizes open. Measure quality, not the number of occasions. |
+| 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Sizes open, and whether they share a limit with context. Proposed: measure quality, not the number of occasions. |
 | 10. Assess the evidence | Separate from merit, per field, role and session | Standard open |
 | 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | Bounds open. The [simulated check](phase-3a.md#exploratory-methods) assumes normal variation and is no worst case. |
 | 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | Confidence standard open. Proposed: redraw sessions and norms together. |
-| 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints. The file saved before kickoff proves when stakes were known. | |
+| 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints. The file saved before kickoff shows when stakes were recorded. | |
 
 **Alternatives are tests, not votes.** Freeze a short list of defensible rule variations first.
 They can cast doubt on a leader and never hand anyone the award. Context is approved policy, so
@@ -107,7 +107,7 @@ time limits.
 |---|---|---|
 | **Time zone and annual dates** | Best fixed before 1 January, so nobody chooses knowing the results. Under UTC a late evening match can fall in the next month. | One named zone for all windows, the squad's own. Annual start at the first reliable match. Cutoff announced ahead. |
 | **When contenders are reliably distinguished** | In simulations a leader was separated in 0–5% of cases with 8 matches each and 7–32% with 40. A strict standard defers most months. A loose one rewards chance. | Agree the acceptable chance of a wrong winner, then compare award and deferral rates on synthetic data |
-| **Who is a contender** | Without a minimum, a player seen once could hold up every award | Someone with too few matches is reported as unknown and blocks nothing. Lost records of matches actually played can block. |
+| **Who is a contender** | Without a minimum, a player seen once could hold up every award | Someone whose evidence is thin because they played little is reported as unknown and blocks nothing. Lost records of matches actually played can block. |
 | **A single contender** | There is nobody to compare with | Defer |
 | **Roles that cannot be judged** | Defending and goalkeeping are barely measured. Article 2 requires a credible path for every position. | No cross-role award while the result depends on such a role. Test a single appearance in one with plausible values, as in decision 5. |
 | **Size of each influence** | Peaks, slumps, context, cover and achievement pull against each other. One promotion match can qualify for several. | Choose them together after synthetic tests, before seeing real results |
@@ -158,8 +158,9 @@ Run the whole procedure together on synthetic data. The first four need an agree
 - **No attendance bonus through cover or achievements.** More occasions alone must not raise merit.
 - Repeating the same record changes confidence and leaves merit unchanged. Greater confidence never
   lifts a player of lower merit above the leader.
-- A slump is distinguished from steady play with the same average. An empty period changes nothing.
-- Good and poor decisive performances move merit symmetrically, and the combined limit holds when
+- The agreed treatment of a long slump shows against steady play with the same average. An empty
+  period changes nothing.
+- Good and poor decisive performances move merit symmetrically. Every approved limit holds when
   context, cover and achievement meet in one match.
 - Renaming or reordering players, adding an overlapping count or relabelling a match afterwards
   changes nothing.
