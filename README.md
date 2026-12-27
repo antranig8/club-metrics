@@ -1,0 +1,97 @@
+# ClubMetrics
+
+A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and
+progression into PostgreSQL. Phase 1 runs locally. Continuous hosted collection and
+the intended club still need verification.
+
+| For | Read |
+|---|---|
+| Design, constraints and roadmap | [Architecture](ARCHITECTURE.md) |
+| Test evidence, fixes and launch decisions | [Phase 1 review](docs/phase-1.md) |
+| Available fields, coverage and judging limitations | [Data inventory](docs/data-inventory.md) |
+| Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
+
+## Local setup
+
+Run from the repository root with [uv](https://docs.astral.sh/uv/), Python 3.12+ and
+PostgreSQL. The examples use Docker Compose for PostgreSQL 16. Skip the Docker commands
+if using your own database. Skip the copy step if you already have a private `.env`.
+
+```sh
+uv sync --frozen
+docker compose up -d db
+cp .env.example .env
+uv run club-metrics search "Your Club"
+```
+
+Replace the example `EA_CLUB_ID` in `.env` with the matching ID.
+Check the platform and optionally set `EA_CLUB_NAME` to catch mistakes.
+Set `DATABASE_URL` for your database, then run the following.
+
+```sh
+uv run alembic upgrade head
+uv run club-metrics backfill
+uv run club-metrics status
+```
+
+Run `uv run club-metrics worker` for continuous polling. To run both containers instead,
+use `docker compose up -d --build`. The worker container migrates on startup and uses the
+Compose database regardless of the host URL in `.env`. The named volume persists across
+restarts. The example credentials are for local development only.
+
+## CLI
+
+All commands use `uv run club-metrics` followed by a command below.
+
+| Command | Behavior |
+|---|---|
+| `search NAME [--platform P]` | Discover current-season IDs by name. Defaults to `common-gen5` independently of `.env`. |
+| `backfill` | Poll all categories and force all snapshots. EA only exposes a recent window. |
+| `collect` | Poll once, including aggregates when due. |
+| `worker` | Repeat cycles, with backoff on refusals or rate limits. |
+| `status` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps and unresolved rejections. |
+| `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. |
+
+`collect` and `backfill` exit 1 for failed or partial cycles. An overlapping run skips
+and exits 0. A missing leaderboard entry is recorded as `not_found` and can coexist with
+a successful run.
+
+**Health measures match freshness.** `status` exits 1 if there has never been a successful
+match sync or the last one is older than three poll intervals. A recent sync can coexist
+with a later failure, missing snapshots, old gaps or field warnings. Inspect these separately.
+
+## Configuration
+
+Environment variables override `.env`. See [the example](.env.example) for all defaults.
+
+| Variable | Default or meaning |
+|---|---|
+| `DATABASE_URL` | Required PostgreSQL URL. Accepts `postgres://`, `postgresql://` or `postgresql+psycopg://`. |
+| `EA_CLUB_ID` / `EA_CLUB_NAME` | Required numeric ID and optional name check. A mismatch only warns. |
+| `EA_PLATFORM` / `EA_GAME_EDITION` | `common-gen5` / `fc27`. Edition is a local label. |
+| `POLL_INTERVAL_SECONDS` | 300, minimum 60. EA responses can be cached. |
+| `AGGREGATE_INTERVAL_SECONDS` | 3600, minimum 300. Controls club verification, member totals and playoff history. |
+| `LOG_LEVEL` | `INFO` |
+
+Stop the worker before an edition rollover. EA's URL omits the edition, so collection could
+mix games under one label. Keep baselines in `private/` and live responses in `captures/`.
+Treat logs, exports and backups as private, including opponent data in raw JSON.
+
+## Verification
+
+`uv run pytest` skips database tests unless `TEST_DATABASE_URL` is set. Use a dedicated
+database whose name contains `test` and a user allowed to create schemas. Each run creates
+and removes its own schema. For the local Compose database, create the test database once
+with `docker compose exec db createdb -U clubmetrics clubmetrics_test`.
+
+```sh
+export TEST_DATABASE_URL=postgresql://clubmetrics:clubmetrics@localhost:5432/clubmetrics_test
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+```
+
+In PowerShell use `$env:TEST_DATABASE_URL = 'postgresql://clubmetrics:clubmetrics@localhost:5432/clubmetrics_test'`.
+The optional live check reads `EA_LIVE_CLUB_ID` and `EA_PLATFORM` from the process environment.
+Use a recently active public club and run `uv run pytest backend/tests/test_live.py`.
+The [inventory query](scripts/data_inventory.sql) checks stored data without contacting EA.
