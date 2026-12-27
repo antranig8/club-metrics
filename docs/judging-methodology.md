@@ -117,6 +117,7 @@ time limits.
 | **Roles that cannot be judged** | Defending and goalkeeping are barely measured. Article 2 requires a credible path for every position. | No cross-role award while the result depends on such a role. Test a single appearance in one with plausible values, as in decision 5. |
 | **Size of each influence** | Peaks, slumps, context, cover and achievement pull against each other. One promotion match can qualify for several. | Choose them together after synthetic tests, before seeing real results |
 | **Definitions** | What is decisive, how strong an opponent is, which successes are comparable, and what proves a contribution | Record stakes before kickoff. Describe a contribution by actions, not presence. |
+| **Work through AI teammates** | A person on "Any" controls AI teammates. EA seems to add those actions to that person, and cannot show who performed them. | Count only what each person's own character did, for everyone alike. Never treat the rest as poor or missing work, and disclose it. |
 | **Setting a match aside** | The pilot match was excluded after its result was known. As a habit, that could remove poor matches or a rival's best one. | Only when declared before kickoff, for every player in the match, with a recorded reason |
 | **Player of the Month rules** | Sharing, release date and how long a deferral stays open | One winner or none |
 | **Role of EA's rating** | Decision 2 allows it as supporting evidence | Show it beside a result, without credit |

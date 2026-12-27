@@ -317,7 +317,21 @@ and named counts may include work B did not do.
 
 This replaces an earlier reading that AI actions were probably miscredited to B. That reading relied
 on the empty slot. Neither row order nor player ID predicts who carries the surplus in 19 stored
-sides with exactly one such row. Being on "Any" is now the leading idea and still needs a test.
+sides with exactly one such row.
+
+**The owner's memory fits "Any".** The club's ten earlier matches each have one surplus row. Those
+accounts were saved and hashed before the owner was asked who was on "Any", and shown only after the
+answer. The owner named two people without assigning matches. The surplus was on one of them in 10 of
+10 matches, where a random pick among those playing would give about 2. This is weaker than it looks:
+each evening had a single surplus account, so ten matches are about two independent cases, and the
+answer rests on memory.
+
+**A person's own numbers.** Events are the candidate for what each person's own character did. In the
+pilot they equal the screen for B's passes, shots, goals, assists and successful dribbles. Codes 164
+and 229 + 230 also gave both midfielders' completed tackles. That was noticed afterwards, and on stored
+reconciled rows with any tackle, code 164 equals the named count in 58 of 64. Attempted tackles, saves
+and the rating exist only as named values, so on a surplus row they need the screen. The owner believes
+B made the 18 passes and AI the rest. No source here shows that.
 
 **EA lost the striker's match.** The row has zero seconds and an exit marker, and the team's only
 goal belongs to nobody. The club's other two zero-second rows carry the same marker. The owner,
@@ -356,9 +370,8 @@ season totals recorded the loss. The members' totals kept B's surplus and missed
 
 **Next, after review.**
 
-1. The owner names who was on "Any" in the ten earlier stored matches, from memory. The accounts with
-   the surplus were saved privately beforehand and stay hidden until then. Memory is weak evidence, so
-   this can only suggest or weaken the idea.
+1. The owner decides whether [work done through AI teammates](judging-methodology.md#owner-decisions-still-open)
+   counts.
 2. Repeat with a declaration, every tab, the AI players' screens, and the clock time of the final
    whistle and of any exit. Record who is on "Any" at kickoff and any change.
 3. Compare a match with someone on "Any" and one with nobody on it, both with AI teammates. Only video
