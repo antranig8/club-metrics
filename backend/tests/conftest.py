@@ -1,5 +1,5 @@
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -13,7 +13,7 @@ from app.db.session import make_engine
 from app.ea.client import EAClient
 from app.ingestion.collector import Collector
 from factories import CLUB_ID, FakeEA
-from sqlalchemy import Engine, event, make_url, text
+from sqlalchemy import URL, Engine, event, make_url, text
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 ROOT = Path(__file__).parents[2]
@@ -65,6 +65,32 @@ def engine(migrated_engine: Engine) -> Engine:
     with migrated_engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY"))
     return migrated_engine
+
+
+@pytest.fixture
+def databases(database_url: str) -> Iterator[Callable[[], Engine]]:
+    """Create empty databases next to the test database, and remove only those."""
+    server = make_engine(plain_url(database_url))
+    created = []
+
+    def create() -> Engine:
+        name = f"clubmetrics_test_{uuid4().hex}"
+        with server.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.execute(text(f'create database "{name}"'))
+        created.append((name, make_engine(plain_url(make_url(database_url).set(database=name)))))
+        return created[-1][1]
+
+    yield create
+    for name, engine in created:
+        engine.dispose()
+        with server.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.execute(text(f'drop database "{name}" with (force)'))
+    server.dispose()
+
+
+def plain_url(url: str | URL) -> str:
+    url = make_url(url).render_as_string(hide_password=False)
+    return DatabaseSettings(_env_file=None, database_url=url).database_url.get_secret_value()
 
 
 @pytest.fixture

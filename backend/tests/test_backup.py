@@ -4,16 +4,13 @@ import json
 import os
 import shutil
 from unittest.mock import MagicMock
-from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from app import main as cli
-from app.config import DatabaseSettings
 from app.db import backup
 from app.db.backup import BackupError, create_backup, restore_backup
-from app.db.session import make_engine
 from app.ea.client import EAClient
 from app.ingestion.collector import Collector
 from conftest import ROOT
@@ -23,34 +20,12 @@ from sqlalchemy import make_url, text
 LEAGUE = "clubs/matches:leagueMatch"
 
 
-@pytest.fixture
-def databases(database_url):
-    """Create empty databases next to the test database, and remove only those."""
+@pytest.fixture(autouse=True)
+def client_programs():
     if shutil.which("pg_dump", path=os.environ.get("PG_BIN")) is None:
         if os.environ.get("CI"):
             pytest.fail("CI must provide pg_dump")
         pytest.skip("pg_dump was not found; set PG_BIN")
-    server = make_engine(_url(database_url))
-    created = []
-
-    def create():
-        name = f"clubmetrics_test_{uuid4().hex}"
-        with server.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-            connection.execute(text(f'create database "{name}"'))
-        created.append((name, make_engine(_url(make_url(database_url).set(database=name)))))
-        return created[-1][1]
-
-    yield create
-    for name, engine in created:
-        engine.dispose()
-        with server.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-            connection.execute(text(f'drop database "{name}" with (force)'))
-    server.dispose()
-
-
-def _url(url):
-    url = make_url(url).render_as_string(hide_password=False)
-    return DatabaseSettings(_env_file=None, database_url=url).database_url.get_secret_value()
 
 
 @pytest.fixture
