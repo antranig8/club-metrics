@@ -73,7 +73,6 @@ class Archive:
                     last_sync=report["last_successful_sync"],
                     first_sync=report["first_successful_sync"],
                     up_to_date=report["healthy"],
-                    unattended_authorized=self._settings.allows_unattended(now),
                     waiting_until=report["waiting_until"],
                     attention=report["attention"],
                     window_gaps=[

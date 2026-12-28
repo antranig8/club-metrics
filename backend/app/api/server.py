@@ -4,6 +4,7 @@
 """
 
 import logging
+import traceback
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -71,18 +72,25 @@ def create_app(
             return True  # Browsers always name the origin of a change.
         return request.headers.get("sec-fetch-site") in ("cross-site", "same-site")
 
+    # Without this check, any website could point its own name at this server and read it.
+    allowed = list(hosts or (HOST, "localhost"))
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed, www_redirect=False)
+
+    # Added last, so it is outermost: a refused host and a failure get the headers too.
     @app.middleware("http")
     async def protect(request: Request, call_next):
         if is_foreign(request):
             response = JSONResponse({"detail": "same-origin requests only"}, status_code=403)
         else:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                place = traceback.extract_tb(exc.__traceback__)[-1]
+                # The message is left out, because it can quote rows.
+                log.error("%s at %s:%s", type(exc).__name__, place.filename, place.lineno)
+                response = JSONResponse({"detail": "something went wrong"}, status_code=500)
         response.headers.update(HEADERS)
         return response
-
-    # Without this check, any website could point its own name at this server and read it.
-    allowed = list(hosts or (HOST, "localhost"))
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed, www_redirect=False)
 
     @app.exception_handler(NotFoundError)
     def not_found(_request: Request, exc: NotFoundError) -> JSONResponse:
@@ -111,8 +119,11 @@ def create_app(
             check_database(engine)
             unchecked = False
 
+    def sees_individuals(person: Person | None) -> bool:
+        return access is None or (person is not None and person.role == "owner")
+
     def owner(person: Who) -> None:
-        if access and (person is None or person.role != "owner"):
+        if not sees_individuals(person):
             raise HTTPException(403, "only the owner can see individual players")
 
     # Every page's data belongs to one of these two, so none is reachable without a login.
@@ -163,6 +174,7 @@ def create_app(
             login=access is not None,
             name=person.name if person else None,
             role="owner" if access is None else person.role if person else None,
+            individuals=sees_individuals(person),
             synthetic=settings.ea_game_edition == SYNTHETIC,
         )
 

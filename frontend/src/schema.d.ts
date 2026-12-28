@@ -203,8 +203,6 @@ export interface components {
             first_sync: string | null;
             /** Up To Date */
             up_to_date: boolean;
-            /** Unattended Authorized */
-            unattended_authorized: boolean;
             /** Waiting Until */
             waiting_until: string | null;
             /** Attention */
@@ -474,6 +472,8 @@ export interface components {
             name: string | null;
             /** Role */
             role: ("owner" | "member") | null;
+            /** Individuals */
+            individuals: boolean;
             /** Synthetic */
             synthetic: boolean;
         };

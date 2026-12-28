@@ -13,35 +13,52 @@ from app.db.models import (
     ClubSnapshot,
     IngestionRun,
     Match,
+    MatchClassification,
     PlayerStatSnapshot,
     RejectedMatch,
 )
 from app.ea.client import MATCH_TYPES, MAX_MATCHES
-from app.ingestion.collector import club_key
 from app.ingestion.continuity import interruptions, league_shortfalls
+from app.judging.classification import RULE_VERSION
 
 STALE_AFTER_INTERVALS = 3
+# A scheduled run may start 15 minutes late and take a few more. Beyond this one was missed, and
+# EA's window can run out before the next.
+LATEST_FINISH = timedelta(minutes=25)
 RECENT = timedelta(days=30)
 # Lost matches stay lost. Raise each loss for a while, then leave it to the report.
 NEW_LOSS = timedelta(days=7)
+# With this many of ten matches known already, a slightly later run would have lost some.
+LOW_OVERLAP = 3
+NEW_LOW_OVERLAP = timedelta(days=1)
+REPEATED_REFUSALS = 3
+ENDING_SOON = timedelta(days=2)
+
+
+def overdue_after(poll_interval_seconds: int) -> timedelta:
+    """How old the last sync may be. Long intervals tolerate no missed run."""
+    interval = timedelta(seconds=poll_interval_seconds)
+    return min(interval * STALE_AFTER_INTERVALS, interval + LATEST_FINISH)
 
 
 def collection_status(
     engine: Engine | Connection, settings: Settings, now: datetime
 ) -> dict[str, Any]:
     with Session(engine) as session:
-        runs = select(IngestionRun).where(IngestionRun.club_key == club_key(settings))
+        runs = select(IngestionRun).where(IngestionRun.club_key == settings.club_key)
         newest_first = runs.order_by(IngestionRun.id.desc())
         last_run = session.scalars(newest_first.limit(1)).first()
         synced = select(
             func.min(IngestionRun.finished_at), func.max(IngestionRun.finished_at)
-        ).where(IngestionRun.club_key == club_key(settings), IngestionRun.matches_synced)
+        ).where(IngestionRun.club_key == settings.club_key, IngestionRun.matches_synced)
         first_sync, last_sync = session.execute(synced).one()
         gap_runs = session.scalars(
             newest_first.where(func.jsonb_array_length(IngestionRun.suspected_gaps) > 0).limit(20)
         ).all()
 
-        max_age = timedelta(seconds=settings.poll_interval_seconds * STALE_AFTER_INTERVALS)
+        latest_refusals = session.scalars(newest_first.limit(REPEATED_REFUSALS)).all()
+
+        max_age = overdue_after(settings.poll_interval_seconds)
         report: dict[str, Any] = {
             "healthy": last_sync is not None and now - last_sync <= max_age,
             "last_successful_sync": last_sync,
@@ -100,6 +117,24 @@ def collection_status(
                 RejectedMatch.club_id == club_id, RejectedMatch.resolved_at.is_(None)
             )
         )
+        report["matches_awaiting_classification"] = session.scalar(
+            select(func.count())
+            .select_from(ClubMatch)
+            .join(Match, Match.id == ClubMatch.match_id)
+            .where(
+                ClubMatch.club_id == club_id,
+                Match.first_seen_at < now - max_age,
+                ~select(MatchClassification.id)
+                .where(
+                    MatchClassification.club_match_id == ClubMatch.id,
+                    MatchClassification.rule_version == RULE_VERSION,
+                )
+                .exists(),
+            )
+        )
+        report["repeatedly_refused"] = len(latest_refusals) == REPEATED_REFUSALS and all(
+            run.retry_at for run in latest_refusals
+        )
         report["waiting_until"] = last_run and last_run.retry_at
         report["unattended_until"] = settings.unattended_until
         report |= _continuity(session, settings, club_id, now, max_age)
@@ -111,25 +146,30 @@ def _continuity(
     session: Session, settings: Settings, club_id: int | None, now: datetime, max_age: timedelta
 ) -> dict[str, Any]:
     recent = (
-        IngestionRun.club_key == club_key(settings),
+        IngestionRun.club_key == settings.club_key,
         IngestionRun.matches_synced,
         IngestionRun.finished_at >= now - RECENT,
     )
     synced_at = session.scalars(
         select(IngestionRun.finished_at).where(*recent).order_by(IngestionRun.finished_at)
     ).all()
-    overlaps = {}
-    for match_type in MATCH_TYPES:
-        outcome = IngestionRun.endpoint_results[f"clubs/matches:{match_type}"]
-        overlaps[match_type] = session.scalar(
-            select(func.min(outcome["known"].as_integer())).where(
-                *recent,
-                outcome["fetched"].as_integer() == MAX_MATCHES,
-                # Exclude the initial import, but count a disjoint later window.
-                (outcome["known"].as_integer() > 0)
-                | IngestionRun.suspected_gaps.contains([{"match_type": match_type}]),
+
+    def smallest_overlaps(since: datetime) -> dict[str, int | None]:
+        found = {}
+        for match_type in MATCH_TYPES:
+            outcome = IngestionRun.endpoint_results[f"clubs/matches:{match_type}"]
+            found[match_type] = session.scalar(
+                select(func.min(outcome["known"].as_integer())).where(
+                    *recent,
+                    IngestionRun.finished_at >= since,
+                    outcome["fetched"].as_integer() == MAX_MATCHES,
+                    # Exclude the initial import, but count a disjoint later window.
+                    (outcome["known"].as_integer() > 0)
+                    | IngestionRun.suspected_gaps.contains([{"match_type": match_type}]),
+                )
             )
-        )
+        return found
+
     league = session.scalars(
         select(Match.played_at)
         .join(ClubMatch, ClubMatch.match_id == Match.id)
@@ -150,7 +190,8 @@ def _continuity(
             {"from": start, "to": end} for start, end in interruptions(synced_at, now, max_age)
         ],
         # Of ten matches returned, how few were already stored. At zero, matches may be lost.
-        "smallest_window_overlap_last_30_days": overlaps,
+        "smallest_window_overlap_last_30_days": smallest_overlaps(now - RECENT),
+        "smallest_window_overlap_last_day": smallest_overlaps(now - NEW_LOW_OVERLAP),
         "league_matches_counted_by_ea_but_not_stored": [
             {"after": s.after, "before": s.before, "missing": s.missing}
             for s in league_shortfalls(
@@ -165,8 +206,23 @@ def _attention(report: dict[str, Any], settings: Settings, now: datetime) -> lis
     found = []
     if not report["healthy"]:
         found.append("no_recent_sync")
+    # A sync alone is not a finished job: member totals or the season counter may be missing.
+    if report["last_run"] and report["last_run"]["status"] in ("partial", "failed", "interrupted"):
+        found.append("incomplete_run")
     if report["waiting_until"] and now < report["waiting_until"]:
         found.append("refused_by_ea")
+    if report["repeatedly_refused"]:
+        found.append("repeatedly_refused_by_ea")
+    if any(
+        known is not None and known <= LOW_OVERLAP
+        for known in report["smallest_window_overlap_last_day"].values()
+    ):
+        found.append("low_window_overlap")
+    if report["matches_awaiting_classification"]:
+        found.append("classification_behind")
+    until = report["unattended_until"]
+    if until and now < until <= now + ENDING_SOON:
+        found.append("authorization_ends_soon")
     if any(gap["detected_at"] >= now - NEW_LOSS for gap in report["suspected_gaps"]):
         found.append("new_window_gap")
     if any(

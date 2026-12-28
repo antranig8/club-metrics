@@ -77,7 +77,7 @@ def test_overview_separates_what_is_stored_from_what_ea_counted(browse, archive)
     assert (league["matches"], league["wins"], league["unknown"]) == (2, 2, 0)
     assert (friendly["clean_sheets"], league["clean_sheets"]) == (0, 0)
     assert overview["season"]["games"] == 40  # EA's own count, never merged with ours.
-    assert overview["coverage"]["up_to_date"] and not overview["coverage"]["unattended_authorized"]
+    assert overview["coverage"]["up_to_date"]
     assert sum(overview["evidence"]["states"].values()) == 6
 
 

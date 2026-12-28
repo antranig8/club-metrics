@@ -20,6 +20,7 @@ class Session(_View):
     login: bool  # Whether the application itself asks for a key.
     name: str | None
     role: Literal["owner", "member"] | None
+    individuals: bool  # Whether single matches and players may be opened.
     synthetic: bool
 
 
@@ -74,7 +75,6 @@ class Coverage(_View):
     last_sync: datetime | None
     first_sync: datetime | None
     up_to_date: bool
-    unattended_authorized: bool  # Whether unattended collection is currently authorized.
     waiting_until: datetime | None
     attention: list[str]
     window_gaps: list[Gap]
