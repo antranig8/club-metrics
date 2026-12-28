@@ -10,7 +10,7 @@ from app import main as cli
 from app.config import Settings
 from app.db.models import IngestionRun, Match
 from app.db.session import advisory_lock
-from app.ea.client import EABudgetError, EAClient
+from app.ea.client import MATCH_TYPES, EABudgetError, EAClient
 from app.ingestion import continuity
 from app.ingestion.collector import Collector
 from app.ingestion.continuity import Shortfall, interruptions, league_shortfalls
@@ -234,6 +234,7 @@ def test_authorization_ends_by_itself():
         unattended_club="fc27/common-gen5/1",
     )
     assert settings.allows_unattended(datetime(2027, 1, 30, tzinfo=UTC))
+    assert settings.allows_unattended(datetime(2027, 1, 30, 23, 59, 59, tzinfo=UTC))
     assert not settings.allows_unattended(datetime(2027, 1, 31, tzinfo=UTC))
     # The approval names one club in one edition on one platform.
     now = datetime(2027, 1, 1, tzinfo=UTC)
@@ -485,11 +486,120 @@ def test_strict_status_fails_on_anything_that_needs_attention(monkeypatch, capsy
 # --- Rehearsal ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("outage_hours", [0, 5])
-def test_three_unreliable_days_of_scheduled_runs(engine, ea, settings, clock, outage_hours):
-    """Every 30 minutes, up to 15 late, a tenth never started and a tenth failed by EA. Each
-    evening has twelve matches in a row, more than EA's window holds. Whatever is not stored
-    must be reported."""
+# --- Every 90 minutes ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def every_90(settings):
+    return settings.model_copy(
+        update={"poll_interval_seconds": 5400, "aggregate_interval_seconds": 2400}
+    )
+
+
+def newest_ten(count, minutes=18):
+    """EA's window after `count` matches in a row, `minutes` apart."""
+    return [
+        match(n) | {"timestamp": BASE_TIME + n * minutes * 60}
+        for n in range(count, max(count - 10, 0), -1)
+    ]
+
+
+@pytest.mark.parametrize("match_type", MATCH_TYPES)
+def test_a_missed_slot_is_noticed_before_the_next_run_could_lose_matches(
+    engine, ea, every_90, clock, match_type
+):
+    """One run on time, one missed and one 15 minutes late, 195 minutes apart, while matches
+    finish every 18 minutes. Every category has a window of its own."""
+    window = f"clubs/matches:{match_type}"
+    ea.responses[LEAGUE] = []
+    ea.responses[window] = newest_ten(10)
+    clock.now = datetime.fromtimestamp(BASE_TIME, UTC) + timedelta(minutes=185)
+
+    def attention(minutes=0):
+        report = collection_status(engine, every_90, clock.now + timedelta(minutes=minutes))
+        assert report["healthy"] == ("no_recent_sync" not in report["attention"])
+        return set(report["attention"])
+
+    fresh_process(engine, ea, every_90, clock).run(unattended=True)
+    assert "no_recent_sync" not in attention(110)  # An ordinary late start, still running.
+    assert "no_recent_sync" in attention(116)  # Six of ten matches have been replaced.
+
+    clock.advance(195 * 60)
+    ea.responses[window] = newest_ten(18)
+    fresh_process(engine, ea, every_90, clock).run(unattended=True)
+    assert "low_window_overlap" in attention() and "new_window_gap" not in attention()
+    report = collection_status(engine, every_90, clock.now)
+    assert report["smallest_window_overlap_last_day"][match_type] == 2
+    [gap] = report["interruptions_last_30_days"]
+    assert gap["to"] - gap["from"] == timedelta(minutes=195)
+
+    # With eleven new matches one is lost for good, and the category is named.
+    clock.advance(195 * 60)
+    ea.responses[window] = newest_ten(29)
+    fresh_process(engine, ea, every_90, clock).run(unattended=True)
+    assert "new_window_gap" in attention()
+    report = collection_status(engine, every_90, clock.now)
+    assert [g["match_type"] for g in report["suspected_gaps"]] == [match_type]
+    with Session(engine) as session:
+        assert len(session.scalars(select(Match)).all()) == 28
+
+
+def test_a_failed_slot_is_as_overdue_as_a_missed_one(engine, ea, every_90, clock):
+    fresh_process(engine, ea, every_90, clock).run(unattended=True)
+    clock.advance(5400)
+    ea.responses[LEAGUE] = httpx.Response(503)
+    failed = fresh_process(engine, ea, every_90, clock).run(unattended=True)
+    assert (failed.status, failed.matches_synced) == ("partial", False)
+    attention = collection_status(engine, every_90, clock.now)["attention"]
+    assert "incomplete_run" in attention and "no_recent_sync" not in attention
+    clock.advance(26 * 60)
+    assert "no_recent_sync" in collection_status(engine, every_90, clock.now)["attention"]
+
+
+def test_a_refusal_at_this_cadence_costs_the_next_slot_and_soon_needs_a_decision(
+    engine, ea, every_90, clock
+):
+    """The pause cannot grow, because its cap equals the interval. The alert has to."""
+    ea.responses["clubs/info"] = httpx.Response(403)
+    for number in range(1, 4):
+        assert fresh_process(engine, ea, every_90, clock).run(unattended=True).blocked
+        assert runs(engine)[-1].retry_at == clock.now + timedelta(minutes=90)
+        attention = collection_status(engine, every_90, clock.now)["attention"]
+        assert ("repeatedly_refused_by_ea" in attention) == (number == 3)
+        ea.requests.clear()
+        clock.advance(75 * 60)  # This slot started late, the next one on time.
+        assert fresh_process(engine, ea, every_90, clock).run(unattended=True).status == "deferred"
+        assert ea.requests == []
+        clock.advance(90 * 60)
+    # A longer wait is EA's to choose.
+    ea.responses["clubs/info"] = httpx.Response(429, headers={"Retry-After": "20000"})
+    fresh_process(engine, ea, every_90, clock).run(unattended=True)
+    assert runs(engine)[-1].retry_at == clock.now + timedelta(seconds=20000)
+
+
+def test_a_new_season_hides_no_later_loss(engine, ea, every_90, clock):
+    clock.now = datetime.fromtimestamp(BASE_TIME, UTC) + timedelta(hours=8)
+
+    def collect(games, *matches):
+        ea.responses[LEAGUE] = [match(n) for n in matches]
+        ea.responses[SEASON][1]["gamesPlayed"] = str(games)
+        fresh_process(engine, ea, every_90, clock).run(unattended=True)
+        report = collection_status(engine, every_90, clock.now)
+        clock.advance(24 * 3600)
+        return [x["missing"] for x in report["league_matches_counted_by_ea_but_not_stored"]]
+
+    assert collect(40, 2, 1) == []
+    assert collect(1, 20, 2, 1) == []  # The counter restarted.
+    assert collect(3, 40, 20, 2, 1) == [1]
+
+
+@pytest.mark.parametrize(("interval", "outage_hours"), [(30, 0), (30, 5), (90, 0), (90, 5)])
+def test_three_unreliable_days_of_scheduled_runs(
+    engine, ea, settings, clock, interval, outage_hours
+):
+    """Up to 15 minutes late, a tenth never started and a tenth failed by EA. Each evening has
+    twelve matches in a row, more than EA's window holds. Whatever is not stored must be
+    reported. Every 90 minutes one bad run can already lose something."""
     random = Random(7)
     start = datetime.fromtimestamp(BASE_TIME, UTC)
     played = {}
@@ -511,9 +621,9 @@ def test_three_unreliable_days_of_scheduled_runs(engine, ea, settings, clock, ou
         return httpx.Response(200, json=[entry])
 
     ea.responses[SEASON] = season
-    settings = settings.model_copy(update={"poll_interval_seconds": 1800})
-    for slot in range(3 * 48 + 4):
-        clock.now = start + timedelta(minutes=30 * slot + random.uniform(0, 15))
+    settings = settings.model_copy(update={"poll_interval_seconds": interval * 60})
+    for slot in range(74 * 60 // interval):
+        clock.now = start + timedelta(minutes=interval * slot + random.uniform(0, 15))
         if random.random() < 0.1 or outage[0] <= clock.now < outage[1]:
             continue
         ea.responses[LEAGUE] = httpx.Response(503) if random.random() < 0.1 else window
@@ -527,7 +637,8 @@ def test_three_unreliable_days_of_scheduled_runs(engine, ea, settings, clock, ou
         loss["missing"] for loss in report["league_matches_counted_by_ea_but_not_stored"]
     )
     assert reported == len(missing)
-    assert bool(missing) == bool(outage_hours)
+    if interval == 30:
+        assert bool(missing) == bool(outage_hours)
 
 
 def test_expiry_between_requests_stops_the_cycle(engine, ea, settings, clock):

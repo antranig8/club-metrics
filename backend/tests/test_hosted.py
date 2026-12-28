@@ -3,6 +3,7 @@
 import json
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from secrets import token_hex
 from uuid import uuid4
 
@@ -407,6 +408,9 @@ def test_a_schedule_without_authorization_never_contacts_ea(monkeypatch, capsys)
     # One cron line cannot say "every 90 minutes", so two take turns and do the same work.
     assert (schedule.pop("schedule"), between.pop("schedule")) == ("0 */3 * * *", "30 1-22/3 * * *")
     assert schedule == between
+    # Midnight included, consecutive runs are 90 minutes apart.
+    starts = sorted([h * 60 for h in range(0, 24, 3)] + [h * 60 + 30 for h in range(1, 23, 3)])
+    assert {b - a for a, b in pairwise([*starts, 24 * 60])} == {90}
     program, *arguments = schedule["run"]
     assert program == "club-metrics"
     assert arguments == ["collect", "--unattended", "--classify"]
