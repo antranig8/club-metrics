@@ -11,13 +11,15 @@ from functools import partial
 from pathlib import Path
 
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.config import Settings
+from app.config import DatabaseSettings, Settings
+from app.db.backup import BackupError, create_backup, restore_backup
 from app.db.session import make_engine
 from app.ea.client import EAClient, EAError
 from app.ingestion.collector import Collector, record_baseline
 from app.ingestion.status import collection_status
-from app.ingestion.worker import run_worker, wait_for_stop
+from app.ingestion.worker import run_worker, unattended_cycle, wait_for_stop
 from app.judging.classification import classify_club
 from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
@@ -41,9 +43,21 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("name")
     search.add_argument("--platform", default="common-gen5")
     commands.add_parser("backfill", help="import everything EA currently offers, then exit")
-    commands.add_parser("collect", help="run one collection cycle, then exit")
-    commands.add_parser("worker", help="collect continuously")
-    commands.add_parser("status", help="report freshness and gaps; exits 1 when stale")
+    collect = commands.add_parser("collect", help="run one collection cycle, then exit")
+    collect.add_argument(
+        "--unattended", action="store_true", help="for schedulers; needs UNATTENDED_UNTIL"
+    )
+    commands.add_parser("worker", help="collect continuously; needs UNATTENDED_UNTIL")
+    status = commands.add_parser("status", help="report freshness and gaps; exits 1 when stale")
+    status.add_argument(
+        "--strict", action="store_true", help="also exit 1 when anything needs attention"
+    )
+    backup = commands.add_parser("backup", help="write a verified copy of the database")
+    backup.add_argument("folder", type=Path)
+    restore = commands.add_parser(
+        "restore", help="fill the empty RESTORE_DATABASE_URL and compare it with the original"
+    )
+    restore.add_argument("manifest", type=Path, help="the .json file next to the dump")
     baseline = commands.add_parser("baseline", help="record an in-game observation")
     baseline.add_argument("file", type=Path, help="JSON file; its contents are stored as given")
     commands.add_parser("classify", help="classify stored matches from the collected evidence")
@@ -75,12 +89,16 @@ def main(argv: list[str] | None = None) -> int:
         return _search(args.name, args.platform)
 
     try:
-        settings = Settings()
+        # A copy must be possible without knowing which club it holds.
+        copying = args.command in ("backup", "restore")
+        settings = DatabaseSettings() if copying else Settings()
     except ValidationError as exc:
         for error in exc.errors():
             name = ".".join(str(part) for part in error["loc"]).upper()
             print(f"configuration error: {name}: {error['msg']}", file=sys.stderr)
         return 2
+    if copying:
+        return _copy_database(args, settings)
     logging.basicConfig(
         level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
@@ -91,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "status":
         report = collection_status(engine, settings, now)
         print(json.dumps(report, indent=2, default=lambda value: value.isoformat()))
-        return 0 if report["healthy"] else 1
+        return 0 if report["healthy"] and not (args.strict and report["attention"]) else 1
     if args.command == "baseline":
         try:
             raw = json.loads(
@@ -126,21 +144,59 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2, default=lambda value: value.isoformat()))
         return 0
 
+    unattended = args.command == "worker" or (args.command == "collect" and args.unattended)
+    if unattended and not settings.allows_unattended(now):
+        print(
+            "unattended collection is not authorized: UNATTENDED_UNTIL is unset or has passed",
+            file=sys.stderr,
+        )
+        return 3
+
     stop = threading.Event()
     wait = partial(wait_for_stop, stop)
     client = EAClient(settings.ea_platform, sleep=wait)
     collector = Collector(engine, client, settings)
+    heartbeat_url = str(settings.heartbeat_url) if settings.heartbeat_url else None
+    cycle = partial(unattended_cycle, collector, heartbeat_url)
     try:
         if args.command == "worker":
             for signum in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(signum, lambda *_: stop.set())
-            run_worker(collector.run, settings.poll_interval_seconds, wait)
+
+            def wait_while_authorized(seconds: float) -> bool:
+                return wait(seconds) or not settings.allows_unattended(datetime.now(UTC))
+
+            run_worker(cycle, settings.poll_interval_seconds, wait_while_authorized)
             return 0
-        result = collector.run(force_aggregates=args.command == "backfill")
+        result = (
+            cycle() if unattended else collector.run(force_aggregates=args.command != "collect")
+        )
         return 0 if result.status in ("success", "skipped") else 1
     finally:
         client.close()
         engine.dispose()
+
+
+def _copy_database(args: argparse.Namespace, settings: DatabaseSettings) -> int:
+    url = settings.database_url if args.command == "backup" else settings.restore_database_url
+    if url is None:
+        print("RESTORE_DATABASE_URL is not set", file=sys.stderr)
+        return 2
+    engine = make_engine(url.get_secret_value())
+    try:
+        if args.command == "backup":
+            report = {"written": str(create_backup(engine, args.folder, datetime.now(UTC)))}
+        else:
+            report = restore_backup(engine, args.manifest)
+    except (BackupError, OSError, SQLAlchemyError) as exc:
+        # Database errors can quote rows, so only their type is shown.
+        problem = exc if isinstance(exc, BackupError) else type(exc).__name__
+        print(f"{args.command} failed: {problem}", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
+    print(json.dumps(report, indent=2))
+    return 0
 
 
 def _search(name: str, platform: str) -> int:

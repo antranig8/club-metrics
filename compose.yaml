@@ -1,5 +1,6 @@
 # `docker compose up -d db` starts only the database, for local development.
-# `docker compose up -d` also builds and runs the collector, configured by .env.
+# `docker compose --profile collector up -d --build` also runs the collector, configured by
+# .env. It refuses to start until UNATTENDED_UNTIL authorizes it. See docs/operations.md.
 services:
   db:
     image: postgres:16
@@ -18,6 +19,7 @@ services:
     restart: unless-stopped
 
   worker:
+    profiles: [collector]
     build: .
     env_file: .env
     environment:

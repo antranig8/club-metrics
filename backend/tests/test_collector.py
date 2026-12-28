@@ -326,7 +326,7 @@ def test_two_tracked_clubs_share_one_match(collector, engine, ea, settings, db):
 
 
 def test_only_one_worker_collects_at_a_time(collector, engine, ea, settings, db):
-    with advisory_lock(engine, f"club-metrics:{club_key(settings)}") as acquired:
+    with advisory_lock(engine, f"club-metrics:{club_key(settings)}", 60) as acquired:
         assert acquired
         assert collector.run().status == "skipped"
     assert ea.requests == []

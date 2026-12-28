@@ -3,12 +3,13 @@
 A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and progression
 into PostgreSQL. Further commands classify the stored matches, report what they can support
 and test what EA's statistics mean. Nothing scores or ranks players yet. Local backfill and
-repeat collection worked for the intended club. Continuous hosted collection remains
-untested.
+repeat collection worked for the intended club. Scheduled operation is prepared and tested
+locally. It is not hosted or activated.
 
 | For | Read |
 |---|---|
 | Design, constraints and roadmap | [Architecture](ARCHITECTURE.md) |
+| Scheduling, hosting, EA access, monitoring, backups | [Operations](docs/operations.md) |
 | Test evidence, fixes and launch decisions | [Phase 1 review](docs/phase-1.md) |
 | Every statistic, its status and its limits | [Statistical inventory](docs/data-inventory.md) |
 | Confirming statistics during your own matches | [In-game procedure](docs/in-game-validation.md) |
@@ -23,6 +24,7 @@ untested.
 
 ## Local setup
 
+Review [EA access](docs/operations.md#ea-access) before any live command, including search.
 Run from the repository root with [uv](https://docs.astral.sh/uv/), Python 3.12+ and
 PostgreSQL. The examples use Docker Compose for PostgreSQL 16. Skip the Docker commands
 if using your own database. Skip the copy step if you already have a private `.env`.
@@ -44,9 +46,9 @@ uv run club-metrics backfill
 uv run club-metrics status
 ```
 
-Run `uv run club-metrics worker` for continuous polling. To run both containers instead,
-use `docker compose up -d --build`. The worker container migrates on startup and uses the
-Compose database regardless of the host URL in `.env`. The named volume persists across
+Collection without a person starting it needs approval and `UNATTENDED_UNTIL`. See
+[operations](docs/operations.md). The optional worker container migrates on startup and uses
+the Compose database regardless of the host URL in `.env`. The named volume persists across
 restarts. The example credentials are for local development only.
 
 ## CLI
@@ -57,16 +59,17 @@ All commands use `uv run club-metrics` followed by a command below.
 |---|---|
 | `search NAME [--platform P]` | Discover current-season IDs by name. Defaults to `common-gen5` independently of `.env`. |
 | `backfill` | Poll all categories and force all snapshots. EA only exposes a recent window. |
-| `collect` | Poll once, including aggregates when due. |
-| `worker` | Repeat cycles, with backoff on refusals or rate limits. |
-| `status` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps and unresolved rejections. |
+| `collect [--unattended]` | Poll once, including aggregates when due. Schedulers add the option, which requires `UNATTENDED_UNTIL`. |
+| `worker` | Repeat cycles, with backoff on refusals or rate limits. Requires `UNATTENDED_UNTIL`. |
+| `backup FOLDER` / `restore MANIFEST` | Copy the database, and prove the copy by [restoring it](docs/operations.md#backup-and-restore) into the empty `RESTORE_DATABASE_URL`. |
+| `status [--strict]` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps, league matches missing from the archive, unresolved rejections and [what needs attention](docs/operations.md#knowing-when-something-is-wrong). |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
 | `classify` | Classify stored matches offline after collection or baseline changes. Appends changes to conclusions, evidence or rule version. |
 | `validate [--template FILE [--match ID] [--statistics NAME ...]]` | Compare stored rows and recorded screens privately. With `--template`, write a blank form for one match, optionally limited to selected fields. |
 | `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the evidence policy](backend/app/judging/policy.toml) or your own copy. |
 
-`collect` and `backfill` exit 1 for failed or partial cycles. An overlapping run skips
-and exits 0. A missing leaderboard entry is recorded as `not_found` and can coexist with
+`collect` and `backfill` exit 1 for failed or partial cycles, and while a pause that EA
+imposed lasts. An overlapping run skips and exits 0. Unauthorized unattended collection exits 3. A missing leaderboard entry is recorded as `not_found` and can coexist with
 a successful run.
 
 Run `classify` before reading `evidence`. The report withholds stale conclusions and
@@ -76,7 +79,8 @@ Neither inferred phases nor post-match ratings establish what was known at kicko
 Keep both the input and policy fingerprints with private exports.
 
 **Health measures match freshness.** `status` exits 1 if there has never been a successful
-match sync or the last one is older than three poll intervals. A recent sync can coexist
+match sync or the last one is older than three poll intervals. With `--strict` it also exits 1
+for anything listed under `attention`. A recent sync can coexist
 with a later failure, missing snapshots, old gaps or field warnings. Inspect these separately.
 
 ### In-game observations
@@ -113,6 +117,10 @@ Environment variables override `.env`. See [the example](.env.example) for all d
 | `EA_PLATFORM` / `EA_GAME_EDITION` | `common-gen5` / `fc27`. Edition is a local label. |
 | `POLL_INTERVAL_SECONDS` | 300, minimum 60. EA responses can be cached. |
 | `AGGREGATE_INTERVAL_SECONDS` | 3600, minimum 300. Controls club verification, member totals and playoff history. |
+| `CYCLE_BUDGET_SECONDS` | 240. No request starts later than this into a cycle. |
+| `UNATTENDED_UNTIL` | Unset. `worker` and `collect --unattended` refuse to run unless this time, with an offset, is in the future. |
+| `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. |
+| `RESTORE_DATABASE_URL` / `PG_BIN` | Empty target for `restore`, and the folder of PostgreSQL's client programs if not on the path. |
 | `LOG_LEVEL` | `INFO` |
 
 Stop the worker before an edition rollover. EA's URL omits the edition, so collection could
@@ -132,6 +140,9 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 ```
+
+Backup tests also need `pg_dump` and a user allowed to create databases. They remove only the
+databases they create.
 
 In PowerShell use `$env:TEST_DATABASE_URL = 'postgresql://clubmetrics:clubmetrics@localhost:5432/clubmetrics_test'`.
 The optional live check reads `EA_LIVE_CLUB_ID` and `EA_PLATFORM` from the process environment.

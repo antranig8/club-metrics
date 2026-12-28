@@ -5,23 +5,11 @@ import threading
 import time
 from collections.abc import Callable
 
-from app.ingestion.collector import CycleResult
+import httpx
+
+from app.ingestion.collector import Collector, CycleResult, next_delay
 
 log = logging.getLogger(__name__)
-
-MAX_BACKOFF_SECONDS = 3600
-
-
-def next_delay(poll_interval: int, result: CycleResult | None, blocked_streak: int) -> float:
-    """Normally the poll interval; doubled for each consecutive cycle in which EA blocked us."""
-    delay = float(poll_interval)
-    if blocked_streak:
-        # Bound the exponent too: an indefinitely blocked worker must never overflow.
-        cap = max(MAX_BACKOFF_SECONDS, poll_interval)
-        delay = min(poll_interval * 2 ** min(blocked_streak, cap.bit_length()), cap)
-    if result is not None and result.retry_after:
-        delay = max(delay, result.retry_after)
-    return delay
 
 
 def wait_for_stop(stop: threading.Event, seconds: float) -> bool:
@@ -33,6 +21,25 @@ def wait_for_stop(stop: threading.Event, seconds: float) -> bool:
     while not stop.is_set() and (remaining := deadline - time.monotonic()) > 0:
         stop.wait(min(remaining, 1.0))
     return stop.is_set()
+
+
+def unattended_cycle(
+    collector: Collector,
+    heartbeat_url: str | None,
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> CycleResult:
+    """One cycle nobody is watching. An outside monitor notices when the heartbeats stop,
+    which also covers a scheduler that never starts us. Nothing but the request is sent."""
+    result = collector.run(unattended=True)
+    if result.matches_synced and heartbeat_url:
+        try:
+            with httpx.Client(transport=transport, timeout=10) as http:
+                http.get(heartbeat_url).raise_for_status()
+        except httpx.HTTPError as exc:
+            # The type only: the address is a secret.
+            log.warning("heartbeat failed: %s", type(exc).__name__)
+    return result
 
 
 def run_worker(

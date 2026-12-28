@@ -1,24 +1,50 @@
 """Runtime configuration, read from environment variables or a local .env file."""
 
-from pydantic import Field, SecretStr, field_validator
+from datetime import datetime
+
+from pydantic import AwareDatetime, Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import make_url
+from sqlalchemy.exc import ArgumentError
 
 
 class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     database_url: SecretStr
+    # An empty database. `restore` fills it and refuses any other.
+    restore_database_url: SecretStr | None = None
 
-    @field_validator("database_url")
+    @field_validator("database_url", "restore_database_url")
     @classmethod
-    def _use_psycopg_driver(cls, value: SecretStr) -> SecretStr:
+    def _use_psycopg_driver(cls, value: SecretStr | None) -> SecretStr | None:
         """Accept the driverless URLs that hosting providers hand out."""
+        if value is None:
+            return None
         url = value.get_secret_value()
         for prefix in ("postgres://", "postgresql://"):
             if url.startswith(prefix):
                 url = "postgresql+psycopg://" + url.removeprefix(prefix)
         if not url.startswith("postgresql+psycopg://"):
-            raise ValueError("DATABASE_URL must be a PostgreSQL URL")
+            raise ValueError("must be a PostgreSQL URL")
+        try:
+            parsed = make_url(url)
+        except (ArgumentError, ValueError):
+            raise ValueError("must be a valid PostgreSQL URL") from None
+        # The collection lock belongs to a session. Transaction pooling hands the session to
+        # someone else after each statement, so two collectors could both believe they hold it.
+        if {
+            "host",
+            "hostaddr",
+            "port",
+            "service",
+            "dbname",
+            "user",
+            "password",
+        } & parsed.query.keys():
+            raise ValueError("specify the connection target only in the URL authority and path")
+        if "-pooler." in (parsed.host or "").lower() or parsed.port == 6543:
+            raise ValueError("needs a direct or session connection, not a transaction pooler")
         return SecretStr(url)
 
 
@@ -31,3 +57,13 @@ class Settings(DatabaseSettings):
     poll_interval_seconds: int = Field(default=300, ge=60)
     aggregate_interval_seconds: int = Field(default=3600, ge=300)
     log_level: str = "INFO"
+    # Collection without a person starting it is refused unless this lies in the future. It
+    # records the owner's approval, ends a trial and stops before EA moves to a new edition.
+    unattended_until: AwareDatetime | None = None
+    # No request starts after this. Hosts stop a run without warning, commonly after 300 seconds.
+    cycle_budget_seconds: int = Field(default=240, ge=60, le=900)
+    # Requested after each successful unattended sync. The monitor alerts when it stops hearing.
+    heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
+
+    def allows_unattended(self, now: datetime) -> bool:
+        return self.unattended_until is not None and now < self.unattended_until
