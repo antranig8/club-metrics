@@ -1,7 +1,9 @@
+import { useEffect, useRef } from "react";
 import { type Schema, useApi } from "./api";
 import goldball from "./art/goldball.webp";
 import rock from "./art/rock.webp";
 import { css, Figures, Load, Section, Shirt } from "./parts";
+import { monthsBetween } from "./text";
 
 /** Approved policy in plain words. docs/judging-methodology.md decides, this only explains. */
 const PRINCIPLES = [
@@ -20,7 +22,21 @@ const NEEDED = [
   ["Enough evidence", "If the leaders cannot be told apart reliably, there is no update that month."],
 ] as const;
 
-export function BallonDor() {
+/** The planned year. Its first and last day are still the owner's to decide. */
+const MONTHS = monthsBetween("2026-12-01T00:00", "2027-08-01T00:00").map((m) => ({ ...m, short: m.long.slice(0, 3) }));
+const PLACES = Array.from({ length: 10 }, (_, i) => i + 1);
+
+export function BallonDor({ query }: { query: URLSearchParams }) {
+  const now = new Date();
+  const latest = Math.max(0, MONTHS.findLastIndex((m) => new Date(m.start) <= now));
+  const asked = MONTHS.findIndex((m) => m.key === query.get("month"));
+  const chosen = asked < 0 ? latest : asked;
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Keeps the chosen month in sight where the strip scrolls sideways.
+    const at = strip.current?.children[chosen] as HTMLElement | undefined;
+    if (at) strip.current!.scrollLeft = at.offsetLeft - strip.current!.offsetLeft - (strip.current!.clientWidth - at.clientWidth) / 2;
+  }, [chosen]);
   const overview = useApi<Schema["Overview"]>("/api/overview");
   const squad = useApi<Schema["SquadMember"][]>("/api/squad");
   return (
@@ -30,20 +46,48 @@ export function BallonDor() {
         <img className="rock" src={rock} alt="" />
         <div className="wrap">
           <h1 tabIndex={-1}>Ballon d’Or monthly rankings</h1>
-          <div className="big gilt">FC 27</div>
-          <p>One award for the whole game year, planned for August or September 2027.</p>
-          <div className="plate reason">
-            <h2>No standings yet</h2>
-            <p>
-              The scoring rules are not approved, so nobody is ranked. Once they are, the standings
-              will be updated every month, and the top place is called Leader until the award is final.
-            </p>
+          <div className="titled">
+            <div className="big gilt">{MONTHS[chosen]!.long}</div>
+            <nav className="steps" aria-label="Previous and next month">
+              <Step to={chosen - 1} label="Previous month" path="M11.5 3 5.5 9l6 6" />
+              <Step to={chosen + 1} label="Next month" path="m6.5 3 6 6-6 6" />
+            </nav>
           </div>
+          <p>One award for the whole FC 27 year, planned for August or September 2027.</p>
+          <nav className="months" aria-label="Month" ref={strip}>
+            {MONTHS.map((m, i) => (
+              <a key={m.key} href={`#/ballon-dor?month=${m.key}`} aria-current={i === chosen ? "true" : undefined} aria-label={`${m.long}, ${i > latest ? "upcoming" : "no standings"}`}>
+                {m.short}
+                <small>{i > latest ? "Upcoming" : "No standings"}</small>
+              </a>
+            ))}
+          </nav>
+          <div className="unstarted">
+            <h2>Standings haven’t started</h2>
+            <p>The scoring rules are not approved, so nobody is ranked. Every place below is empty on purpose.</p>
+          </div>
+          <Board months={MONTHS.slice(Math.max(0, chosen - 5), Math.max(6, chosen + 1))} />
           <Load from={squad}>{(found) => <Squad of={found} />}</Load>
         </div>
       </section>
       <div className="band pale">
         <div className="wrap stack">
+          <Section
+            title="Standings through the year"
+            note="Once the rules are approved, every monthly update adds a point to each player’s line. The dates of the season are not final."
+          >
+            <EmptyChart chosen={chosen} />
+          </Section>
+          <Section title="Leader after each month" note="The top place is called Leader until the award is final.">
+            <ul className="leads">
+              {MONTHS.map((m, i) => (
+                <li key={m.key} className="plate lead-card">
+                  <div className="se">{m.long}</div>
+                  <h3 className="se">{i > latest ? "Upcoming" : "Not released"}</h3>
+                </li>
+              ))}
+            </ul>
+          </Section>
           <Section title="How it will be judged">
             <Points of={PRINCIPLES} />
           </Section>
@@ -61,6 +105,56 @@ export function BallonDor() {
         </div>
       </div>
     </>
+  );
+}
+
+function Step({ to, label, path }: { to: number; label: string; path: string }) {
+  const month = MONTHS[to];
+  return (
+    <a href={month && `#/ballon-dor?month=${month.key}`} aria-label={label} aria-disabled={month ? undefined : true} role={month ? undefined : "link"}>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d={path} />
+      </svg>
+    </a>
+  );
+}
+
+/** The approved board with every place empty. It must never receive a player before scoring is approved. */
+function Board({ months }: { months: typeof MONTHS }) {
+  return (
+    <div className="lineup">
+      <div className="vert gilt" aria-hidden="true">RANKING</div>
+      <ol className="plates board">
+        {PLACES.map((place) => (
+          <li key={place} className={`plate place p${place}`}>
+            <div className="cut"><Shirt name="" /></div>
+            <div className="num se" aria-hidden="true">{place}</div>
+            <div>
+              {place === 1 && <b>Leader</b>}
+              <div className="nm">To be decided</div>
+            </div>
+            {place > 3 && (
+              <div className="trail" aria-hidden="true">
+                {months.map((m) => <span key={m.key}>{m.short}<i className="se">–</i></span>)}
+              </div>
+            )}
+            <span className="move" aria-hidden="true">–</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function EmptyChart({ chosen }: { chosen: number }) {
+  return (
+    <div className="chart" role="img" aria-label="An empty chart with ten places for each month. No standings have been released.">
+      <div className="axis">{PLACES.map((place) => <span key={place} className="se">{place}</span>)}</div>
+      <div className="plot">
+        {MONTHS.map((m, i) => <span key={m.key} className={i === chosen ? "on" : undefined}>{m.short}</span>)}
+        <p className="se">No standings yet</p>
+      </div>
+    </div>
   );
 }
 

@@ -6,7 +6,7 @@ people and judges nobody. The owner approved [showing it publicly](deployment.md
 
 | Shows | Never shows |
 |---|---|
-| What the Ballon d'Or is, its approved principles, why there are no standings yet, and EA's current member list on equal plates, without anything they did | An order of merit, a contender or a hint of either |
+| What the Ballon d'Or is, its approved principles, why there are no standings yet, the approved board with every place empty, and EA's current member list on equal plates, without anything they did | An order of merit, a contender or a hint of either |
 | Freshness, gaps, league matches EA counted and we lack, rejected matches | Scores, rankings, awards or provisional leaders |
 | Match history with the certainty of each classification, and corrections | Totals, averages or rates of a player's statistics, or side-by-side comparisons |
 | Both EA sources for each statistic of our players, per match | Sorting by a statistic, "best" marks, colors for good and bad |

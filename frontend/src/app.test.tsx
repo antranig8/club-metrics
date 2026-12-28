@@ -224,13 +224,23 @@ test("the Ballon d'Or page shows the current squad and ranks nobody", async () =
   answers["/api/overview"] = overview;
   answers["/api/squad"] = [{ id: "7", name: "Cy" }, { id: null, name: "Bo" }] satisfies Schema["SquadMember"][];
   open("#/ballon-dor");
-  expect(await screen.findByRole("heading", { name: "No standings yet" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Standings haven’t started" })).toBeTruthy();
   await screen.findByText("Playoff");
   expect(asked).toEqual(["/api/session", "/api/overview", "/api/squad"]);
   // The order given, a name and nothing else on each plate.
   expect([...document.querySelectorAll(".person")].map((p) => p.textContent)).toEqual(["CyCy", "BoBo"]);
   // Without a stored match there is no page to open.
   expect([...document.querySelectorAll(".person")].map((p) => p.getAttribute("href"))).toEqual(["#/players/7", null]);
-  expect(document.querySelector("ol")).toBeNull();
-  expect(screen.queryByText(/Rank 1|winner/i)).toBeNull();
+  // Ten empty places. No name may ever reach the board, the chart or the monthly cards.
+  const places = [...document.querySelectorAll(".board > li")];
+  expect(places.map((p) => p.querySelector(".num")!.textContent)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  expect(places.every((p) => p.querySelector(".nm")!.textContent === "To be decided")).toBe(true);
+  for (const part of [".board", ".chart", ".leads"]) {
+    expect(document.querySelector(part)!.textContent).not.toMatch(/Cy|Bo/);
+  }
+  expect(document.querySelectorAll(".lead-card")).toHaveLength(9);
+  expect(screen.queryByText(/winner/i)).toBeNull();
+  location.hash = "#/ballon-dor?month=2027-08";
+  await vi.waitFor(() => expect(document.querySelector(".big")!.textContent).toBe("August 2027"));
+  expect(screen.getByRole("link", { name: "Next month" }).getAttribute("href")).toBeNull();
 });
