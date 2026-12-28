@@ -97,6 +97,29 @@ Alert separately on strict status and quota headroom. A heartbeat proves match s
 Use the **direct** Neon address or Supabase's session pooler on port 5432. Known transaction
 pooler addresses are rejected. Verify session affinity independently.
 
+### Prepare Neon
+
+The owner chose Neon as the intended database host on 2026-12-27. That does not approve
+uploading private club data or collecting unattended. Validate with synthetic data only.
+
+| File, ignored by Git | Holds | Used for |
+|---|---|---|
+| `.env` | The local database | Manual collection. Do not point it at Neon before private data is approved there. |
+| `.env.neon-test` | `TEST_DATABASE_URL` for `clubmetrics_test` on a disposable Neon branch | The test suite |
+| `.env.neon` | `DATABASE_URL` for the default branch | Migrations |
+
+Copy each address from the Neon console with connection pooling off. A new Neon branch copies the
+roles and passwords of its parent, so treat the test address as if it opened production too.
+Variables loaded with `--env-file` take precedence over `.env`.
+
+```sh
+uv run --env-file .env.neon-test --extra app pytest
+uv run --env-file .env.neon alembic upgrade head
+```
+
+The project runs PostgreSQL 18, so its backups need version 18 client programs. Keep its Data API
+off and its compute fixed at 0.25. The [reader's password](private-app.md#run-it) is set differently.
+
 ## How a scheduled run behaves
 
 `club-metrics collect --unattended` runs one cycle and exits. Set `POLL_INTERVAL_SECONDS` to the
@@ -181,6 +204,12 @@ repository. Nothing deletes old ones.
 
 ## Tested and untested
 
+On 2026-12-27 the suite ran from the owner's computer against a Neon branch with PostgreSQL 18.7,
+0.25 compute and synthetic data. Migrations, the session lock, its expiry and the reader role
+work there. Three tests first failed because they assumed weak passwords, a superuser and a database
+within a second's reach. They passed once corrected. Backup and restore were skipped there. CI covers
+them on PostgreSQL 16 and 18. The default branch was then migrated to `0003` and holds no rows.
+
 Tested on synthetic data with PostgreSQL 16: refusals across processes, repeated and killed runs,
 lock expiry, slow answers, backup during collection, identical restore and continued collection. A
 rehearsal ran three days at 30 minutes with late, missing and failing runs. For that one seed it
@@ -189,5 +218,6 @@ lost. The simulated counter was prompt and exact. This cannot establish detectio
 resets, counter lag, loss before a settled baseline or other categories. The tests simulate
 process interruption and use real PostgreSQL session expiry, without killing a hosted worker.
 
-Untested: any hosted environment, network path, scheduler or real alert, the estimates above, and
+Untested: a hosted collector, its network path, a scheduler or real alert, backup and restore of
+Neon itself, waking a suspended database during collection, the estimates above, and
 EA's counter behavior over a full season.

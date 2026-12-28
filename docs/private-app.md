@@ -28,6 +28,11 @@ psql -X -v ON_ERROR_STOP=1 -1 -f scripts/reader_role.sql -d "$DATABASE_URL"
 psql -X -d "$DATABASE_URL" -c '\password clubmetrics_reader'
 ```
 
+Neon refuses `\password`, because it accepts only plaintext passwords and `\password` sends a hash.
+There, use `alter role clubmetrics_reader password '...'` over TLS with a long generated password,
+and keep it out of saved query history. Create the role with the script, not in the Neon console.
+Roles made in the console join an administrative group, which the application rejects.
+
 Set `APP_DATABASE_URL` to that role in `.env`. Use the same club, platform, edition and
 poll interval as the collector. For a private trial, build and run from the repository root.
 
