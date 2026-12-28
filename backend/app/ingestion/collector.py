@@ -348,7 +348,8 @@ class Collector:
         with self._sessions() as session:
             club = session.scalar(find)
         # A stored name that is not the intended one is checked again before anything else.
-        if club and is_intended(club.name) and not force and not self._due(club.verified_at):
+        mismatch = club is not None and not is_intended(club.name)
+        if club and not mismatch and not force and not self._due(club.verified_at):
             return club
 
         def verify(outcome: dict[str, Any]) -> None:
@@ -368,8 +369,9 @@ class Collector:
                 )
 
         self._step(result, "clubs/info", verify)
-        if result.endpoint_results["clubs/info"]["status"] == "suspect":
-            return None  # The wrong club gets no further request.
+        status = result.endpoint_results["clubs/info"]["status"]
+        if status == "suspect" or (mismatch and status != "ok"):
+            return None  # What is, or may still be, the wrong club gets no further request.
         with self._sessions() as session:
             return session.scalar(find)
 

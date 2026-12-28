@@ -193,7 +193,7 @@ def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
     clock.now += timedelta(days=1)
     collector.run()
     # Mia left. Bea and newcomer have no stored match, so there is no page to open.
-    assert get(browse(), "/api/squad") == {
+    assert get(browse(), "/api/roster") == {
         "members": [
             {"name": "adam", "id": "502"},
             {"name": "Bea", "id": None},
@@ -202,11 +202,23 @@ def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
         ],
         "some_placed_last": False,
     }
-    placed = get(browse(app_squad_last="bea, adam, nobody", app_hidden_players="501"), "/api/squad")
+    placed = get(
+        browse(app_squad_last="bea, adam, nobody", app_hidden_players="501"), "/api/roster"
+    )
     assert [p["name"] for p in placed["members"]] == ["newcomer", "Bea", "adam"]
     assert placed["some_placed_last"] is True
     unseen = browse(app_hidden_players="newcomer")
-    assert "newcomer" not in unseen.get("/api/squad").text
+    assert "newcomer" not in unseen.get("/api/roster").text
+
+
+def test_a_page_opened_before_the_roster_existed_gets_the_same_people(browse, archive, play, clock):
+    """Such a page reads a list. It must neither break nor see anyone who is hidden by now."""
+    play(members=["Zelda", "adam", "Mia"])
+    client = browse(app_hidden_players="502", app_informed_at=clock.now, app_squad_last="mia")
+    play(members=["Zelda", "adam", "Mia", "Newcomer"])
+    old = get(client, "/api/squad")
+    assert isinstance(old, list) and [p["name"] for p in old] == ["Zelda", "Mia"]
+    assert old == get(client, "/api/roster")["members"]
 
 
 # --- The evidence hold -------------------------------------------------------------------
@@ -266,7 +278,8 @@ def test_matches_that_can_still_test_the_catalogue_are_held_by_default(
 
 
 def everything(client):
-    paths = ["/api/overview", "/api/matches", "/api/players", "/api/squad", "/api/statistics"]
+    paths = ["/api/overview", "/api/matches", "/api/players", "/api/statistics"]
+    paths += ["/api/roster", "/api/squad"]
     paths += [f"/api/matches/900000{n}" for n in (1, 2, 3)]
     paths += [f"/api/players/{n}" for n in ("501", "502", "503")]
     return {path: client.get(path).text for path in paths}
@@ -297,7 +310,7 @@ def play(collector, ea, engine, settings, clock):
 
 
 def names(client):
-    return [p["name"] for p in get(client, "/api/squad")["members"]]
+    return [p["name"] for p in get(client, "/api/roster")["members"]]
 
 
 @pytest.mark.parametrize("entry", ["New One", "new  one", " NEW ONE ", "\uff2eew One"])
@@ -347,7 +360,7 @@ def test_a_withdrawn_name_that_others_use_is_not_shown_for_anyone(browse, archiv
 def test_a_name_that_could_be_two_people_links_to_neither(browse, archive, play):
     play(match(4, players={"888": player("ADAM")}), members=["adam", "Zelda", "Mia", "mia"])
     client = browse()
-    squad = {(p["name"], p["id"]) for p in get(client, "/api/squad")["members"]}
+    squad = {(p["name"], p["id"]) for p in get(client, "/api/roster")["members"]}
     assert squad == {("adam", None), ("Zelda", "501"), ("Mia", None), ("mia", None)}
     assert {p["id"]: p["current_member"] for p in get(client, "/api/players")} == {
         "501": True, "502": None, "503": None, "888": None,
@@ -357,7 +370,7 @@ def test_a_name_that_could_be_two_people_links_to_neither(browse, archive, play)
 def test_an_outdated_list_does_not_link_an_abandoned_name(browse, archive, play):
     play(members=["Zelda", "adam"])
     play(match(4, players={"502": player("Fresh")}))
-    assert get(browse(), "/api/squad")["members"] == [
+    assert get(browse(), "/api/roster")["members"] == [
         {"name": "adam", "id": None},
         {"name": "Zelda", "id": "501"},
     ]
@@ -382,6 +395,92 @@ def test_nobody_is_shown_before_they_were_told(browse, archive, play, clock):
     # After telling them, the owner moves the time forward.
     client = browse(app_informed_at=clock.now)
     assert "Newcomer" in names(client) and get(client, "/api/players/777")
+
+
+def later(number, clock, players):
+    """A match an hour from now. `play` collects a day from now."""
+    return match(number, players=players) | {"timestamp": int(clock.now.timestamp()) + 3600}
+
+
+def assert_unseen(client, ea_id, *words):
+    """On no page, whether by ID or by name, and only counted where they played."""
+    get(client, f"/api/players/{ea_id}", 404)
+    for path, page in everything(client).items():
+        assert f'"{ea_id}"' not in page, path
+        assert not any(word.casefold() in page.casefold() for word in words), path
+
+
+def test_a_newcomer_who_takes_an_informed_name_stays_hidden(browse, archive, play, clock):
+    play(members=["Zelda", "adam", "Quill"])
+    client = browse(app_informed_at=clock.now)
+    play(later(5, clock, {"777": player("Guest")}), members=["Zelda", "adam", "Quill", "Guest"])
+    assert_unseen(client, "777", "Guest")
+    assert names(client) == ["adam", "Quill", "Zelda"]
+    # Their next name is one that was told. That says nothing about them.
+    play(later(6, clock, {"777": player("QUILL")}), members=["Zelda", "adam", "Quill"])
+    assert_unseen(client, "777", "Guest", "Quill")
+    assert names(client) == ["adam", "Zelda"]
+    detail = get(client, "/api/matches/9000006")
+    assert detail["appearances"] == [] and detail["match"]["people"] is None
+    assert detail["match"]["evidence"]["withdrawn"] == 1
+    # Even if EA corrects their first match, the replaced payload remembers.
+    play(
+        match(5, players={"777": player("Quill")})
+        | {"timestamp": later(5, clock, {})["timestamp"] - 2 * 86400}
+    )
+    assert_unseen(client, "777", "Guest", "Quill")
+    # Only the owner's confirmation releases them.
+    told = browse(app_informed_at=clock.now)
+    assert get(told, "/api/players/777")["player"]["name"].casefold() == "quill"
+    assert "Quill" in names(told)
+
+
+@pytest.mark.parametrize("when", ["at the notice", "with the first match", "afterwards"])
+def test_a_name_that_two_members_share_proves_no_notice(browse, archive, play, clock, when):
+    one, two = ["Zelda", "adam", "Quill"], ["Zelda", "adam", "Quill", "\uff31UILL"]
+    play(members=two if when == "at the notice" else one)
+    client = browse(app_informed_at=clock.now)
+    play(
+        later(5, clock, {"777": player("Quill")}),
+        members=two if when == "with the first match" else one,
+    )
+    if when == "afterwards":
+        assert get(client, "/api/players/777")  # Unique so far.
+        play(members=two)
+    assert_unseen(client, "777", "Quill", "\uff31UILL")
+    assert names(client) == ["adam", "Zelda"]
+    # One of the two leaves. Nobody can tell which, so nothing changes.
+    play(members=one)
+    assert_unseen(client, "777", "Quill")
+    told = browse(app_informed_at=clock.now)
+    assert get(told, "/api/players/777") and names(told) == ["adam", "Quill", "Zelda"]
+
+
+def test_a_newcomer_who_shares_a_known_name_hides_it_from_the_list_only(
+    browse, archive, play, clock
+):
+    play(members=["Zelda", "adam"])
+    client = browse(app_informed_at=clock.now)
+    unlisted = browse(app_informed_at=datetime(2026, 11, 30, 12, tzinfo=UTC))  # Before any list.
+    play(members=["Zelda", "adam", "ADAM"])
+    for site in (client, unlisted):
+        assert names(site) == ["Zelda"]
+        # Their own page rests on their ID and on matches from before the notice.
+        page = get(site, "/api/players/502")["player"]
+        assert (page["name"], page["current_member"]) == ("adam", None)
+
+
+def test_a_name_that_was_given_up_or_left_the_list_is_not_covered(browse, archive, play, clock):
+    play(members=["Zelda", "adam", "Quill"])
+    client = browse(app_informed_at=clock.now)
+    # adam is Fresh now and listed as such, so whoever is called adam next is somebody else.
+    play(later(5, clock, {"502": player("Fresh")}), members=["Zelda", "adam", "Quill"])
+    assert names(client) == ["adam", "Quill", "Zelda"]  # The list lags behind the match.
+    play(members=["Zelda", "Fresh", "adam"])
+    assert names(client) == ["Fresh", "Zelda"]
+    # Quill left meanwhile. Someone of that name may be another person.
+    play(later(6, clock, {"777": player("Quill")}), members=["Zelda", "Fresh", "Quill"])
+    assert_unseen(client, "777", "Quill")
 
 
 def test_a_withdrawal_that_matches_nobody_is_logged_without_the_name(browse, archive, caplog):

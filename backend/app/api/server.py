@@ -180,9 +180,15 @@ def create_app(
     def players() -> list[schemas.PlayerSummary]:
         return archive.players()
 
-    @individuals.get("/squad")
-    def squad() -> schemas.Squad:
+    @individuals.get("/roster")
+    def roster() -> schemas.Squad:
         return archive.squad()
+
+    @individuals.get("/squad")
+    def squad() -> list[schemas.SquadMember]:
+        """The same people without the note on their order. Pages that were open before /roster
+        existed still ask here and cannot read anything but a list."""
+        return archive.squad().members
 
     @individuals.get("/players/{player_id}")
     def player(player_id: str, offset: Offset = 0, limit: Limit = 25) -> schemas.PlayerProfile:

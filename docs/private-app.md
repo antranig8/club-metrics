@@ -133,7 +133,12 @@ uses it.
 - **Notice first.** With `APP_INFORMED_AT`, someone who joins later is counted as "not shown" until
   the owner has told them and moved the time forward. A new gamertag of someone without a match
   counts as a new person.
-- **Limits.** Someone who withdrew by name and was renamed before their first match can only be caught
+- **What proves notice.** Playing before that moment, or a first match under a name that was on the
+  list then and has meant one member ever since. A name taken later proves nothing. If two members
+  share a name at the notice or afterwards, or it leaves the list and returns, that name is withheld
+  until the time is moved. Two members who still share it then stay off the squad, and each is
+  shown by ID once they have played.
+- **Limits.** If a gamertag changes hands between two collections, nothing in EA's data shows it. Someone who withdrew by name and was renamed before their first match can only be caught
   by `APP_INFORMED_AT`. Original rows, backups, browser history, copies and other people's
   recollection remain.
 

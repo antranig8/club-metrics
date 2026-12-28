@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Roster */
+        get: operations["roster_api_roster_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/squad": {
         parameters: {
             query?: never;
@@ -96,7 +113,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Squad */
+        /**
+         * Squad
+         * @description The same people without the note on their order. Pages that were open before /roster
+         *     existed still ask here and cannot read anything but a list.
+         */
         get: operations["squad_api_squad_get"];
         put?: never;
         post?: never;
@@ -689,7 +710,7 @@ export interface operations {
             };
         };
     };
-    squad_api_squad_get: {
+    roster_api_roster_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -705,6 +726,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Squad"];
+                };
+            };
+        };
+    };
+    squad_api_squad_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadMember"][];
                 };
             };
         };
