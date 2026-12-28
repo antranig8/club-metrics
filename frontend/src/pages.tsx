@@ -29,10 +29,7 @@ export function Overview() {
               {count(records.reduce((n, r) => n + r.matches, 0), "match", "matches")} stored.{" "}
               {coverage.last_sync
                 ? `Last complete sync ${time(coverage.last_sync)}.`
-                : "Never synced completely."}{" "}
-              {coverage.unattended_authorized
-                ? "Unattended collection is authorized locally. Schedule status is unknown."
-                : "Unattended collection is disabled in this configuration."}
+                : "Never synced completely."}
             </p>
             {coverage.attention.length > 0 && (
               <ul className="notice" aria-label="Needs attention">

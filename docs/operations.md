@@ -47,8 +47,8 @@ A request to EA can be this short:
 
 > I run a private, non-commercial history of my own Pro Clubs team's matches. May I read my
 > club's results and member totals from the endpoints behind your public Clubs page with
-> a fixed User-Agent every hour? A cycle typically needs 5 to 19 requests and could
-> make up to 57 attempts with retries. I would stop on request and follow any limits.
+> a fixed User-Agent every hour? A cycle typically needs 5 to 9 requests and could
+> make up to 27 attempts with retries. I would stop on request and follow any limits.
 
 ## Hosting
 
@@ -94,7 +94,7 @@ no adapter is needed. Migrate separately, and verify the chosen runtime's limits
 [Hobby Functions](https://vercel.com/docs/functions/limitations) have a 300-second ceiling.
 The request budget cannot bound a streaming response, DB stalls, cold start or shutdown.
 Rehearse those and missed or duplicated deliveries using synthetic data before any trial.
-Measure actual lateness, including a 45-minute nominal gap between consecutive starts.
+Measure actual lateness and the longest gap between consecutive starts.
 Alert separately on strict status and quota headroom. A heartbeat proves match sync only.
 
 Use the **direct** Neon address or Supabase's session pooler on port 5432. Known transaction
@@ -133,15 +133,18 @@ off and its compute fixed at 0.25. The [reader's password](private-app.md#run-it
 
 ## How a scheduled run behaves
 
-`club-metrics collect --unattended` runs one cycle and exits. Set `POLL_INTERVAL_SECONDS` to the
-schedule's interval, because freshness and backoff are measured against it.
+`club-metrics collect --unattended --classify` runs one cycle, classifies what it stored and exits.
+Set `POLL_INTERVAL_SECONDS` to the schedule's interval, because freshness, backoff and the handling of
+repeated deliveries are measured against it.
 
 | Situation | Response |
 |---|---|
 | `UNATTENDED_UNTIL` unset or past, or `UNATTENDED_CLUB` is not the configured club | Exits 3 without contacting EA. This also applies to `worker`. Use it to end a trial and to stop before EA changes the game edition. |
 | EA's name for the club is not `EA_CLUB_NAME` | The run fails after that one request and stores nothing. After a real renaming, change the setting. |
-| Delivered twice, or two runs overlap | One collects, the other exits 0 |
-| EA refuses or rate limits | The pause applies to this club's collection, including backfill, doubling to an hour or longer if EA asks. Later runs exit 1 without contacting EA. Standalone search is independent. |
+| Two runs overlap | One collects, the other exits 0 |
+| Delivered twice, one after the other | A run that starts within half the interval of one that already synced the matches exits 0 without contacting EA. After a failed run the wait is five minutes. After an interrupted one there is none. |
+| EA refuses or rate limits | The pause applies to this club's collection, including backfill. It starts at the interval and doubles up to an hour, or up to the interval if that is longer. A longer `Retry-After` is kept. Later runs exit 1 without contacting EA. Standalone search is independent. |
+| Classification fails | The matches are kept and the run exits 1. The next run classifies them. |
 | EA is slow | No request starts after `CYCLE_BUDGET_SECONDS`. The run is partial and the next one continues. |
 | Host stops the process | Finished matches are kept. The next run marks the old one interrupted. |
 | Host freezes with the lock held | PostgreSQL ends the session after the budget plus two minutes of inactivity. Late writes fail. |
@@ -153,8 +156,13 @@ schedule's interval, because freshness and backoff are measured against it.
 
 | Code | Meaning and action |
 |---|---|
-| `no_recent_sync` | No full match sync for three intervals. Look at `last_run`, then the scheduler. |
-| `refused_by_ea` | Leave it alone until `waiting_until`. If it repeats, stop and review access. |
+| `no_recent_sync` | One run was missed: no full match sync for the interval plus 25 minutes, or for three intervals if those are shorter. Look at `last_run`, then the scheduler. |
+| `incomplete_run` | The last run was partial, failed or interrupted. Read its errors. |
+| `refused_by_ea` | Leave it alone until `waiting_until`. |
+| `repeatedly_refused_by_ea` | EA refused the last three runs. Stop and review access. |
+| `low_window_overlap` | In the last day a window shared three matches or fewer with the stored history. The next long session could lose some. |
+| `classification_behind` | Stored matches have no current classification, so the application hides them. Run `classify` and find out why the scheduled one did not. |
+| `authorization_ends_soon` | `UNATTENDED_UNTIL` is less than two days away. Collection stops by itself unless the owner decides otherwise. |
 | `new_window_gap` | In the last week a window shared nothing with the stored history. Matches are probably lost. |
 | `new_league_shortfall` | EA's season counter grew by more than the stored league matches. Compare with the in-game history and record what is missing. |
 | `rejected_matches` | Payloads are kept but not readable. They are retried after a parser fix. |
@@ -167,8 +175,26 @@ The counter check covers league matches in the current season only. It assumes E
 within an hour and cannot name the missing match. Playoffs and friendlies rely on window gaps. An
 empty list is not proof of a complete history.
 
-`status` cannot report a scheduler that never starts. Set `HEARTBEAT_URL` to a monitor that expects
-a request after each sync and alerts when none arrives. Treat the address as a secret.
+### An outside monitor
+
+`status` cannot report a scheduler that never starts, so something outside the host has to notice
+silence. Any free monitor that alerts when an expected request does not arrive will do. Create two.
+Their addresses are secrets and belong in the scheduler's settings only.
+
+| Setting | Requested after | Alerts when |
+|---|---|---|
+| `HEARTBEAT_URL` | Every unattended run that synced all match categories | Collection stopped, was refused or fails |
+| `JOB_HEARTBEAT_URL` | Every run that was complete and also classified its matches | Matches arrive but part of the job does not |
+
+Set each period to the interval and the grace to 25 minutes, so that one missed run alerts. Hosts can
+start a run late, and the grace covers that. Send alerts to someone who reads them.
+
+Before relying on one, test it with a monitor of its own and no collection. Request its address once,
+let it expire, confirm the alert arrived, then request it again and confirm the recovery message.
+Record the date. Never test by calling EA or by breaking production.
+
+Each week compare the stored matches with the in-game history. No monitor can see a match that EA
+never listed.
 
 ## Backup and restore
 

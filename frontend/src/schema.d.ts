@@ -186,8 +186,6 @@ export interface components {
             first_sync: string | null;
             /** Up To Date */
             up_to_date: boolean;
-            /** Unattended Authorized */
-            unattended_authorized: boolean;
             /** Waiting Until */
             waiting_until: string | null;
             /** Attention */

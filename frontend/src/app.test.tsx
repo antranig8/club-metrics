@@ -36,7 +36,7 @@ const match: Schema["MatchDetail"] = {
 const overview: Schema["Overview"] = {
   club: "Example FC", records: [], season: null, evidence: none,
   coverage: {
-    last_sync: null, first_sync: null, up_to_date: false, unattended_authorized: false, waiting_until: null,
+    last_sync: null, first_sync: null, up_to_date: false, waiting_until: null,
     attention: ["no_recent_sync"], window_gaps: [], interruptions: [], rejected_matches: 0,
     league_shortfalls: [{ start: at, end: at, missing: 2 }],
   },

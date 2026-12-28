@@ -75,6 +75,8 @@ class Settings(DatabaseSettings):
     cycle_budget_seconds: int = Field(default=240, ge=60, le=900)
     # Requested after each successful unattended sync. The monitor alerts when it stops hearing.
     heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
+    # Requested only when the whole scheduled job succeeded, classification included.
+    job_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
 
     @property
     def club_key(self) -> str:

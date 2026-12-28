@@ -116,8 +116,13 @@ same-origin rule would each need an exception.
 ## The scheduler
 
 [`deploy/collector`](../deploy/collector/vercel.json) runs the existing image every hour. It calls
-`club-metrics collect --unattended`, then `club-metrics classify` if that succeeded, because a match
-has no category until it is classified. It has no public address and needs no adapter.
+`club-metrics collect --unattended --classify`, because a match has no category until it is
+classified. It has no public address and needs no adapter.
+
+Besides the collector's database login and club, its project needs `UNATTENDED_UNTIL`,
+`UNATTENDED_CLUB`, `EA_CLUB_NAME`, `POLL_INTERVAL_SECONDS` and, once
+[a monitor](operations.md#an-outside-monitor) exists, `HEARTBEAT_URL` and `JOB_HEARTBEAT_URL`.
+Set them before deploying. Without the first two no run contacts EA.
 
 **Deploying to production activates a new schedule.** Without `UNATTENDED_UNTIL` each run exits 3 and
 never contacts EA. Also disable it: `vercel schedules disable collect`. That choice survives later

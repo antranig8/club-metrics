@@ -61,14 +61,14 @@ All commands use `uv run club-metrics` followed by a command below.
 |---|---|
 | `search NAME [--platform P]` | Discover current-season IDs by name. Defaults to `common-gen5` independently of `.env`. |
 | `backfill` | Poll all categories and force all snapshots. EA only exposes a recent window. |
-| `collect [--unattended]` | Poll once, including aggregates when due. Schedulers add the option, which requires `UNATTENDED_UNTIL`. |
+| `collect [--unattended [--classify]]` | Poll once, including aggregates when due. Schedulers add the options. The first requires `UNATTENDED_UNTIL` and `UNATTENDED_CLUB`. The second classifies what was stored, in the same run. |
 | `worker` | Repeat cycles, with backoff on refusals or rate limits. Requires `UNATTENDED_UNTIL`. |
 | `app [--port N]` | Serve the [private application](docs/private-app.md) at `127.0.0.1`. Needs `uv sync --extra app` and a read-only database role. |
 | `key NAME [--role owner]` | Create one person's key for the [hosted application](docs/deployment.md#who-can-open-it). Prints it once and stores nothing. |
 | `backup FOLDER` / `restore MANIFEST` | Copy the database, and prove the copy by [restoring it](docs/operations.md#backup-and-restore) into the empty `RESTORE_DATABASE_URL`. |
 | `status [--strict]` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps, league matches missing from the archive, unresolved rejections and [what needs attention](docs/operations.md#knowing-when-something-is-wrong). |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
-| `classify` | Classify stored matches offline after collection or baseline changes. The hosted schedule runs it after each collection. Appends changes to conclusions, evidence or rule version. |
+| `classify` | Classify stored matches offline after collection or baseline changes. The hosted schedule does this in the same run. Appends changes to conclusions, evidence or rule version. |
 | `validate [--template FILE [--match ID] [--statistics NAME ...]]` | Compare stored rows and recorded screens privately. With `--template`, write a blank form for one match, optionally limited to selected fields. |
 | `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the evidence policy](backend/app/judging/policy.toml) or your own copy. |
 
@@ -83,9 +83,10 @@ Neither inferred phases nor post-match ratings establish what was known at kicko
 Keep both the input and policy fingerprints with private exports.
 
 **Health measures match freshness.** `status` exits 1 if there has never been a successful
-match sync or the last one is older than three poll intervals. With `--strict` it also exits 1
-for anything listed under `attention`. A recent sync can coexist
-with a later failure, missing snapshots, old gaps or field warnings. Inspect these separately.
+match sync or the last one is older than the poll interval plus 25 minutes, or three intervals if
+that is shorter. With `--strict` it also exits 1 for anything listed under `attention`. A recent sync
+can coexist with a later failure, missing snapshots, old gaps or field warnings. Inspect these
+separately.
 
 ### In-game observations
 
@@ -123,7 +124,8 @@ Environment variables override `.env`. See [the example](.env.example) for all d
 | `AGGREGATE_INTERVAL_SECONDS` | 3600, minimum 300. Controls club verification, member totals and playoff history. |
 | `CYCLE_BUDGET_SECONDS` | 240. No request starts later than this into a cycle. |
 | `UNATTENDED_UNTIL` / `UNATTENDED_CLUB` | Unset. `worker` and `collect --unattended` refuse to run unless this time, with an offset, is in the future and the approved club, as `edition/platform/ID`, is the configured one. |
-| `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. |
+| `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. See [monitoring](docs/operations.md#an-outside-monitor). |
+| `JOB_HEARTBEAT_URL` | Unset. Requested only when the run was complete and its matches were classified. |
 | `RESTORE_DATABASE_URL` / `PG_BIN` | Empty target for `restore`, and the folder of PostgreSQL's client programs if not on the path. |
 | `APP_DATABASE_URL` / `APP_HOLD_AFTER` / `APP_HIDDEN_PLAYERS` | The application's [settings](docs/private-app.md#run-it). |
 | `APP_PEOPLE` / `APP_SESSION_SECRET` / `APP_PRIVATE_APPROVED` | Read only by the [hosted application](docs/deployment.md#settings). |

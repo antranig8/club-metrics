@@ -5,7 +5,7 @@
       "schedule": "0 * * * *",
       "root": "../..",
       "entrypoint": "Dockerfile",
-      "run": ["sh", "-c", "club-metrics collect --unattended && club-metrics classify"]
+      "run": ["club-metrics", "collect", "--unattended", "--classify"]
     }
   },
   "git": { "deploymentEnabled": false }

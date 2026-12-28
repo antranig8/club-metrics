@@ -275,12 +275,9 @@ def test_the_client_gets_the_same_protective_headers_as_the_data():
 def test_a_schedule_without_authorization_never_contacts_ea(monkeypatch, capsys):
     config = json.loads((ROOT / "deploy/collector/vercel.json").read_text(encoding="utf-8"))
     [schedule] = config["schedules"].values()
-    *shell, script = schedule["run"]
-    # `&&` stops at the first refusal, so nothing runs after an unauthorized collection.
-    collect, classify = (step.split() for step in script.split(" && "))
-    assert shell == ["sh", "-c"] and classify == ["club-metrics", "classify"]
-    program, *arguments = collect
+    program, *arguments = schedule["run"]
     assert program == "club-metrics"
+    assert arguments == ["collect", "--unattended", "--classify"]
     settings = Settings(_env_file=None, database_url="postgresql://x@db.test/x", ea_club_id="1")
     monkeypatch.setattr(cli, "Settings", lambda: settings)
     monkeypatch.setattr(cli, "EAClient", lambda *_a, **_kw: pytest.fail("contacted EA"))
@@ -349,7 +346,6 @@ def test_synthetic_data_goes_in_through_one_login_and_out_through_another(hosted
         overview = client.get("/api/overview").json()
         assert sum(r["matches"] for r in overview["records"]) == script.MATCHES - 1
         assert overview["evidence"]["held"] > 0 and overview["evidence"]["states"]["inflated"] > 0
-        assert not overview["coverage"]["unattended_authorized"]
         assert len(client.get("/api/players").json()) == len(script.SQUAD)
 
         # A synthetic deployment pointed at real records finds no club.

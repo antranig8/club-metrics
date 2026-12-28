@@ -73,7 +73,6 @@ class Coverage(_View):
     last_sync: datetime | None
     first_sync: datetime | None
     up_to_date: bool
-    unattended_authorized: bool  # Whether unattended collection is currently authorized.
     waiting_until: datetime | None
     attention: list[str]
     window_gaps: list[Gap]

@@ -43,7 +43,8 @@ _PROGRESSION_FIELDS = {
 
 
 MAX_BACKOFF_SECONDS = 3600
-# Schedulers can deliver one run twice. EA caches for this long, so a repeat gains nothing.
+# Schedulers can deliver one run twice, and late. After an unsuccessful run a repeat may still
+# recover something, but EA caches its answers for this long.
 REPEAT_SECONDS = 300
 # Allow extra idle time for a slow response before PostgreSQL ends a frozen session.
 LEASE_MARGIN_SECONDS = 120
@@ -69,6 +70,8 @@ class CycleResult:
     # EA refused access or rate limited us; the worker slows down.
     blocked: bool = False
     retry_after: float | None = None
+    # What follows collection in the same scheduled job, such as classification, failed.
+    follow_up_failed: bool = False
     out_of_time: bool = False
 
 
@@ -167,7 +170,11 @@ class Collector:
             log.warning("EA refused an earlier cycle; waiting until %s", last.retry_at)
             return "deferred"
         completed = last.status in ("success", "partial", "failed")
-        repeat = min(REPEAT_SECONDS, self._settings.poll_interval_seconds / 2)
+        # Two starts closer than half the interval belong to one slot. Hosts start a run up to
+        # 15 minutes late, so consecutive slots of 30 minutes or more stay further apart.
+        repeat = self._settings.poll_interval_seconds / 2
+        if not last.matches_synced:
+            repeat = min(REPEAT_SECONDS, repeat)
         if unattended and completed and now - last.started_at < timedelta(seconds=repeat):
             log.info("the last cycle has only just run; skipping a repeated delivery")
             return "skipped"

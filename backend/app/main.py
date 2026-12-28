@@ -48,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     collect.add_argument(
         "--unattended", action="store_true", help="for schedulers; needs UNATTENDED_UNTIL"
     )
+    collect.add_argument(
+        "--classify", action="store_true", help="then classify, also after a partial cycle"
+    )
     commands.add_parser("worker", help="collect continuously; needs UNATTENDED_UNTIL")
     status = commands.add_parser("status", help="report freshness and gaps; exits 1 when stale")
     status.add_argument(
@@ -87,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "validate" and (args.match or args.statistics) and not args.template:
         parser.error("--match and --statistics require --template")
+    if args.command == "collect" and args.classify and not args.unattended:
+        parser.error("--classify requires --unattended")
 
     # Names may contain characters that a legacy Windows console encoding cannot print.
     sys.stdout.reconfigure(errors="replace")
@@ -171,6 +176,13 @@ def main(argv: list[str] | None = None) -> int:
     collector = Collector(engine, client, settings)
     heartbeat_url = str(settings.heartbeat_url) if settings.heartbeat_url else None
     cycle = partial(unattended_cycle, collector, heartbeat_url)
+    if args.command == "collect" and args.classify:
+
+        def classify() -> None:
+            classify_club(engine, configured_club(engine, settings), datetime.now(UTC))
+
+        job = str(settings.job_heartbeat_url) if settings.job_heartbeat_url else None
+        cycle = partial(cycle, follow_up=classify, job_heartbeat_url=job)
     try:
         if args.command == "worker":
             for signum in (signal.SIGINT, signal.SIGTERM):
@@ -184,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         result = (
             cycle() if unattended else collector.run(force_aggregates=args.command != "collect")
         )
-        return 0 if result.status in ("success", "skipped") else 1
+        return 0 if result.status in ("success", "skipped") and not result.follow_up_failed else 1
     finally:
         client.close()
         engine.dispose()
