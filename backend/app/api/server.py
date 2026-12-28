@@ -119,6 +119,8 @@ def require_reader(engine: Engine) -> None:
 
 
 def serve(settings: AppSettings, port: int) -> None:
+    if not CLIENT.is_dir():
+        log.warning("%s is missing, so only /api is served; see docs/private-app.md", CLIENT)
     engine = make_engine(settings.database_url.get_secret_value(), read_only=True)
     try:
         require_reader(engine)

@@ -1,0 +1,406 @@
+import { type Schema, useApi } from "./api";
+import {
+  Conclusion,
+  Evidence,
+  EvidenceTable,
+  Legend,
+  Load,
+  Pages,
+  STATISTIC_NAMES,
+  Score,
+  StatisticCells,
+  Table,
+} from "./parts";
+import { ATTENTION, DEFINITION_STATUS, STATISTICS, count, date, minutes, name, time } from "./text";
+
+const SIZE = 25;
+const CATEGORIES = ["league", "playoff", "friendly"];
+
+export function Overview() {
+  const overview = useApi<Schema["Overview"]>("/api/overview");
+  return (
+    <Load from={overview}>
+      {({ club, coverage, records, season, evidence }) => {
+        const league = records.find((r) => r.category === "league");
+        return (
+          <>
+            <h1 tabIndex={-1}>{club}</h1>
+            <p className="lead">
+              {count(records.reduce((n, r) => n + r.matches, 0), "match", "matches")} stored.{" "}
+              {coverage.last_sync
+                ? `Last complete sync ${time(coverage.last_sync)}.`
+                : "Never synced completely."}{" "}
+              {!coverage.scheduled && "Collection is started by hand."}
+            </p>
+            {coverage.attention.length > 0 && (
+              <ul className="notice" aria-label="Needs attention">
+                {coverage.attention.map((code) => (
+                  <li key={code}>{ATTENTION[code] ?? name(code)}</li>
+                ))}
+              </ul>
+            )}
+
+            <h2>Results in the archive</h2>
+            {records.length ? (
+              <Table
+                caption="Stored matches only"
+                head={["Category", "Matches", "Won", "Drawn", "Lost", "Goals", "Period"]}
+              >
+                {records.map((r) => (
+                  <tr key={r.category}>
+                    <th scope="row">
+                      <a href={`#/matches?category=${r.category}`}>{name(r.category)}</a>
+                    </th>
+                    <td className="number">{r.matches}</td>
+                    <td className="number">{r.wins}</td>
+                    <td className="number">{r.draws}</td>
+                    <td className="number">{r.losses}</td>
+                    <td className="number">
+                      <Score of={r} />
+                      {r.matches_with_score < r.matches && ` in ${r.matches_with_score}`}
+                    </td>
+                    <td>
+                      {date(r.first)} to {date(r.last)}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            ) : (
+              <p>No matches are stored yet.</p>
+            )}
+
+            <h2>What is missing</h2>
+            {season && (
+              <p>
+                EA counts {count(season.games, "league match", "league matches")} this season, as of{" "}
+                {time(season.last_confirmed)}. The archive holds {league?.matches ?? 0} league
+                matches, which may span more than one season.
+              </p>
+            )}
+            <Missing of={coverage} />
+
+            <h2>How far the numbers can be trusted</h2>
+            <EvidenceTable of={evidence} caption="All appearances of our players" />
+          </>
+        );
+      }}
+    </Load>
+  );
+}
+
+function Missing({ of }: { of: Schema["Coverage"] }) {
+  const rows = [
+    ...of.league_shortfalls.map((s) => ({
+      ...s,
+      what: `${count(s.missing, "league match", "league matches")} counted by EA and not stored`,
+    })),
+    ...of.window_gaps.map((g) => ({
+      ...g,
+      what: `Unknown number of ${g.category} matches. EA's list had already moved on.`,
+    })),
+  ].sort((a, b) => b.end.localeCompare(a.end));
+  return (
+    <>
+      {rows.length > 0 && (
+        <Table caption="Known and possible gaps" head={["From", "To", "What happened"]}>
+          {rows.map((row) => (
+            <tr key={row.what + row.start}>
+              <td>{time(row.start)}</td>
+              <td>{time(row.end)}</td>
+              <td className="prose">{row.what}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      {of.interruptions.length > 0 && (
+        <details>
+          <summary>
+            {count(of.interruptions.length, "long pause")} between syncs in the last 30 days
+          </summary>
+          <p>A pause alone loses nothing. Losses found afterwards are listed above.</p>
+          <ul>
+            {of.interruptions.toReversed().map((i) => (
+              <li key={i.start}>
+                {time(i.start)} to {time(i.end)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <p className="quiet">
+        {rows.length === 0 && "No loss was detected. "}
+        {of.first_sync && `Matches before ${date(of.first_sync)} were stored only if EA still listed them. `}
+        Undetected losses remain possible.
+      </p>
+    </>
+  );
+}
+
+export function Matches({ query }: { query: URLSearchParams }) {
+  const offset = Number(query.get("offset")) || 0;
+  const category = query.get("category") ?? "";
+  const filter = category && `&category=${category}`;
+  const page = useApi<Schema["MatchPage"]>(`/api/matches?offset=${offset}&limit=${SIZE}${filter}`);
+  return (
+    <>
+      <h1 tabIndex={-1}>Matches</h1>
+      <nav className="filter" aria-label="Category">
+        {["", ...CATEGORIES].map((c) => (
+          <a
+            key={c}
+            href={c ? `#/matches?category=${c}` : "#/matches"}
+            aria-current={c === category ? "true" : undefined}
+          >
+            {c ? name(c) : "All"}
+          </a>
+        ))}
+      </nav>
+      <Load from={page}>
+        {({ matches, total }) =>
+          matches.length === 0 ? (
+            <p>No stored matches here.</p>
+          ) : (
+            <>
+              <Table
+                caption="Newest first"
+                head={["Played", "Opponent", "Score", "Result", "Category", "Phase", "People", "Notes"]}
+              >
+                {matches.map((m) => (
+                  <tr key={m.id}>
+                    <td>
+                      <a href={`#/matches/${m.id}`}>{time(m.played_at)}</a>
+                    </td>
+                    <td>{m.opponent ?? "Unknown"}</td>
+                    <td className="number">
+                      <Score of={m} />
+                    </td>
+                    <td>{m.result ? name(m.result) : "Unknown"}</td>
+                    <td>
+                      <Conclusion of={m.category} />
+                    </td>
+                    <td>
+                      <Conclusion of={m.phase} />
+                    </td>
+                    <td className="number">{m.people ?? "?"}</td>
+                    <td>{notes(m).join(", ")}</td>
+                  </tr>
+                ))}
+              </Table>
+              <Pages
+                offset={offset}
+                size={SIZE}
+                total={total}
+                link={(to) => `#/matches?offset=${to}${filter}`}
+              />
+            </>
+          )
+        }
+      </Load>
+    </>
+  );
+}
+
+function notes(m: Schema["MatchSummary"]) {
+  const { inflated = 0, conflicting = 0, withheld = 0 } = m.evidence.states;
+  const uncertain = inflated + conflicting + withheld;
+  return [
+    m.completion.value && m.completion.value !== "completed" && name(m.completion.value),
+    m.corrections > 0 && "corrected by EA",
+    uncertain > 0 && `${uncertain} disputed`,
+    m.evidence.held > 0 && `${m.evidence.held} held back`,
+  ].filter((note) => typeof note === "string" && note !== "");
+}
+
+const APPEARANCE = ["Position", "Time", ...STATISTIC_NAMES.map((n) => STATISTICS[n]!), "Evidence", "EA's rating"];
+
+function AppearanceCells({ of }: { of: Schema["Appearance"] }) {
+  return (
+    <>
+      <td>{of.position ? name(of.position) : ""}</td>
+      <td className="number">{of.recorded_seconds ? minutes(of.recorded_seconds) : ""}</td>
+      <StatisticCells of={of} />
+      <td>
+        <Evidence state={of.held ? "held" : (of.evidence ?? "unknown")} />
+      </td>
+      <td className="number quiet">
+        {of.ea_rating?.toFixed(1)}
+        {of.ea_man_of_the_match && " MOTM"}
+      </td>
+    </>
+  );
+}
+
+export function Match({ id }: { id: string }) {
+  const detail = useApi<Schema["MatchDetail"]>(`/api/matches/${encodeURIComponent(id)}`);
+  return (
+    <Load from={detail}>
+      {({ match, appearances, corrected_at, technical_pilot }) => (
+        <>
+          <h1 tabIndex={-1}>
+            <Score of={match} /> against {match.opponent ?? "an unknown club"}
+          </h1>
+          <p className="lead">
+            {time(match.played_at)}. {match.result ? name(match.result) : "Result unknown"}
+            {match.result_from_score && ", worked out from the score"}.
+          </p>
+          <dl>
+            <dt>Category</dt>
+            <dd>
+              <Conclusion of={match.category} />
+            </dd>
+            <dt>Phase</dt>
+            <dd>
+              <Conclusion of={match.phase} />
+            </dd>
+            <dt>Finish</dt>
+            <dd>
+              <Conclusion of={match.completion} />
+            </dd>
+            <dt>Our people</dt>
+            <dd>{match.people ?? "Unknown"}, by recorded time</dd>
+          </dl>
+          {technical_pilot && <p className="notice">Technical pilot. Kept for research only.</p>}
+          {corrected_at.length > 0 && (
+            <p>EA changed this match later: {corrected_at.map(time).join(", ")}.</p>
+          )}
+          <h2>Our players</h2>
+          <Legend />
+          <Table caption="In alphabetical order" head={["Player", ...APPEARANCE]}>
+            {appearances.map((a) => (
+              <tr key={a.player_id}>
+                <th scope="row">
+                  <a href={`#/players/${a.player_id}`}>{a.player}</a>
+                </th>
+                <AppearanceCells of={a} />
+              </tr>
+            ))}
+          </Table>
+          {match.evidence.withdrawn > 0 && (
+            <p className="quiet">{count(match.evidence.withdrawn, "person", "people")} not shown.</p>
+          )}
+          <p className="quiet">
+            The rating and MOTM, man of the match, are EA's opinion. They are not our assessment.
+          </p>
+        </>
+      )}
+    </Load>
+  );
+}
+
+export function Players() {
+  const players = useApi<Schema["PlayerSummary"][]>("/api/players");
+  return (
+    <>
+      <h1 tabIndex={-1}>Players</h1>
+      <Load from={players}>
+        {(found) =>
+          found.length === 0 ? (
+            <p>No players are stored yet.</p>
+          ) : (
+            <Table
+              caption="In alphabetical order"
+              head={["Player", "Stored appearances", "First", "Latest", "Member now"]}
+            >
+              {found.map((p) => (
+                <tr key={p.id}>
+                  <th scope="row">
+                    <a href={`#/players/${p.id}`}>{p.name}</a>
+                  </th>
+                  <td className="number">{p.appearances}</td>
+                  <td>{date(p.first)}</td>
+                  <td>{date(p.last)}</td>
+                  <td>{p.current_member === null ? "Unknown" : p.current_member ? "Yes" : "No"}</td>
+                </tr>
+              ))}
+            </Table>
+          )
+        }
+      </Load>
+    </>
+  );
+}
+
+export function Player({ id, query }: { id: string; query: URLSearchParams }) {
+  const offset = Number(query.get("offset")) || 0;
+  const path = `/api/players/${encodeURIComponent(id)}?offset=${offset}&limit=${SIZE}`;
+  const profile = useApi<Schema["PlayerProfile"]>(path);
+  return (
+    <Load from={profile}>
+      {({ player, positions, recorded_seconds, evidence, appearances }) => (
+        <>
+          <h1 tabIndex={-1}>{player.name}</h1>
+          <p className="lead">
+            {count(player.appearances, "stored appearance")}, {date(player.first)} to{" "}
+            {date(player.last)}. {Math.round(recorded_seconds / 3600)} hours of recorded match time.
+          </p>
+          <h2>Positions played</h2>
+          {Object.keys(positions).length ? (
+            <ul className="inline">
+              {Object.entries(positions).map(([position, n]) => (
+                <li key={position}>
+                  {name(position)} <b>{n}</b>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>None can be shown yet.</p>
+          )}
+          <h2>Appearances</h2>
+          <Legend />
+          <Table caption="Newest first" head={["Played", "Opponent", "Score", ...APPEARANCE]}>
+            {appearances.map((a) => (
+              <tr key={a.match_id}>
+                <th scope="row">
+                  <a href={`#/matches/${a.match_id}`}>{time(a.played_at)}</a>
+                </th>
+                <td>{a.opponent ?? "Unknown"}</td>
+                <td className="number">
+                  <Score of={a} />
+                </td>
+                <AppearanceCells of={a.appearance} />
+              </tr>
+            ))}
+          </Table>
+          <Pages
+            offset={offset}
+            size={SIZE}
+            total={player.appearances}
+            link={(to) => `#/players/${id}?offset=${to}`}
+          />
+          <h2>Evidence behind these numbers</h2>
+          <EvidenceTable of={evidence} caption="This player's appearances" />
+        </>
+      )}
+    </Load>
+  );
+}
+
+export function Statistics() {
+  const catalogue = useApi<Schema["Catalogue"]>("/api/statistics");
+  return (
+    <>
+      <h1 tabIndex={-1}>What the numbers mean</h1>
+      <p className="lead">
+        EA explains none of its statistics. Match pages show only those whose meaning is established.
+      </p>
+      <Load from={catalogue}>
+        {({ statistics }) => (
+          <Table
+            caption="Every statistic considered"
+            head={["Statistic", "Area", "On match pages", "What is known", "Counts some of the same actions as"]}
+          >
+            {statistics.map((s) => (
+              <tr key={s.name}>
+                <th scope="row">{name(s.name)}</th>
+                <td>{name(s.area)}</td>
+                <td>{s.shown ? "Yes" : "No"}</td>
+                <td className="prose">{DEFINITION_STATUS[s.status]}</td>
+                <td className="prose">{s.overlaps_with.map((n) => name(n).toLowerCase()).join(", ")}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Load>
+    </>
+  );
+}

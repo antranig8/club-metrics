@@ -1,0 +1,66 @@
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f3f6f5, #101715);
+  --surface: light-dark(#ffffff, #18211e);
+  --ink: light-dark(#17211e, #e4ebe8);
+  --quiet: light-dark(#55635e, #9aa8a3);
+  --line: light-dark(#d5ddda, #2c3834);
+  --accent: light-dark(#0d5c46, #7cc9ae);
+  --mark: light-dark(#e6ecea, #24302c);
+  font: 1rem/1.5 system-ui, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+header, main, footer { max-width: 78rem; margin: 0 auto; padding: 0 1.25rem; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 2rem; padding-top: 1rem; }
+main { padding-bottom: 3rem; }
+main:focus, h1:focus { outline: none; }
+footer { padding-block: 1rem 2rem; border-top: 1px solid var(--line); color: var(--quiet); font-size: 0.875rem; }
+
+.brand { font-weight: 700; color: var(--accent); }
+a { color: var(--accent); text-underline-offset: 0.2em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+header nav a, .filter a { padding-block: 0.4rem; text-decoration: none; border-bottom: 2px solid transparent; }
+header nav a:hover, .filter a:hover { border-color: var(--line); }
+nav a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.filter { margin-bottom: 1rem; }
+.pages { align-items: baseline; margin-top: 0.75rem; }
+
+h1 { margin: 2rem 0 0.25rem; font-size: 1.875rem; line-height: 1.2; font-weight: 650; text-wrap: balance; }
+h2 { margin: 2.25rem 0 0.5rem; font-size: 1.1875rem; font-weight: 650; }
+p, .prose { max-width: 42rem; }
+.lead { margin: 0 0 1.25rem; font-size: 1.0625rem; color: var(--quiet); }
+.quiet { color: var(--quiet); }
+
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+caption { padding: 0.6rem 0.75rem 0; text-align: left; color: var(--quiet); font-size: 0.875rem; }
+th, td { padding: 0.45rem 0.75rem; text-align: left; vertical-align: baseline; white-space: nowrap; }
+thead th { vertical-align: bottom; white-space: normal; font-size: 0.8125rem; line-height: 1.25; font-weight: 600; color: var(--quiet); border-bottom: 1px solid var(--line); }
+tbody tr + tr > * { border-top: 1px solid var(--line); }
+tbody th { font-weight: 600; }
+td.prose { white-space: normal; min-width: 16rem; }
+.score { font-weight: 600; white-space: nowrap; }
+
+/* Evidence differs by outline and wording, never by a color that suggests good or bad play. */
+.evidence { padding: 0.05rem 0.45rem; border-radius: 4px; font-size: 0.8125rem; font-weight: 500; border: 1px dashed var(--quiet); }
+.evidence.reconciled { border: 1px solid transparent; background: var(--mark); }
+.disputed { padding: 0 0.3rem; border: 1px dashed var(--quiet); border-radius: 4px; }
+.single span { color: var(--quiet); }
+details { max-width: 42rem; margin-block: 1rem; }
+summary { cursor: pointer; }
+
+.notice { max-width: 42rem; margin: 1rem 0; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+ul.notice { padding-left: 2rem; }
+.notice p { margin: 0 0 0.5rem; }
+button { padding: 0.35rem 0.9rem; font: inherit; color: var(--accent); background: none; border: 1px solid currentColor; border-radius: 4px; cursor: pointer; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; max-width: none; font-size: 0.875rem; color: var(--quiet); }
+.legend b, .legend .disputed, .legend .single { color: var(--ink); }
+.inline { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1.25rem; margin: 0; }
+dt { color: var(--quiet); }
+dd { margin: 0; }
