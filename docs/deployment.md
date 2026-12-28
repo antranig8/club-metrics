@@ -107,7 +107,7 @@ login can do more than read. The local command `club-metrics app` is unchanged a
 | `APP_SESSION_SECRET` | Application, with `key` | At least 32 random characters. Changing it signs everyone out. |
 | `EA_CLUB_ID`, `EA_GAME_EDITION`, `POLL_INTERVAL_SECONDS` | Both | The same in both |
 | `APP_PRIVATE_APPROVED` | Private application only | The date hosting was approved. Without it only synthetic data is served. |
-| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_INFORMED_AT`, `APP_SHOW_EA_RATING`, `APP_SQUAD_LAST` | Application | As in [the application's settings](private-app.md#run-it). A public site refuses to start on real data unless `APP_HIDDEN_PLAYERS`, or the word `none`, and `APP_INFORMED_AT` are set. |
+| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_INFORMED_AT`, `APP_SHOW_EA_RATING`, `APP_SQUAD_LAST` | Application | As in [the application's settings](private-app.md#run-it). A public site refuses to start on real data unless `APP_INFORMED_AT` is set and `APP_HIDDEN_PLAYERS` names someone or is the word `none`. Blank or only commas is refused. |
 | `DATABASE_URL` | Collector | The collector's direct address |
 | `UNATTENDED_UNTIL`, `UNATTENDED_CLUB` | Collector | The approved end of [the trial](#the-trial), and the approved club as `edition/platform/ID`. Without both there is no collection. |
 | `EA_CLUB_NAME` | Collector | The club's name at EA. A run stops at any other name before it reads or stores a match. |

@@ -21,7 +21,8 @@ class BackupSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     # The public half of the key from `backup-key`. With it, `backup` writes encrypted copies only.
-    backup_recipient: str = ""
+    # Set but blank is a mistake, never a request for a readable copy.
+    backup_recipient: str | None = None
     # Requested after each successful `backup-check`. The monitor alerts when it stops hearing.
     backup_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
 
@@ -114,6 +115,7 @@ class AppSettings(Settings):
     app_show_ea_rating: bool = False
     # People the application never shows, separated by commas: EA player IDs, or any gamertag
     # they use or used. A name keeps working once their first match gives them an ID.
+    # The word none says that nobody withdrew.
     app_hidden_players: str = ""
     # Everyone in the club until this moment has been told about the archive. Whoever appears
     # later is not shown until it is moved forward. Unset shows everyone who did not withdraw.
@@ -125,15 +127,21 @@ class AppSettings(Settings):
     @classmethod
     def _separates_people(cls, value: str) -> str:
         """A gamertag may contain spaces. Anything that looks like a list without commas would
-        hide nobody, so it is refused. The word none says that nobody withdrew."""
-        if value.strip().casefold() == "none":
-            return ""
-        for entry in value.split(","):
-            if re.search(r"[;|\n\r\t]", entry.strip()) or re.fullmatch(
-                r"\d+(\s+\d+)+", entry.strip()
+        hide nobody, and neither would quotes or signs alone, so they are refused."""
+        for entry in map(str.strip, value.split(",")):
+            if re.search(r"[;|\n\r\t\uff0c\u3001\uff1b]", entry) or re.fullmatch(
+                r"\d+(\s+\d+)+", entry
             ):
                 raise ValueError("separate people with commas")
+            if entry and ('"' in entry or not re.search(r"\w", entry)):
+                raise ValueError("write names and IDs without quotes")
         return value
+
+    @property
+    def withdrawn(self) -> list[str]:
+        """The people to hide, as they were entered."""
+        entries = [entry.strip() for entry in self.app_hidden_players.split(",") if entry.strip()]
+        return [] if [entry.casefold() for entry in entries] == ["none"] else entries
 
 
 class HostedSettings(AppSettings):
@@ -172,7 +180,8 @@ class HostedSettings(AppSettings):
             raise ValueError("signing in by key needs APP_PEOPLE and APP_SESSION_SECRET")
         if self.app_login == "public" and self.ea_game_edition != SYNTHETIC:
             # Both start empty after a recovery or in a new project. Nobody may reappear by that.
-            if "app_hidden_players" not in self.model_fields_set:
+            # A blank value is no answer, whether it was left out, emptied or lost its entries.
+            if not self.withdrawn and self.app_hidden_players.strip().casefold() != "none":
                 raise ValueError("a public site needs APP_HIDDEN_PLAYERS, or the word none")
             if self.app_informed_at is None:
                 raise ValueError("a public site needs APP_INFORMED_AT")
