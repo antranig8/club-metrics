@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { SIGNED_OUT, type Schema, signIn, signOut, useApi } from "./api";
 import { Match, Matches, Overview, Player, Players, Statistics } from "./pages";
-import { Load } from "./parts";
+import { Individuals, Load } from "./parts";
 
 const LINKS = [
   ["", "Club", "Club"],
@@ -19,8 +19,10 @@ function decoded(id: string | undefined): string | undefined | null {
   }
 }
 
-function page(section: string, id: string | undefined | null, query: URLSearchParams) {
+function page(section: string, id: string | undefined | null, query: URLSearchParams, individuals: boolean) {
   if (id === null) return <Missing />;
+  // The server refuses these as well. Not asking spares the reader an error message.
+  if (!individuals && (section === "players" || (section === "matches" && id))) return <OwnersOnly />;
   if (section === "") return <Overview />;
   if (section === "matches") return id ? <Match id={id} /> : <Matches query={query} />;
   if (section === "players") return id ? <Player id={id} query={query} /> : <Players />;
@@ -32,6 +34,15 @@ function Missing() {
   return (
     <div className="wrap blank">
       <h1 tabIndex={-1}>There is no such page</h1>
+    </div>
+  );
+}
+
+function OwnersOnly() {
+  return (
+    <div className="wrap blank">
+      <h1 tabIndex={-1}>Only the owner can open this page</h1>
+      <p>It shows individual players. Results and club records are on the other pages.</p>
     </div>
   );
 }
@@ -107,7 +118,7 @@ function Pages({ who, onSignOut }: { who: Schema["Session"]; onSignOut: () => vo
     document.title = title ? `${title} · ClubMetrics` : "ClubMetrics";
   }, [title]);
 
-  const links = LINKS.filter(([link]) => link !== "players" || who.role === "owner");
+  const links = LINKS.filter(([link]) => link !== "players" || who.individuals);
   const current = (link: string) => (link === section ? "page" : undefined);
   return (
     <>
@@ -142,7 +153,9 @@ function Pages({ who, onSignOut }: { who: Schema["Session"]; onSignOut: () => vo
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
-        {page(section, decoded(id), new URLSearchParams(query))}
+        <Individuals.Provider value={who.individuals}>
+          {page(section, decoded(id), new URLSearchParams(query), who.individuals)}
+        </Individuals.Provider>
       </main>
       <footer className="foot">
         <div className="wrap">Private archive. It describes and does not rate anyone. Numbers come from EA.</div>

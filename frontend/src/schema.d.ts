@@ -455,6 +455,8 @@ export interface components {
             name: string | null;
             /** Role */
             role: ("owner" | "member") | null;
+            /** Individuals */
+            individuals: boolean;
             /** Synthetic */
             synthetic: boolean;
         };

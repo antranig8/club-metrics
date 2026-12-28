@@ -1,8 +1,32 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, createContext, useContext } from "react";
 import type { Loaded, Schema } from "./api";
 import kit from "./art/kit.webp";
 import stadium from "./art/stadium.webp";
 import { EVIDENCE, STATISTICS, clock, count, name, time } from "./text";
+
+/** Whether the reader may open single matches and players, as the session says. */
+export const Individuals = createContext(false);
+
+/** A match that leads to its page only for a reader who may open it. */
+export function MatchLink({ id, className, label, children }: {
+  id: string;
+  className?: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  if (useContext(Individuals)) {
+    return (
+      <a className={className} href={`#/matches/${encodeURIComponent(id)}`} aria-label={label} title={label}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <div className={className} role={label && "img"} aria-label={label} title={label}>
+      {children}
+    </div>
+  );
+}
 
 /** Loading, failure and success, the same on every page. */
 export function Load<T>({ from, children }: { from: Loaded<T>; children: (data: T) => ReactNode }) {
@@ -156,7 +180,7 @@ export function Result({ of }: { of: string | null }) {
 
 export function Fixture({ of, dated = false }: { of: Schema["MatchSummary"]; dated?: boolean }) {
   return (
-    <a className="fixture" href={`#/matches/${encodeURIComponent(of.id)}`}>
+    <MatchLink className="fixture" id={of.id}>
       <span className="when quiet">{dated ? time(of.played_at) : clock(of.played_at)}</span>
       <span className="who">{of.opponent ?? "Unknown opponent"}</span>
       <Score of={of} />
@@ -165,7 +189,7 @@ export function Fixture({ of, dated = false }: { of: Schema["MatchSummary"]; dat
         <Conclusion of={of.category} />
       </span>
       <span className="notes">{notes(of).join(", ")}</span>
-    </a>
+    </MatchLink>
   );
 }
 
@@ -194,7 +218,7 @@ export function Form({ matches }: { matches: Schema["MatchSummary"][] }) {
         const label = `${m.goals_for ?? "?"}–${m.goals_against ?? "?"} against ${m.opponent ?? "an unknown club"}, ${time(m.played_at)}`;
         return (
           <li key={m.id}>
-            <a href={`#/matches/${encodeURIComponent(m.id)}`} aria-label={label} title={label}>
+            <MatchLink id={m.id} label={label}>
               <span className="goals ours">
                 <i style={height(m.goals_for)} />
               </span>
@@ -202,7 +226,7 @@ export function Form({ matches }: { matches: Schema["MatchSummary"][] }) {
                 <i style={height(m.goals_against)} />
               </span>
               <Result of={m.result} />
-            </a>
+            </MatchLink>
           </li>
         );
       })}

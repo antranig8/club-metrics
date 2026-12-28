@@ -42,7 +42,7 @@ const overview: Schema["Overview"] = {
   },
 };
 
-const LOCAL: Schema["Session"] = { login: false, name: null, role: "owner", synthetic: false };
+const LOCAL: Schema["Session"] = { login: false, name: null, role: "owner", individuals: true, synthetic: false };
 
 let answers: Record<string, unknown>;
 
@@ -190,14 +190,14 @@ test("a held profile makes no claim of zero time", async () => {
 });
 
 test("nothing is requested or shown before signing in", async () => {
-  answers["/api/session"] = { ...LOCAL, login: true, role: null, synthetic: true };
+  answers["/api/session"] = { ...LOCAL, login: true, role: null, individuals: false, synthetic: true };
   const asked: [string, RequestInit?][] = [];
   const answer = fetch;
   vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
     asked.push([path, options]);
     if (options?.method !== "POST") return answer(path, options);
     if (!String(options.body).includes("cm_right")) return new Response("{}", { status: 401 });
-    answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "member" };
+    answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "member", individuals: false };
     return new Response(null, { status: 204 });
   });
   open("#/players");
@@ -214,12 +214,50 @@ test("nothing is requested or shown before signing in", async () => {
   expect(screen.queryByRole("link", { name: "Players" })).toBeNull();
 });
 
+test("a member finds no way to pages about individuals, and none is requested", async () => {
+  answers["/api/session"] = { ...LOCAL, login: true, name: "bo", role: "member", individuals: false };
+  answers["/api/overview"] = {
+    ...overview,
+    records: [{
+      category: "league", matches: 1, wins: 1, draws: 0, losses: 0, unknown: 0, matches_with_score: 1,
+      goals_for: 3, goals_against: 1, clean_sheets: 0, first: at, last: at,
+    }],
+  };
+  answers["/api/matches"] = { total: 1, offset: 0, matches: [summary], records: [], first: at, last: at };
+  answers["/api/statistics"] = { statistics: [] };
+  const asked: string[] = [];
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (path: string) => {
+    asked.push(path);
+    return answer(path);
+  });
+  for (const address of ["", "#/matches", "#/statistics"]) {
+    open(address);
+    await screen.findByRole("heading", { level: 1 });
+    if (address !== "#/statistics") expect((await screen.findAllByText("<b>Rivals</b>")).length).toBeGreaterThan(0);
+    for (const link of screen.getAllByRole("link")) {
+      expect(link.getAttribute("href")).not.toMatch(/^#\/(matches\/|players)/);
+    }
+    cleanup();
+  }
+  // The chart keeps its descriptions without the links.
+  open("");
+  expect(await screen.findByRole("img", { name: /3–1 against <b>Rivals/ })).toBeTruthy();
+  cleanup();
+  for (const address of ["#/matches/9", "#/players", "#/players/2"]) {
+    open(address);
+    expect(await screen.findByRole("heading", { name: "Only the owner can open this page" })).toBeTruthy();
+    cleanup();
+  }
+  expect(asked.filter((path) => /players|matches\/|squad/.test(path))).toEqual([]);
+});
+
 test("an ended session returns to the sign-in page", async () => {
   answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "owner" };
   const answer = fetch;
   vi.stubGlobal("fetch", async (path: string) => {
     if (path === "/api/session") return answer(path);
-    answers["/api/session"] = { ...LOCAL, login: true, role: null };
+    answers["/api/session"] = { ...LOCAL, login: true, role: null, individuals: false };
     return new Response('{"detail":"sign in first"}', { status: 401 });
   });
   open("");
