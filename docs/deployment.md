@@ -123,24 +123,26 @@ same-origin rule would each need an exception.
 
 ## The scheduler
 
-[`deploy/collector`](../deploy/collector/vercel.json) runs the existing image every hour. It calls
+[`deploy/collector`](../deploy/collector/vercel.json) runs the existing image every 90 minutes. One cron line
+cannot say that, so `collect` and `collect-between` take turns. Each calls
 `club-metrics collect --unattended`, then `club-metrics classify` if that succeeded, because a match
 has no category until it is classified. It has no public address and needs no adapter.
 
 **Deploying to production activates a new schedule.** Without `UNATTENDED_UNTIL` each run exits 3 and
-never contacts EA. Also disable it: `vercel schedules disable collect`. That choice survives later
-deployments. Renaming the schedule or rolling back past it creates a new, active one.
+never contacts EA. Also disable both: `vercel schedules disable collect`, then the same for
+`collect-between`. That choice survives later
+deployments. Renaming a schedule or rolling back past it creates a new, active one.
 
 ### The trial
 
 | | |
 |---|---|
 | Approved | 2026-12-27, by the owner, for the intended club only |
-| Cadence | Hourly, by the owner's choice. `POLL_INTERVAL_SECONDS=3600` in both projects, and `AGGREGATE_INTERVAL_SECONDS=2400` in the collector, so that a run after a late one still reads the season totals. |
+| Cadence | Every 90 minutes, by the owner's choice. Hourly for the first runs. `POLL_INTERVAL_SECONDS=5400` in both projects, and `AGGREGATE_INTERVAL_SECONDS=2400` in the collector, so that a run after a late one still reads the season totals. |
 | Ends | 2027-01-11 02:00 UTC. Later runs exit 3 without contacting EA. |
 | First run | 2026-12-28 02:44 UTC, from Vercel. Every request succeeded and four matches were added. |
 | Main archive | Neon, from that run on. Do not also collect into the local database. |
-| Stop early | `vercel schedules disable collect` in the collector's project |
+| Stop early | `vercel schedules disable collect` and `vercel schedules disable collect-between` in the collector's project |
 | Unresolved | [EA access](operations.md#ea-access), a regular copy outside Neon, an outside monitor |
 
 Extending it needs a new decision. Review lateness, overlap and compute use first.
@@ -158,7 +160,7 @@ late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cov
 | Member key | No Players page. `/api/players` answers 403. |
 | Synthetic project | The synthetic banner. Never on the private one. |
 | Project settings, Deployment Protection | Standard Protection for the public application, otherwise All Deployments. No bypass secret, exception or shareable link. |
-| `vercel schedules get collect` | `inactive` for synthetic, `active` for private during the trial |
+| `vercel schedules get collect`, and the same for `collect-between` | `inactive` for synthetic, `active` for private during the trial |
 | `vercel env ls` in each project | No owner login. `UNATTENDED_UNTIL` only in the private collector. |
 
 ## Before private data

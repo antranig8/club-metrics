@@ -295,7 +295,10 @@ def test_the_client_gets_the_same_protective_headers_as_the_data():
 
 def test_a_schedule_without_authorization_never_contacts_ea(monkeypatch, capsys):
     config = json.loads((ROOT / "deploy/collector/vercel.json").read_text(encoding="utf-8"))
-    [schedule] = config["schedules"].values()
+    schedule, between = config["schedules"].values()
+    # One cron line cannot say "every 90 minutes", so two take turns and do the same work.
+    assert (schedule.pop("schedule"), between.pop("schedule")) == ("0 */3 * * *", "30 1-22/3 * * *")
+    assert schedule == between
     *shell, script = schedule["run"]
     # `&&` stops at the first refusal, so nothing runs after an unauthorized collection.
     collect, classify = (step.split() for step in script.split(" && "))
