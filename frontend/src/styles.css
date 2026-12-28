@@ -253,7 +253,7 @@ a.person { --pt: 44px; display: grid; grid-template-columns: 166px minmax(0, 1fr
 .fit { container-type: inline-size; }
 .person .nm { font-size: min(1.75rem, var(--size)); overflow-wrap: anywhere; }
 .titled { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.steps { display: flex; gap: 10px; }
+.steps { display: flex; flex: none; gap: 10px; }
 .steps a { display: grid; place-items: center; width: 46px; height: 46px; color: var(--gold-ink); border: 1px solid rgba(230, 199, 141, 0.55); }
 .steps a[aria-disabled] { opacity: 0.4; }
 .months small { display: block; white-space: nowrap; font-size: 0.8125rem; font-weight: 400; }
@@ -319,6 +319,8 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
 .button.primary { background: var(--gold-2); border-color: var(--gold-2); color: #0b1830; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* An empty movement mark says nothing. The names need its room. */
+@media (max-width: 1240px) { .move.none { display: none; } }
 @media (max-width: 1080px) {
   .cols, .cols.even { grid-template-columns: minmax(0, 1fr); }
   .hero h1 { font-size: 3.625rem; }

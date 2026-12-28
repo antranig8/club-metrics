@@ -89,6 +89,10 @@ export function month(key: string): Month | undefined {
   return { key, short: short.format(start), long: long.format(start), start: start.toISOString(), end: end.toISOString() };
 }
 
+/** The name alone. Cutting it out of a longer date fails where the year comes first. */
+export const monthName = (of: Month, locale?: string) =>
+  new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(of.start));
+
 /** Every month between two moments, including those without matches. */
 export function monthsBetween(first: string, last: string): Month[] {
   const until = new Date(last);

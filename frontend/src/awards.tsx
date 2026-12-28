@@ -3,7 +3,7 @@ import { type Schema, useApi } from "./api";
 import goldball from "./art/goldball.webp";
 import rock from "./art/rock.webp";
 import { css, Figures, Individuals, Load, Section, Shirt } from "./parts";
-import { monthsBetween } from "./text";
+import { monthName, monthsBetween } from "./text";
 
 /** Approved policy in plain words. docs/judging-methodology.md decides, this only explains. */
 const PRINCIPLES = [
@@ -24,7 +24,11 @@ const NEEDED = [
 ] as const;
 
 /** The planned year. Its first and last day are still the owner's to decide. */
-const MONTHS = monthsBetween("2026-12-01T00:00", "2027-08-01T00:00").map((m) => ({ ...m, short: m.long.slice(0, 3) }));
+const MONTHS = monthsBetween("2026-12-01T00:00", "2027-08-01T00:00").map((m) => ({
+  ...m,
+  short: monthName(m),
+  year: m.key.slice(0, 4),
+}));
 const PLACES = Array.from({ length: 10 }, (_, i) => i + 1);
 
 export function BallonDor({ query }: { query: URLSearchParams }) {
@@ -54,18 +58,22 @@ export function BallonDor({ query }: { query: URLSearchParams }) {
               <Step to={chosen + 1} label="Next month" path="m6.5 3 6 6-6 6" />
             </nav>
           </div>
-          <p>One award for the whole FC 27 year, planned for August or September 2027.</p>
+          <p>
+            One award for the whole FC 27 year, planned for August or September 2027. The months below are
+            provisional. Player of the Month is a separate award.
+          </p>
           <nav className="months" aria-label="Month" ref={strip}>
             {MONTHS.map((m, i) => (
-              <a key={m.key} href={`#/ballon-dor?month=${m.key}`} aria-current={i === chosen ? "true" : undefined} aria-label={`${m.long}, ${i > latest ? "upcoming" : "no standings"}`}>
+              <a key={m.key} href={`#/ballon-dor?month=${m.key}`} aria-current={i === chosen ? "true" : undefined}>
                 {m.short}
+                <span className="vh"> {m.year}</span>
                 <small>{i > latest ? "Upcoming" : "No standings"}</small>
               </a>
             ))}
           </nav>
           <div className="unstarted">
             <h2>Standings haven’t started</h2>
-            <p>The scoring rules are not approved, so nobody is ranked. Every place below is empty on purpose.</p>
+            <p>The scoring rules are not approved, so nobody is ranked. Approving them is one step of several before anything is published. Every place below is empty on purpose.</p>
           </div>
           <Board months={MONTHS.slice(Math.max(0, chosen - 5), Math.max(6, chosen + 1))} />
           {individuals && <Squad />}
@@ -75,7 +83,7 @@ export function BallonDor({ query }: { query: URLSearchParams }) {
         <div className="wrap stack">
           <Section
             title="Standings through the year"
-            note="Once the rules are approved, every monthly update adds a point to each player’s line. The dates of the season are not final."
+            note="If standings are ever released, each monthly update adds a point to every player’s line. The dates of the season are not final."
           >
             <EmptyChart chosen={chosen} />
           </Section>
@@ -139,7 +147,7 @@ function Board({ months }: { months: typeof MONTHS }) {
                 {months.map((m) => <span key={m.key}>{m.short}<i className="se">–</i></span>)}
               </div>
             )}
-            <span className="move" aria-hidden="true">–</span>
+            <span className="move none" aria-hidden="true">–</span>
           </li>
         ))}
       </ol>
