@@ -1,7 +1,7 @@
 # Hosting on Vercel
 
-**2026-12-27 · The owner approved hosting the real archive for their own use. Sharing, rankings and
-scheduled collection are not approved.**
+**2026-12-27 · The owner approved hosting the real archive for their own use, and
+[a two-week trial](#the-trial) of scheduled collection. Sharing and rankings are not approved.**
 Provider facts were read on this date and change often. Neon's preparation, EA access and the
 collector's behavior are in [operations](operations.md).
 
@@ -13,7 +13,7 @@ row is shared.
 | | Synthetic | Private |
 |---|---|---|
 | Application | `club-metrics-synthetic` | `club-metrics` |
-| Collector | `club-metrics-synthetic-collector`, schedule disabled | None. Collection stays manual. |
+| Collector | `club-metrics-synthetic-collector`, schedule disabled | `club-metrics-collector`, on until the trial ends |
 | Database | Neon project `club-metrics-synthetic` | Neon project `club-metrics-neon` |
 | `EA_GAME_EDITION` | `synthetic` | `fc27` |
 
@@ -78,7 +78,7 @@ login can do more than read. The local command `club-metrics app` is unchanged a
 | `APP_PRIVATE_APPROVED` | Private application only | The date hosting was approved. Without it only synthetic data is served. |
 | `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_SHOW_EA_RATING` | Application | As in [the application's settings](private-app.md#run-it) |
 | `DATABASE_URL` | Collector | The collector's direct address |
-| `UNATTENDED_UNTIL` | Collector | **Unset.** Needs separate approval. |
+| `UNATTENDED_UNTIL` | Collector | The approved end of [the trial](#the-trial). Unset means no collection. |
 
 Store each as a Secret for the Production environment only. Previews then have no settings and refuse
 to start.
@@ -115,12 +115,27 @@ same-origin rule would each need an exception.
 
 ## The scheduler
 
-[`deploy/collector`](../deploy/collector/vercel.json) runs the existing image and the existing command,
-`club-metrics collect --unattended`, every 30 minutes. It has no public address and needs no adapter.
+[`deploy/collector`](../deploy/collector/vercel.json) runs the existing image every hour. It calls
+`club-metrics collect --unattended`, then `club-metrics classify` if that succeeded, because a match
+has no category until it is classified. It has no public address and needs no adapter.
 
 **Deploying to production activates a new schedule.** Without `UNATTENDED_UNTIL` each run exits 3 and
 never contacts EA. Also disable it: `vercel schedules disable collect`. That choice survives later
 deployments. Renaming the schedule or rolling back past it creates a new, active one.
+
+### The trial
+
+| | |
+|---|---|
+| Approved | 2026-12-27, by the owner, for the intended club only |
+| Cadence | Hourly, by the owner's choice. `POLL_INTERVAL_SECONDS=3600` in both projects, and `AGGREGATE_INTERVAL_SECONDS=2400` in the collector, so that a run after a late one still reads the season totals. |
+| Ends | 2027-01-11 02:00 UTC. Later runs exit 3 without contacting EA. |
+| First run | 2026-12-28 02:44 UTC, from Vercel. Every request succeeded and four matches were added. |
+| Main archive | Neon, from that run on. Do not also collect into the local database. |
+| Stop early | `vercel schedules disable collect` in the collector's project |
+| Unresolved | [EA access](operations.md#ea-access), a regular copy outside Neon, an outside monitor |
+
+Extending it needs a new decision. Review lateness, overlap and compute use first.
 
 Vercel does not retry a failed run, can deliver one twice, and on the free plan starts it up to 15 minutes
 late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cover each case.
@@ -135,8 +150,8 @@ late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cov
 | Member key | No Players page. `/api/players` answers 403. |
 | Synthetic project | The synthetic banner. Never on the private one. |
 | Project settings, Deployment Protection | All Deployments. No bypass secret, exception or shareable link. |
-| `vercel schedules get collect` | `inactive` |
-| `vercel env ls` in each project | No owner login, no `UNATTENDED_UNTIL` |
+| `vercel schedules get collect` | `inactive` for synthetic, `active` for private during the trial |
+| `vercel env ls` in each project | No owner login. `UNATTENDED_UNTIL` only in the private collector. |
 
 ## Before private data
 
@@ -156,7 +171,7 @@ Still open:
 | A regular copy outside Neon. The free plan keeps six hours of history. | Relying on Neon as the only copy |
 | How long to keep records | Longer use |
 | `APP_LOGIN=key`, and a decision on what members see | Anyone else's access |
-| [EA access](operations.md) and separate approval | Scheduled collection |
+| [EA access](operations.md) and a new decision | Scheduled collection after the trial |
 
-New matches do not reach the hosted archive on their own. Collection still writes to the local
-database, so the overview will report that recent matches may be missing.
+Player statistics of new matches stay [held](private-app.md#protecting-people-and-the-pilot) until
+that player's in-game screen is recorded. Scores, results and categories show at once.

@@ -1,6 +1,6 @@
 # Operating collection
 
-**2026-12-27 · Database tested on Neon with synthetic data. Collection remains unscheduled.**
+**2026-12-27 · The owner approved [a two-week trial](deployment.md#the-trial) of scheduled collection. EA access is unresolved.**
 How collection can run without a person starting it, what remains to be approved, and what to do
 when it fails. Provider facts were read on this date and change often.
 
@@ -11,11 +11,12 @@ when it fails. Provider facts were read on this date and change often.
 | 1 | EA access | Ask EA for written permission first. Do not schedule collection before an answer. |
 | 2 | Manual collection meanwhile | Pause API use pending clarification. Manual screen records remain useful. |
 | 3 | Host | Vercel Schedules with Neon, both on free plans, as a trial with an end date |
-| 4 | Cadence | Every 30 minutes |
+| 4 | Cadence | Every 30 minutes. The owner chose hourly. |
 | 5 | Outside monitor | A free service that emails when heartbeats stop. It receives a request and no data. |
 | 6 | Backups | Weekly to a computer you control, with a restore test each month |
 
-Each is separate. Approving a host does not approve collection.
+Each is separate. On 2026-12-27 the owner approved 3 as a trial at an hourly cadence, without
+waiting for the answer recommended in 1. Decisions 5 and 6 are open.
 
 ## EA access
 
@@ -46,7 +47,7 @@ A request to EA can be this short:
 
 > I run a private, non-commercial history of my own Pro Clubs team's matches. May I read my
 > club's results and opponent context from the endpoints behind your public Clubs page with
-> a fixed User-Agent every 30 minutes? A cycle typically needs 5 to 19 requests and could
+> a fixed User-Agent every hour? A cycle typically needs 5 to 19 requests and could
 > make up to 57 attempts with retries. I would stop on request and follow any limits.
 
 ## Hosting
@@ -71,12 +72,14 @@ exhaust that margin. With five idle minutes after each run the monthly estimate 
 
 | Cadence | Runs | Neon compute hours of 100 |
 |---|---:|---:|
+| **60 minutes, used in the trial** | 744 | 17 |
 | 30 minutes | 1,488 | 34 |
 | 15 minutes | 2,976 | 68 |
 | Continuous worker, 5 minutes | 8,928 | 186. **Exceeds the plan.** |
 
 These are estimates. Fix the compute size at 0.25 and check actual use after three days. A shorter
 cadence separates progression readings between matches better, which helps classification.
+Hourly leaves room for about two missed runs in a row at the busiest pace seen so far.
 
 The 34 CU-hour case assumes about 5.5 minutes awake per run. App reads, backups,
 other branches and autoscaling consume the same project allowance. Measure storage growth
@@ -100,12 +103,12 @@ pooler addresses are rejected. Verify session affinity independently.
 ### Prepare Neon
 
 The owner chose Neon as the database host on 2026-12-27 and approved
-[storing the real archive there](deployment.md#before-private-data) for their own use. Collecting
-unattended is not approved. Test with synthetic data only.
+[storing the real archive there](deployment.md#before-private-data) for their own use, then the
+trial. Test with synthetic data only.
 
 | File, ignored by Git | Holds | Used for |
 |---|---|---|
-| `.env` | The local database | Manual collection. Do not point it at Neon. |
+| `.env` | The local database | Local commands. Do not collect into it during the trial, or point it at Neon. |
 | `.env.neon-test` | `TEST_DATABASE_URL` for `clubmetrics_test` on a disposable Neon branch | The test suite |
 | `.env.neon` | `DATABASE_URL` for the default branch | Migrations |
 
