@@ -74,7 +74,7 @@ Open `http://127.0.0.1:8000`. For synthetic development only, run `npm run dev` 
 | `APP_HOLD_AFTER` | Hide player statistics from this instant inclusive. Can start earlier than the [catalogue](data-inventory.md) declaration, never later. |
 | `APP_HIDDEN_PLAYERS` | People who appear nowhere, separated by commas: an EA player ID, or any gamertag they use or used. See [withdrawal](#withdrawal-and-notice). |
 | `APP_INFORMED_AT` | Everyone in the club until this moment has been told about the archive. Whoever appears later is hidden until it is moved forward. Unset hides nobody. See [notice](#withdrawal-and-notice). |
-| `APP_SHIRT_NUMBERS` | `ID:number` or `gamertag:number` for each known shirt, separated by commas. EA does not supply numbers, so other shirts stay blank. Prefer the EA player ID, which is the end of the address of their page. A gamertag gives no number while it could mean two people or before their first stored match. |
+| `APP_SHIRT_NUMBERS` | `ID:number` or `gamertag:number` for each known shirt, separated by commas. EA does not supply numbers, so other shirts stay blank. Prefer the EA player ID, which is the end of the address of their page. A gamertag gives no number while it could mean two people, after it [returned](#withdrawal-and-notice), or before their first stored match. |
 | `APP_SQUAD_LAST` | Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order. Everyone else is alphabetical, and the page says that some were placed last. Never use it to express merit. |
 | `APP_SHOW_EA_RATING` | `true` once decision 4 approves EA's rating and man of the match. Synthetic data always shows them. |
 

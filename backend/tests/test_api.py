@@ -401,6 +401,44 @@ def test_a_shirt_number_stays_with_the_person_and_never_with_a_reused_name(brows
         assert squad == {"adam": None, "Fresh": expected.get("502"), "Zelda": None}
 
 
+@pytest.mark.parametrize("between", [["Zelda"], ["Zelda", "adam", "ADAM"]])
+def test_a_returning_name_has_no_number_until_its_player_plays(
+    browse, archive, play, clock, between
+):
+    play(members=["Zelda", "adam"])
+    by_name = {"app_shirt_numbers": "adam:9, Zelda:1"}
+    told, private = browse(app_informed_at=clock.now, **by_name), browse(**by_name)
+    by_id = browse(app_informed_at=clock.now, app_shirt_numbers="502:9, 501:1")
+    everyone = {"501": 1, "502": 9}
+    assert shirts(told) == shirts(private) == shirts(by_id) == everyone
+    play(members=between)
+    play(members=["Zelda", "adam"])
+    again = browse(app_informed_at=clock.now, **by_name)
+    for client in (told, private, again):
+        assert shirts(client) == {"501": 1}
+        assert get(client, "/api/players/502")["player"]["shirt"] is None
+    # Given to the ID it stays with their earlier matches, and does not reach the squad.
+    assert shirts(by_id) == everyone
+    for client in (told, private, again, by_id):
+        squad = {p["name"]: p["shirt"] for p in get(client, "/api/roster")["members"]}
+        assert squad == ({"Zelda": 1} if client in (told, by_id) else {"adam": None, "Zelda": 1})
+    play(later(5, clock, {"502": player("adam")}), members=["Zelda", "adam"])
+    assert shirts(private) == shirts(again) == everyone
+
+
+def test_a_number_given_to_an_old_name_survives_only_while_nobody_else_had_it(
+    browse, archive, play, clock
+):
+    client = browse(app_shirt_numbers="adam:9")
+    play(members=["Zelda", "adam"])
+    play(later(5, clock, {"502": player("Fresh")}), members=["Zelda", "Fresh"])
+    assert shirts(client) == {"502": 9}
+    # Someone had the old name for one list. Nobody can say whom the number was meant for.
+    play(members=["Zelda", "Fresh", "adam"])
+    play(members=["Zelda", "Fresh"])
+    assert shirts(client) == {}
+
+
 def test_a_shared_name_a_withdrawal_and_a_contradiction_give_no_number(browse, archive, play):
     play(match(4, players={"888": player("ADAM")}), members=["adam", "Zelda", "Mia", "mia"])
     assert shirts(browse(app_shirt_numbers="adam:9, Mia:7, Zelda:1")) == {"501": 1}
@@ -430,7 +468,10 @@ def test_a_number_given_to_a_name_waits_until_the_name_means_one_person(
     play(members=["Zelda", "adam", "ADAM"])
     play(members=["Zelda", "adam"])
     assert shirts(client) == {"501": 1}
+    # Telling everyone shows the newcomer. Which adam stayed is known once they play.
     told = browse(app_informed_at=clock.now, app_shirt_numbers=numbers)
+    assert shirts(told) == {"501": 1, "777": 7}
+    play(later(7, clock, {"502": player("adam")}))
     assert shirts(told) == {"501": 1, "502": 9, "777": 7}
 
 
