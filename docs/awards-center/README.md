@@ -33,8 +33,8 @@ name does too, so review the name and the resemblance before showing any of this
 ## What to call things
 
 - **Ballon d'Or monthly rankings**: the annual award's cumulative standings, updated each month.
-- **Player of the Month**: a separate award, judged only on that month's performances. It needs its
-  own page and is not in this mockup.
+- **Player of the Month**: a separate award, judged only on that month's performances. Its own
+  page is in the [application design](../app-design/README.md).
 - **Rank 1** or **Leader** for the top place. Do not write "winner" until the annual award is final.
 
 ## What to keep
