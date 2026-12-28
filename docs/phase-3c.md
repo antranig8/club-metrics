@@ -1,7 +1,7 @@
 # Phase 3C: candidate method and corrected calibration
 
-**2026-12-28 · Candidate `synthetic-3c-v4`, corrected after an independent review and awaiting
-re-review. The scoring gate remains closed.** The [approved
+**2026-12-28 · Candidate `synthetic-3c-v5`, corrected after two independent reviews and awaiting a
+focused check of the last corrections. The scoring gate remains closed.** The [approved
 decisions](judging-methodology.md#approved-decisions) govern. Every number below is an experimental
 input or result from invented windows. None is recommended, approved or a prediction for this club.
 No stored match enters these experiments.
@@ -14,8 +14,8 @@ No stored match enters these experiments.
   strong month. Only errors in the record are treated as errors.
 - **The simplest workable rule won.** Tuned to the same rate of false separations, version 3's model of
   the group resolves 22% of the clear cases and a margin for recording errors 55%. The margin was
-  told how large the errors are, and nobody has measured that for real matches. If they are twice as large as declared, two people
-  who did the same are told apart in 14–28% of windows.
+  told how large the errors are, and nobody has measured that for real matches. If they are twice as
+  large as declared, two people who did the same are told apart in 14–28% of windows.
 - **More matches do not repair wrong weights.** Confirmed leaders are then wrong in 5% of cases with 24
   matches and 8% with 60.
 - **Not solved:** what each role's work is worth, references for rare roles, a gain from stopping
@@ -38,9 +38,10 @@ synthetic identifiers. One method serves both awards.
    the cap. If anyone could then lead, the result is undetermined.
 4. **Evidence.** A leader needs enough [independent playing time](#enough-evidence) and enough of the
    role readable. Otherwise the lead stays provisional.
-5. **Margin.** The remaining lead over every rival must exceed a margin for errors in the record and
-   in the role references. Errors of two people are added, because credit wrongly given to one
-   teammate may be taken from the other.
+5. **Margin.** The remaining lead over every rival must exceed a margin for errors in the record,
+   weighted by stakes as merit is, and in the reference of every role played or possibly played.
+   Errors of two people are added, because credit wrongly given to one teammate may be taken from
+   the other.
 6. **Outcome.** [Confirmed, provisional or undetermined](judging-methodology.md#outcomes), with the
    lead shown and the lead needed against each rival. Frozen alternatives can only weaken it.
 
@@ -63,6 +64,20 @@ tests](../backend/tests/test_method.py), on the original seeds where they had on
 | Renamed evidence, `Rating` and `MOTM` passed | Actions are numbered events. One spelling per statistic, and EA's verdicts are refused under any. |
 | Unmeasured work was not disclosed | It is named with every result and tested. It cannot be left empty. |
 | The controller check broke ties and dropped zeros | [Corrected](phase-3b.md#2-personal-attribution), and its earlier figure withdrawn |
+
+**The re-review of `d579e43`** confirmed these and found four gaps. Its reproductions gave the same
+results here, and `test_rereview_…` covers each. The rest of the method is unchanged.
+
+| Finding | Correction |
+|---|---|
+| Losing every match in a second role removed that role's uncertainty, and could confirm a leader | A lost match keeps its role, or may be any role if that is lost too. The reference error uses the largest difference the gaps allow, and a possible role without a reference defers. Roles with nothing readable are named beside the result. |
+| Decisive matches moved merit and not the margin | The recording error is taken for the plain and the weighted average, and the larger counts |
+| The text `"false"` passed as a complete match list, and the declaration was not saved | Only a real yes or no is accepted. It is saved and fingerprinted with the window. |
+| The reference experiment named leaders by its own shortcut | Every count now comes from the method's verdict |
+
+Stakes nobody recorded are treated cautiously. If none were, the margin grows by the full weight of a
+decisive match, 1.5 here. In the reviewer's example, one decisive session really adds 1.5%. Recording
+stakes before kickoff avoids the difference.
 
 ## Scenario settings
 
@@ -200,30 +215,32 @@ One of two level leaders loses some of 24 matches. Before that they are confirme
 | 8 weakest, for everyone | No trace | 89.9% | 46.4% | 358 |
 | 8 weakest | No trace, but the list is declared incomplete | 91.9% | 0% | **0** |
 
-A known loss now widens the range by at least as much as it hides. The guarantee covers wholly lost
-matches, which need an empty appearance in their original place for everyone who may have played. A
-single lost statistic is covered only while its value stays inside the declared gap.
+These rows have one role per person and exactly known references. [Tests](../backend/tests/test_method.py)
+add mixed roles, uncertain references, stakes, and a forgotten role or stakes, for one person and for
+everyone. **No known loss created a confirmation in any of them.** That claim covers wholly lost
+matches with an empty appearance in their original place for everyone who may have played. A single
+lost statistic is covered only while its value stays inside the declared gap.
 
 ### Role references
 
 One person is a full spread better than nine equals. The club's style moves each role by 0.3.
 
-| Who sets the standard | Outside matches | Forward leads | Midfielder | Defender | Goalkeeper | Ten equals: the only keeper leads (fair 10%) | Confirmed |
+| Who sets the standard | Outside matches | Forward leads, confirmed | Midfielder | Defender | Goalkeeper | Ten equals: the only keeper (fair 10%) | Wrong |
 |---|---|---|---|---|---|---|---|
-| Known exactly | | 92% | 92% | 94% | 92% | 12% | 45% |
-| Outsiders and everyone at the club, as in version 3 | 10 | 86% | 86% | 77% | **20%** | 6% | 4% |
-| **Outsiders only** | 10 | 58% | 59% | 59% | 59% | 28% | 3% |
-| **Outsiders and one club member not compared** | 10 | 73% | 75% | 71% | 70% | 19% | 10% |
-| Outsiders and everyone at the club, as in version 3 | 100 | 85% | 84% | 82% | **63%** | 13% | 9% |
-| **Outsiders only** | 100 | 79% | 73% | 78% | 71% | 20% | 11% |
-| **Outsiders and one club member not compared** | 100 | 81% | 79% | 79% | 76% | 20% | 16% |
+| Known exactly |  | 92%, 44% | 92%, 44% | 94%, 46% | 92%, 46% | 12%, 0% | 0 of 904 (0.0–0.4%) |
+| Outsiders and everyone at the club, as in version 3 | 10 | 86%, 5% | 86%, 9% | 78%, 0.8% | 21%, 0% | 6%, 0% | 1 of 77 (0.2–7.0%) |
+| **Outsiders only** | 10 | 59%, 3% | 60%, 3% | 60%, 4% | 60%, 3% | 28%, 0.4% | 0 of 66 (0.0–5.5%) |
+| **Outsiders and one club member not compared** | 10 | 73%, 9% | 75%, 9% | 71%, 9% | 71%, 11% | 19%, 0.4% | 4 of 195 (0.8–5.2%) |
+| Outsiders and everyone at the club, as in version 3 | 100 | 85%, 12% | 84%, 14% | 83%, 9% | 65%, 1% | 12%, 0% | 0 of 179 (0.0–2.1%) |
+| **Outsiders only** | 100 | 79%, 11% | 74%, 10% | 78%, 12% | 72%, 11% | 19%, 0.4% | 0 of 225 (0.0–1.7%) |
+| **Outsiders and one club member not compared** | 100 | 82%, 15% | 79%, 13% | 79%, 18% | 77%, 18% | 20%, 0.4% | 3 of 327 (0.3–2.7%) |
 
-- **An excellent player now leads about equally often in every role.** The keeper no longer pays for
-  being the only one.
+- **An excellent player now leads, and is confirmed, about equally often in every role.** The keeper no
+  longer pays for being the only one.
 - **The opposite problem remains.** A poorly known standard is off by chance, so an ordinary keeper
-  leads two to three times too often. The margin includes this error, so few leads are confirmed
-  (3–16%, at most 4 of 195 wrong). Do not show a leader across roles until references are much better
-  known.
+  leads two to three times too often. The margin includes this error, so that keeper is
+  confirmed in at most 0.4% of windows. Do not show a leader across roles until references are much
+  better known.
 - **Leaving out only the person judged** gives similar results (76–82% with 100 outside matches). It
   also holds two people in one role to different standards, so it was not built.
 
@@ -305,8 +322,8 @@ Someone with every secondary credit leads one rival, and in brackets is confirme
 |---|---|---|---|---|
 | None | 49% (9%) | 25% (2%) | 9% (0.2%) | 0.2% (0%) |
 | 0.1, 0.05, 0.05, 0.15 | 66% (18%) | 40% (6%) | 16% (1%) | 1% (0%) |
-| 0.1, 0.1, 0.1, 0.3 | 78% (30%) | 52% (11%) | 28% (3%) | 3% (0%) |
-| 0.3, 0.2, 0.2, 0.7 | 92% (52%) | 74% (27%) | 49% (9%) | 8% (0.3%) |
+| 0.1, 0.1, 0.1, 0.3 | 78% (30%) | 52% (10%) | 28% (3%) | 3% (0%) |
+| 0.3, 0.2, 0.2, 0.7 | 92% (51%) | 74% (26%) | 49% (9%) | 8% (0.2%) |
 
 Doubt about an extra now reaches the comparison, and every result names who would lead without any.
 
@@ -366,7 +383,7 @@ three shape the method. Numbers can wait for the evidence.
 | Fair by role | **Not met.** Even for excellent players under known references. References and weights remain open. |
 | Fair by attendance | **Not met** for the shown leader. Rarely confirmed. |
 | No gain from stopping | **Not met** |
-| No gain from losing records | Met for whole known matches. **Not met** without a trace, so an incomplete list confirms nobody. |
+| No gain from losing records | Met in the tested cases for whole known matches. **Not met** without a trace, so an incomplete list confirms nobody. |
 | No bonus for more cover or achievement | Met. One fully credited action can still earn the whole limit. |
 | Repeats, corrections, order, names, states | Met in tests |
 | Work through other characters | Changes nothing. Lost opportunity is **unresolved**. |
@@ -395,3 +412,6 @@ uv run --frozen python scripts/synthetic_method.py outcomes losses
 
 Limits are tuned on seeds 50000–50999 and everything is reported on 100000–100999, with Python 3.12.14.
 The full set took 13 minutes on ten processes. Version 3 and its results are in `ef7c9ef`.
+
+Version 5 reran *references* and *influence* in full. The other tables are version 4's: a smaller run of
+every experiment, 40 windows a row, gave both versions the same result in all other rows.

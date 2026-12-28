@@ -87,7 +87,8 @@ the annual award as covering every match.
 
 **Someone must vouch for the match list.** A match that vanished without a trace cannot be tested,
 and in [simulations](phase-3c.md#missing-and-lost-evidence) it decides awards. Unless every match of
-a window is present or listed as lost, the outcome is undetermined.
+a window is present or listed as lost, the outcome is undetermined. The declaration is saved with the
+result.
 
 **Rules will follow some of the evidence.** December has already been inspected, and January
 opens before a method exists. *Proposed:* freeze the rules before anyone compares contenders on
@@ -110,7 +111,7 @@ as a proposal, or what is still missing.
 | 8. Summarize the window | Replaying evidence changes neither merit nor confidence. Sustained quality counts, empty periods do not. | The average over the time played. The course of the window is shown beside it and changes nothing. Whether that satisfies decisions 3 and 19 is [open](#owner-decisions-still-open). |
 | 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Average quality of numbered actions, not the number of occasions. An action a statistic already counts earns nothing more. One shared limit with context. |
 | 10. Assess the evidence | Separate from merit, per field, role and session | A person's own independent playing time and the readable part of their role. Nothing is borrowed from teammates. |
-| 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | A wholly lost match could have been anything up to the cap. Plausible ranges for single statistics need validation. |
+| 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | A wholly lost match could have been anything up to the cap, and still counts in the role it was played in. Plausible ranges for single statistics need validation. |
 | 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | Highest merit first, then evidence, then the margin for errors in the record |
 | 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints. The file saved before kickoff shows when stakes were recorded. | |
 
@@ -182,7 +183,7 @@ The owner cannot settle these by choice. Each needs data or simulation.
 | Gate | Needs | Status |
 |---|---|---|
 | **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | [First pilot](phase-3b.md#pilot-result) done. Attribution remains open. |
-| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | [Candidate method](phase-3c.md) corrected after an [independent review](phase-3c.md#what-the-review-changed) and recalibrated on synthetic windows. Re-review pending. The rules file waits for approved numbers. |
+| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | [Candidate method](phase-3c.md) corrected after two [independent reviews](phase-3c.md#what-the-review-changed) and calibrated on synthetic windows. A focused check of the last corrections is pending. The rules file waits for approved numbers. |
 | **Owner decisions** | The open decisions above, informed by 3C | Open |
 | **3D · Blind trial** | Reviewed evidence, frozen rules, a finished window nobody has evaluated, hidden names | Blocked by the gates above |
 | **3E · Release** | Independent review and a separate decision by the owner | Blocked |
