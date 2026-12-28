@@ -11,11 +11,12 @@ from functools import partial
 from pathlib import Path
 
 from pydantic import ValidationError
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from app.api.access import new_key, parse_entry
 from app.config import AppSettings, DatabaseSettings, Settings
 from app.db.backup import BackupError, create_backup, restore_backup
+from app.db.roles import require_collector
 from app.db.session import make_engine
 from app.ea.client import EAClient, EAError
 from app.ingestion.collector import Collector, record_baseline
@@ -26,6 +27,8 @@ from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
 from app.judging.policy import DEFAULT_POLICY, load_policy
 from app.judging.validation import check_screen_rosters, validation_report, write_screen_template
+
+INSUFFICIENT_PRIVILEGE = "42501"  # PostgreSQL's code for a refused statement.
 
 
 def _unique_keys(pairs):
@@ -139,6 +142,11 @@ def main(argv: list[str] | None = None) -> int:
         except (LookupError, ValueError, OSError) as exc:
             print(exc, file=sys.stderr)
             return 1
+        except DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) != INSUFFICIENT_PRIVILEGE:
+                raise
+            print("only the database owner's login may record an observation", file=sys.stderr)
+            return 1
         return 0
 
     if args.command in ("classify", "evidence", "validate"):
@@ -169,6 +177,14 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
+    if args.command == "collect" and unattended:
+        # Before EA is asked for anything. A worker on the owner's own computer is exempt.
+        try:
+            require_collector(engine)
+        except (PermissionError, SQLAlchemyError) as exc:
+            problem = exc if isinstance(exc, PermissionError) else type(exc).__name__
+            print(f"collection cannot start: {problem}", file=sys.stderr)
+            return 1
 
     stop = threading.Event()
     wait = partial(wait_for_stop, stop)

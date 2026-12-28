@@ -67,7 +67,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `key NAME [--role owner]` | Create one person's key for the [hosted application](docs/deployment.md#who-can-open-it). Prints it once and stores nothing. |
 | `backup FOLDER` / `restore MANIFEST` | Copy the database, and prove the copy by [restoring it](docs/operations.md#backup-and-restore) into the empty `RESTORE_DATABASE_URL`. |
 | `status [--strict]` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps, league matches missing from the archive, unresolved rejections and [what needs attention](docs/operations.md#knowing-when-something-is-wrong). |
-| `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
+| `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. Needs the database owner's login. See [in-game observations](#in-game-observations). |
 | `classify` | Classify stored matches offline after collection or baseline changes. The hosted schedule does this in the same run. Appends changes to conclusions, evidence or rule version. |
 | `validate [--template FILE [--match ID] [--statistics NAME ...]]` | Compare stored rows and recorded screens privately. With `--template`, write a blank form for one match, optionally limited to selected fields. |
 | `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the evidence policy](backend/app/judging/policy.toml) or your own copy. |

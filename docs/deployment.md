@@ -27,8 +27,15 @@ project of its own, and the application's project never holds a login that can w
 | Database login | Can | Lives in |
 |---|---|---|
 | Owner | Migrate, create logins | A private file of whoever migrates. Never at Vercel. |
-| [`clubmetrics_collector`](../scripts/collector_role.sql) | Read, add and correct records. Not delete, not change tables. | The collector's project |
+| [`clubmetrics_collector`](../scripts/collector_role.sql) | Read and add records, and correct the columns the script names. Not delete, not change tables, not touch replaced payloads, conclusions or in-game observations. | The collector's project |
 | [`clubmetrics_reader`](../scripts/reader_role.sql) | Read the twelve reviewed tables | The application's project |
+
+The collector and the application each check their own login's grants before using it and refuse one
+that can do more or less. Observations made in the game share a table with EA's answers, so a trigger
+reserves them for the owner: run `baseline` with the owner's login.
+
+A migration can add grants. Deploy a collector only after migrating and running its role script again,
+in that order, with the schedule paused.
 
 ## Who can open it
 
@@ -89,7 +96,7 @@ Install the CLI, run `vercel login`, and create both projects on the free Hobby 
 deployment, open each project's **Deployment Protection** and set Vercel Authentication to **All Deployments**.
 Set the collector project's root directory to `deploy/collector` and allow files outside it.
 
-1. As the owner, migrate, run both role scripts, and set their passwords
+1. As the owner, migrate, run the role scripts, and set their passwords
    [as described for Neon](private-app.md#run-it).
 2. For synthetic data only, fill the database with the collector's login:
    `uv run python scripts/synthetic_archive.py`.

@@ -149,6 +149,7 @@ repeated deliveries are measured against it.
 | Host stops the process | Finished matches are kept. The next run marks the old one interrupted. |
 | Host freezes with the lock held | PostgreSQL ends the session after the budget plus two minutes of inactivity. Late writes fail. |
 | Database unreachable | Exits 1. The next run starts afresh. |
+| The database login can do more or less than [its script](../scripts/collector_role.sql) grants | Exits 1 before contacting EA. A `worker` on the owner's computer is exempt. |
 
 ## Knowing when something is wrong
 
