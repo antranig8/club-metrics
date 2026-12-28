@@ -12,7 +12,7 @@ from alembic.config import Config
 from app import main as cli
 from app.api.access import SESSION, Access, new_key, parse_people
 from app.api.server import HEADERS, SHARED, create_app, require_reader
-from app.config import SYNTHETIC, HostedSettings, Settings
+from app.config import SYNTHETIC, AppSettings, HostedSettings, Settings
 from app.db.models import Base, Club, ClubSnapshot
 from app.db.roles import COLLECTOR_CHANGES, require_collector
 from app.db.session import make_engine
@@ -78,6 +78,32 @@ def hosted(environment):
             check_database=check,
         )
         return TestClient(app, base_url=f"https://{HOST}", raise_server_exceptions=False)
+
+    return open_app
+
+
+def routes(client):
+    return client.app.openapi()["paths"]
+
+
+@pytest.fixture
+def hosted_public(engine, ea, settings):
+    """A public site over one stored match of Player1 and Player2."""
+    ea.responses["clubs/matches:leagueMatch"] = [match(1)]
+    ea.responses["members/stats"] = {"members": [{"name": "Player1"}, {"name": "Player2"}]}
+    client = EAClient("common-gen5", transport=ea.transport, sleep=lambda _: None)
+    Collector(engine, client, settings).run()
+
+    def open_app(**changes):
+        config = AppSettings(
+            _env_file=None,
+            APP_DATABASE_URL=settings.database_url,
+            ea_club_id=CLUB_ID,
+            app_hold_after=NOW,
+            **changes,
+        )
+        app = create_app(engine, config, hosts=[HOST], public=True)
+        return TestClient(app, base_url=f"https://{HOST}")
 
     return open_app
 
@@ -306,6 +332,8 @@ def test_only_a_public_site_lets_visitors_share_answers(environment):
         settings = environment(APP_LOGIN=login, APP_PEOPLE=None, APP_SESSION_SECRET=None)
         client = TestClient(hosted.build(settings), base_url=f"https://{HOST}")
         answer = client.get("/api/session")
+        assert answer.json()["role"] == {"vercel": "owner", "public": "visitor"}[login]
+        assert answer.json()["individuals"] is True
         kept[login] = answer.headers["cache-control"]
         assert "noindex" in answer.headers["x-robots-tag"]
         # Failures and refusals are never kept, and nothing can be written.
@@ -317,6 +345,51 @@ def test_only_a_public_site_lets_visitors_share_answers(environment):
     assert kept == {"vercel": "no-store", "public": SHARED}
     with pytest.raises(ValueError):
         create_app(None, settings, access=Access(parse_people(PEOPLE), SECRET), public=True)
+
+
+def test_answers_that_name_people_are_never_kept(hosted_public):
+    client = hosted_public()
+    for path in ("/api/overview", "/api/matches", "/api/statistics", "/api/session"):
+        assert client.get(path).headers["cache-control"] == SHARED, path
+    people = "/api/players", "/api/squad", "/api/players/501", "/api/matches/9000001"
+    for path in people:
+        response = client.get(path)
+        assert (response.status_code, response.headers["cache-control"]) == (200, "no-store")
+    # Every route is one or the other. One that is added later is not kept unless it says so.
+    covered = {path.format(player_id="501", match_id="9000001") for path in routes(client)}
+    assert covered == {*people, "/api/overview", "/api/matches", "/api/statistics", "/api/session"}
+    # What may be kept names nobody.
+    kept = client.get("/api/overview").text + client.get("/api/matches").text
+    assert "Player1" not in kept and "501" not in kept
+
+
+def test_a_withdrawal_reaches_every_public_answer_at_once(hosted_public):
+    before, after = hosted_public(), hosted_public(app_hidden_players="player1")
+    assert before.get("/api/players/501").status_code == 200
+    for path in routes(after):
+        page = after.get(path.format(player_id="501", match_id="9000001"))
+        assert "Player1" not in page.text and "501" not in page.text
+    assert after.get("/api/players/501").status_code == 404
+
+
+def test_a_public_site_must_say_who_withdrew_and_who_was_told(environment):
+    real = {
+        "APP_LOGIN": "public",
+        "APP_PEOPLE": None,
+        "APP_SESSION_SECRET": None,
+        "EA_GAME_EDITION": "fc27",
+        "APP_PRIVATE_APPROVED": "2026-12-27",
+    }
+    told = {"APP_INFORMED_AT": "2026-12-27T12:00:00Z"}
+    with pytest.raises(ValidationError, match="APP_HIDDEN_PLAYERS, or the word none"):
+        environment(**real, **told)
+    with pytest.raises(ValidationError, match="APP_INFORMED_AT"):
+        environment(**real, APP_HIDDEN_PLAYERS="none", APP_INFORMED_AT=None)
+    assert environment(**real, **told, APP_HIDDEN_PLAYERS="none").app_hidden_players == ""
+    assert environment(**real, **told, APP_HIDDEN_PLAYERS="501").app_hidden_players == "501"
+    # Nobody but the owner looks at the others, and invented people need no notice.
+    environment(**real | {"APP_LOGIN": "vercel"}, APP_HIDDEN_PLAYERS=None, APP_INFORMED_AT=None)
+    environment(**real | {"EA_GAME_EDITION": SYNTHETIC})
 
 
 def test_the_client_gets_the_same_protective_headers_as_the_data():

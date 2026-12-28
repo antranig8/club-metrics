@@ -472,7 +472,7 @@ export interface components {
             /** Name */
             name: string | null;
             /** Role */
-            role: ("owner" | "member") | null;
+            role: ("owner" | "member" | "visitor") | null;
             /** Individuals */
             individuals: boolean;
             /** Synthetic */

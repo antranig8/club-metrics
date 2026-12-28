@@ -47,6 +47,20 @@ synthetic site and both databases stay closed. Visitors see gamertags, EA player
 which match and when. Holds, withdrawals and the field list apply to them too. Search engines are asked
 to stay away. To close it again, set protection to All Deployments and `APP_LOGIN=vercel`, then deploy.
 
+### When someone withdraws
+
+1. If it is urgent, close the site first: set protection to All Deployments. That takes effect at once.
+2. Add them to `APP_HIDDEN_PLAYERS` as [described](private-app.md#withdrawal-and-notice) and deploy.
+   A deployment also drops the kept answers, which name nobody.
+3. Signed out, in a private window, open their profile's old address on every address of the project.
+   It must answer 404. Look for every name they used in `/api/squad`, `/api/players` and the pages of
+   their matches.
+4. Open the site again. Never roll back to, or promote, a deployment from before the change, because
+   it has the old settings. Delete those deployments.
+5. Copy the new value to where the [recovery settings](operations.md#recovery-drill) are kept.
+
+Pages that people have open, saved or copied cannot be recalled.
+
 **Vercel Authentication on all deployments** covers every address, including production, previews
 and old deployments. [Free on every plan](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan)
 since December 2026. On the free plan it admits the owner and
@@ -56,7 +70,7 @@ since December 2026. On the free plan it admits the owner and
 
 | `APP_LOGIN` | Meaning |
 |---|---|
-| `public` | **Used now by the private archive's application.** No login. Vercel keeps each answer for up to five minutes, so visitors rarely wake the database. |
+| `public` | **Used now by the private archive's application.** No login. Vercel keeps the overview, the match list and the statistics for up to five minutes. Pages that name people are never kept. |
 | `vercel` | No second login. Whoever passes Vercel sees everything. |
 | `key` (default) | One key per person, made by `club-metrics key NAME --role owner`. Use it before anyone else gets access. |
 
@@ -71,6 +85,7 @@ scripts and other sites cannot use.
 | Role | Sees |
 |---|---|
 | `owner` | Everything the application shows |
+| visitor | The same, on a `public` site only. A separate role, so that anything added for the owner alone stays closed to visitors. |
 | `member` | Overview, match list, statistics catalogue. No individual player, and no single match, because it lists them. |
 
 The member role is a cautious default, not a decision about the squad. The rule is in one place,
@@ -87,12 +102,12 @@ login can do more than read. The local command `club-metrics app` is unchanged a
 | Variable | Project | Value |
 |---|---|---|
 | `APP_DATABASE_URL` | Application | The reader's direct address with `sslmode=require&channel_binding=require` |
-| `APP_LOGIN` | Application | `vercel` or `key`, as [above](#who-can-open-it) |
+| `APP_LOGIN` | Application | `public`, `vercel` or `key`, as [above](#who-can-open-it) |
 | `APP_PEOPLE` | Application, with `key` | `name:role:digest` for each person, separated by spaces |
 | `APP_SESSION_SECRET` | Application, with `key` | At least 32 random characters. Changing it signs everyone out. |
 | `EA_CLUB_ID`, `EA_GAME_EDITION`, `POLL_INTERVAL_SECONDS` | Both | The same in both |
 | `APP_PRIVATE_APPROVED` | Private application only | The date hosting was approved. Without it only synthetic data is served. |
-| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_INFORMED_AT`, `APP_SHOW_EA_RATING`, `APP_SQUAD_LAST` | Application | As in [the application's settings](private-app.md#run-it) |
+| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_INFORMED_AT`, `APP_SHOW_EA_RATING`, `APP_SQUAD_LAST` | Application | As in [the application's settings](private-app.md#run-it). A public site refuses to start on real data unless `APP_HIDDEN_PLAYERS`, or the word `none`, and `APP_INFORMED_AT` are set. |
 | `DATABASE_URL` | Collector | The collector's direct address |
 | `UNATTENDED_UNTIL`, `UNATTENDED_CLUB` | Collector | The approved end of [the trial](#the-trial), and the approved club as `edition/platform/ID`. Without both there is no collection. |
 | `EA_CLUB_NAME` | Collector | The club's name at EA. A run stops at any other name before it reads or stores a match. |
@@ -187,7 +202,7 @@ it to the main one. Do not add it to the accepted names.
 
 ## Before private data
 
-Done on 2026-12-27 for the owner's own use:
+Done on 2026-12-27, before the site was public:
 
 - The test branch in Neon has its own owner password. Branches copy their parent's.
 - The local archive was copied in one transaction, with every table compared before the commit.

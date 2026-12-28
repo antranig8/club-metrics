@@ -125,7 +125,9 @@ class AppSettings(Settings):
     @classmethod
     def _separates_people(cls, value: str) -> str:
         """A gamertag may contain spaces. Anything that looks like a list without commas would
-        hide nobody, so it is refused."""
+        hide nobody, so it is refused. The word none says that nobody withdrew."""
+        if value.strip().casefold() == "none":
+            return ""
         for entry in value.split(","):
             if re.search(r"[;|\n\r\t]", entry.strip()) or re.fullmatch(
                 r"\d+(\s+\d+)+", entry.strip()
@@ -141,7 +143,7 @@ class HostedSettings(AppSettings):
 
     # "key" asks everyone for their own key. "vercel" relies on Vercel's login alone, so whoever
     # passes it sees everything. The application cannot tell whether that login is switched on.
-    # "public" says that everyone may see everything, so Vercel's servers may keep copies.
+    # "public" lets everyone read what the application shows, without a login.
     app_login: Literal["key", "vercel", "public"] = "key"
     # One name:role:digest per person, as `club-metrics key` prints them.
     app_people: SecretStr | None = None
@@ -168,6 +170,12 @@ class HostedSettings(AppSettings):
             raise ValueError("private data needs APP_PRIVATE_APPROVED, in production only")
         if self.app_login == "key" and not (self.app_people and self.app_session_secret):
             raise ValueError("signing in by key needs APP_PEOPLE and APP_SESSION_SECRET")
+        if self.app_login == "public" and self.ea_game_edition != SYNTHETIC:
+            # Both start empty after a recovery or in a new project. Nobody may reappear by that.
+            if "app_hidden_players" not in self.model_fields_set:
+                raise ValueError("a public site needs APP_HIDDEN_PLAYERS, or the word none")
+            if self.app_informed_at is None:
+                raise ValueError("a public site needs APP_INFORMED_AT")
         query = make_url(self.database_url.get_secret_value()).query
         # Encryption alone would accept any server. Either of these proves which one answers.
         if query.get("sslmode") != "verify-full" and not (

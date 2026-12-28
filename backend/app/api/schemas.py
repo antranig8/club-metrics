@@ -19,7 +19,7 @@ class Session(_View):
 
     login: bool  # Whether the application itself asks for a key.
     name: str | None
-    role: Literal["owner", "member"] | None
+    role: Literal["owner", "member", "visitor"] | None  # Nobody signs in to a public site.
     individuals: bool  # Whether single matches and players may be opened.
     synthetic: bool
 

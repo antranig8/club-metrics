@@ -39,7 +39,8 @@ HEADERS = {
     "X-Robots-Tag": "noindex, nofollow",  # Pages name people, so search engines stay out.
     "Cache-Control": "no-store",
 }
-# For a public site: visitors share an answer for five minutes instead of each waking the database.
+# For a public site: visitors share club-level answers for five minutes instead of each waking the
+# database. Answers that name people are never kept, so a withdrawal takes effect at once.
 SHARED = "public, max-age=0, s-maxage=300"
 
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
@@ -97,7 +98,8 @@ def create_app(
                 log.error("%s at %s:%s", type(exc).__name__, place.filename, place.lineno)
                 response = JSONResponse({"detail": "something went wrong"}, status_code=500)
         response.headers.update(HEADERS)
-        if public and request.method == "GET" and response.status_code == 200:
+        shareable = getattr(request.state, "names_nobody", False)
+        if public and shareable and request.method == "GET" and response.status_code == 200:
             response.headers["Cache-Control"] = SHARED
         return response
 
@@ -128,15 +130,27 @@ def create_app(
             check_database(engine)
             unchecked = False
 
+    def role(person: Person | None) -> Literal["owner", "member", "visitor"] | None:
+        if public:
+            return "visitor"
+        if access is None:
+            return "owner"
+        return person.role if person else None
+
     def sees_individuals(person: Person | None) -> bool:
-        return access is None or (person is not None and person.role == "owner")
+        # A visitor may read what the owner made public. Anything more must name the owner alone.
+        return role(person) in ("owner", "visitor")
+
+    def names_nobody(request: Request) -> None:
+        """Marks the answers that may be kept. A new route is not kept until it says so."""
+        request.state.names_nobody = True
 
     def owner(person: Who) -> None:
         if not sees_individuals(person):
             raise HTTPException(403, "only the owner can see individual players")
 
     # Every page's data belongs to one of these two, so none is reachable without a login.
-    club = APIRouter(prefix="/api", dependencies=[Depends(signed_in)])
+    club = APIRouter(prefix="/api", dependencies=[Depends(signed_in), Depends(names_nobody)])
     individuals = APIRouter(prefix="/api", dependencies=[Depends(signed_in), Depends(owner)])
 
     @club.get("/overview")
@@ -177,12 +191,12 @@ def create_app(
     app.include_router(club)
     app.include_router(individuals)
 
-    @app.get("/api/session")
+    @app.get("/api/session", dependencies=[Depends(names_nobody)])
     def session(person: Who) -> schemas.Session:
         return schemas.Session(
             login=access is not None,
             name=person.name if person else None,
-            role="owner" if access is None else person.role if person else None,
+            role=role(person),
             individuals=sees_individuals(person),
             synthetic=settings.ea_game_edition == SYNTHETIC,
         )
