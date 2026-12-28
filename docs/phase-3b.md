@@ -89,9 +89,8 @@ First result, from ten matches and 68 of the club's rows from ten people:
   opponent appears twice.
 
 The report now also covers own-pro opportunity and the possession codes. Run again on the same ten
-matches and the pilot, it gives the figures under [attribution](#2-personal-attribution) and
-[possession](#possession). With the pilot, completed passes fall from 0.62 to 0.39, which shows
-again how little these estimates can carry.
+matches and the pilot, it gives the figures under [possession](#possession). With the pilot,
+completed passes fall from 0.62 to 0.39, which shows again how little these estimates can carry.
 
 An independent recount reproduced the rating and passing estimates and ranges. These
 associations cannot establish individual credit.
@@ -114,13 +113,14 @@ In the [pilot](#pilot-result) one surplus nearly equals the other eight characte
 counts for several fields. Video supports manual control across characters for many first-half
 passes. It does not establish which actions the named fields aggregate.
 
-**Does the controller of AI teammates do less with their own pro?** Not visibly, and the data
-cannot settle it. The player with the largest surplus is the likely controller. Per minute, that
-player's own pro completed 1.03 times the passes of others in the same role, over ten comparable
-matches. Leaving out one match moves this from 0.89 to 1.10. In
-[simulations](phase-3c.md#any-and-lost-opportunity) a loss of 10–20% already matters, and these
-matches can neither show nor exclude it. *Hypothesis for later matches:* the ratio is below 0.9.
-Record who is on ANY, so that it need not be guessed from the surplus.
+**Does the controller of AI teammates do less with their own pro?** The stored matches cannot say.
+An earlier version of this page gave a ratio of 1.03. **It is withdrawn.** It guessed the controller
+from the surplus of named over event passes, and few event passes raise that surplus by themselves.
+It also settled ties by the higher rate and dropped matches without a pass. The report now counts
+ties and exclusions and keeps true zeros, but the choice of controller stays circular. In
+[simulations](phase-3c.md#any-and-lost-opportunity) a loss of 10–20% already matters. *Hypothesis for
+later matches:* the own pro of whoever is on ANY completes fewer than 0.9 times the passes of others
+in the same role. Test it only with a separate record of who was on ANY, from video or a note.
 
 **Possible later discovery in scripted friendlies.** Record video and count each person's passes,
 shots and tackles separately from those of AI teammates. Give players different targets so that
@@ -172,7 +172,8 @@ equals:
 1. codes 216 + 106, which fits both readable pilot players, or
 2. codes 216 + 105 + 106 + 107, which fits one of the two.
 
-They came from looking at the pilot, so the pilot cannot confirm them. Test both on every readable
+They came from looking at the pilot, so the pilot cannot confirm them. The correlations use both
+sides of each match and repeat players, so they suggest hypotheses and test none. Test both on every readable
 player of matches played after this date, transcribed before viewing EA's codes. One unexplained
 mismatch rejects a hypothesis for that setup. The catalogue keeps *contradictory* until then. No
 combination fits *possession won*. Even a confirmed count would not say how costly a loss was, or
@@ -210,7 +211,7 @@ club is matched with.
 - **Decision gate:** decision 16 approves a hybrid of club and outside evidence, and no new access.
   If defenders and keepers remain out of reach, the owner chooses between a panel of other clubs,
   recognition within supported roles, or no cross-role award. The
-  [simulated benchmarks](phase-3c.md#role-benchmarks) show what each source adds.
+  [simulated references](phase-3c.md#role-references) show what each source adds.
 - **A panel, only if approved:** agree request limits and retention. Match game version,
   competition and human or AI control. Count each person and match once. Keep whole clubs aside to
   test the norm on. Start with a small pilot and stop if keepers remain rare.

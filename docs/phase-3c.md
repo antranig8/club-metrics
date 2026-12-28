@@ -1,310 +1,397 @@
-# Phase 3C: candidate method and calibration
+# Phase 3C: candidate method and corrected calibration
 
-**2026-12-28 · Candidate `synthetic-3c-v3`, awaiting independent review. The scoring gate remains
-closed.** The [approved decisions](judging-methodology.md#approved-decisions) govern. Every number
-below is an experimental parameter from invented seasons. None is approved, and none predicts this
-club's results. No stored match enters these experiments.
+**2026-12-28 · Candidate `synthetic-3c-v4`, corrected after an independent review and awaiting
+re-review. The scoring gate remains closed.** The [approved
+decisions](judging-methodology.md#approved-decisions) govern. Every number below is an experimental
+input or result from invented windows. None is recommended, approved or a prediction for this club.
+No stored match enters these experiments.
 
 ## Summary
 
-- **One method serves both awards.** It judges the average role-relative match, lowers it for long
-  poor spells, adds small bounded credit for context, cover and achievements, and then asks how
-  likely it is that someone else is truly better.
-- **Confirmed leaders are usually right, and rare.** With 24 matches each and known role benchmarks,
-  6.6% of seasons end confirmed at an accepted risk of 10%, and 94% of those are right. At 20% it is
-  13.2%, with 95% right. Most months would end provisional.
-- **Thin records no longer decide anything.** Beside three one-match guests, 52% of confirmations
-  under version 2's rule are right, against 98% for the candidate.
-- **Evidence limits the award more than the method does.** Realistic uncertainty about what is
-  normal for each role cuts confirmations from 6.6% to about 1%. An unvalidated defending statistic
-  leaves 95% of seasons undetermined.
-- **Two weaknesses cannot be solved by rules.** Poor matches that vanish without a trace, and
-  own-pro actions lost to controlling others, both mislead the method unless they are noticed.
+- **Merit now names the leader first.** Thin or missing evidence can withhold the award. It can no
+  longer hand it to someone with lower merit.
+- **The target is what people did in the window,** not how good they are. A strong month counts as a
+  strong month. Only errors in the record are treated as errors.
+- **The simplest workable rule won.** Tuned to the same rate of false separations, version 3's model of
+  the group resolves 22% of the clear cases and a margin for recording errors 55%. The margin was
+  told how large the errors are, and nobody has measured that for real matches. If they are twice as large as declared, two people
+  who did the same are told apart in 14–28% of windows.
+- **More matches do not repair wrong weights.** Confirmed leaders are then wrong in 5% of cases with 24
+  matches and 8% with 60.
+- **Not solved:** what each role's work is worth, references for rare roles, a gain from stopping
+  after a strong run, padded statistics, and losses without a trace.
+- **Withdrawn:** version 3's recommended settings, its accepted risks of 20% and 10%, and its claims
+  that thin records, stopping, known losses and fairness between positions were solved.
 
 ## The method
 
 The [code](../backend/app/judging/method.py) is pure functions without defaults, and accepts only
-synthetic identifiers.
+synthetic identifiers. One method serves both awards.
 
-1. **A match result.** Each validated statistic is compared with what the role is expected to
-   produce in the time played, in units of its normal spread. The role's weights give one average,
-   scaled by its own measured spread and capped once. Unreadable statistics are left out, never set
-   to zero.
-2. **Merit.** The time-weighted average of match results, less the average shortfall of whole poor
-   spells, plus context, cover and achievement within one shared limit.
-3. **Evidence.** The standard error of that average, from variation between matches and between
-   sessions. Someone less predictable than the group gets their own larger error. It decides who is
-   [qualified](judging-methodology.md#approved-decisions) and never touches merit.
-4. **Gaps.** Every unreadable value takes its plausible worst for the leader and best for everyone
-   else at once. If a qualified rival could then lead, the result is undetermined.
-5. **Risk.** For each rival, the chance of a higher true level, with gaps still against the leader.
-   The less is known of someone, the closer to the group they are assumed to be ([Paule and
-   Mandel](https://doi.org/10.6028/jres.087.022) estimate the group). The chances are added up, so
-   all rivals count together. This assumption serves the risk only. Merit is never adjusted.
-6. **Outcome.** [Confirmed, provisional or undetermined](judging-methodology.md#outcomes). Frozen
-   alternative rules can weaken it, never strengthen it. An owner override is stored beside the
-   analysis and changes nothing in it.
+1. **A match result.** Each validated statistic is compared with what the role is expected to produce
+   in the time played, in units of its normal spread. The role's weights give one average, capped once.
+   Unreadable statistics are left out, never set to zero.
+2. **Merit.** The average result over the time played, plus context, cover and achievement within one
+   shared limit. Whoever has the highest merit is the leader, qualified or not.
+3. **Gaps.** Every unreadable value and all [unmeasured work](#unmeasured-and-unvalidated-work) is set
+   against the leader and for every rival at once. A wholly lost match could have been anything up to
+   the cap. If anyone could then lead, the result is undetermined.
+4. **Evidence.** A leader needs enough [independent playing time](#enough-evidence) and enough of the
+   role readable. Otherwise the lead stays provisional.
+5. **Margin.** The remaining lead over every rival must exceed a margin for errors in the record and
+   in the role references. Errors of two people are added, because credit wrongly given to one
+   teammate may be taken from the other.
+6. **Outcome.** [Confirmed, provisional or undetermined](judging-methodology.md#outcomes), with the
+   lead shown and the lead needed against each rival. Frozen alternatives can only weaken it.
 
-## Recommended settings
+## What the review changed
 
-| Setting | Value | Why this, and not something simpler |
-|---|---|---|
-| Role weights | 6 for the core of a role, 2 for supporting work, 1 for the rest | [Rewards excellence about equally in every role](#role-weights). Equal weights and role-only weights do not fit the policy. |
-| Cap per match | 3 role spreads | Stops one absurd value. It rarely acts otherwise. |
-| Poor spells | Length 8, weight 1 | The average alone cannot see a slump. [Length hardly matters](#consistency). |
-| Decisive match | Weight 1.5, moving merit by at most 0.1 | [The limit does the work](#size-of-each-influence). A weight of 3 changes nothing. |
-| Cover, achievement | At most 0.05 each | Separates equals, not a clearly better rival |
-| All three together | At most 0.15 | Prevents stacking |
-| Plausible gap | ±1 spread | An assumption. [Real gaps need measuring](#missing-and-lost-evidence). |
-| Qualified | Standard error of at most 0.4 | [No one-match leader](#qualification-and-stopping), without counting matches |
-| Accepted risk | 20% for a month, 10% for the year | [The owner's choice](#how-often-an-award-could-be-given). All other tables use 10%. |
+The reviewer's scripts gave the same results here on `ef7c9ef`. The counterexamples are now [regression
+tests](../backend/tests/test_method.py), on the original seeds where they had one.
 
-| Role | Core, sharing 6 | 2 each | 1 each |
+| Finding | Correction |
+|---|---|
+| A better guest was passed over for a regular | The guest leads provisionally and nobody is confirmed |
+| An unreadable rival did not prevent an award | Every rival's range is tested first, readable or not |
+| Steady teammates qualified a guest after a tenth of a match | Only a person's own time counts |
+| A defender read only as a finisher was qualified | Enough of the role's weight must be readable |
+| Correct meant most able | Correct means the best real window. Recording errors are generated separately. |
+| Hiding poor matches created 17 new confirmations | [None](#missing-and-lost-evidence). A test covers any person, or everyone, and several amounts. |
+| A lone keeper set the standard they were judged by | [References](#role-references) that contain anyone being compared are refused |
+| One poor match was charged up to eight times | The deduction is removed. [Consistency](#consistency) stays open. |
+| Less own time on ANY could only help | The range opens both ways, statistic by statistic |
+| Renamed evidence, `Rating` and `MOTM` passed | Actions are numbered events. One spelling per statistic, and EA's verdicts are refused under any. |
+| Unmeasured work was not disclosed | It is named with every result and tested. It cannot be left empty. |
+| The controller check broke ties and dropped zeros | [Corrected](phase-3b.md#2-personal-attribution), and its earlier figure withdrawn |
+
+## Scenario settings
+
+These are test inputs, not proposals.
+
+| Setting | Value | Setting | Value |
 |---|---|---|---|
-| Forward | Finishing, creation | Possession | Progression, defending |
-| Midfielder | Creation, progression | Possession, defending | Finishing |
-| Defender | Defending | Progression, possession | Finishing, creation |
-| Goalkeeper | Goalkeeping | | Progression, possession |
+| Role weights | 6 for the core, 2 for support, 1 for the rest | Unmeasured work moves merit by | ±0.05 |
+| Cap per match | 3 role spreads | Enough evidence | 6 independent matches, 75% of the role readable |
+| Decisive match | Weight 1.5, at most ±0.1 | Recording error of a match | 0.5, plus 0.25 shared by a session |
+| Cover, achievement, all with context | 0.05, 0.05, 0.15 | Plausible gap in one statistic | ±1 spread |
+| Least own-pro time on ANY | 80% | Margin | 1.645 or 1.282 combined errors |
+
+Ten players in ordinary roles, 24 matches each in sessions of four, 1,000 windows per row, levels with
+a standard deviation of 0.5, and exactly known role references unless stated. *Wrong* means someone
+else really had the better window, with a 95% interval in brackets. A *clear case* is a real lead of
+at least 0.3, chosen before the runs and open to [your view](#decisions-for-the-owner).
 
 ## Results
 
-Ten players in ordinary roles, 1,000 seasons per row. True levels have a standard deviation of 0.5
-and a match varies by 1 around them, with 30% of that shared within a session of four. Rates have a
-standard error of at most 1.6 points. *Rightly* means the truly best player, as a share of the
-confirmed seasons. Where few are confirmed, that share is rough.
+### How windows end
 
-### How often an award could be given
+| Window | Undetermined | Provisional | Confirmed, 1.645 | Wrong | Clear cases resolved | Confirmed, 1.282 | Wrong |
+|---|---|---|---|---|---|---|---|
+| 8 matches each | 100% | 0% | 0% | 0 of 0 | 0% | 0% | 0 of 0 |
+| 12 matches each | 21.7% | 69% | 9.3% | 0 of 93 (0.0–4%) | 20.8% | 14.8% | 0 of 148 (0.0–2.5%) |
+| 24 matches each | 24.2% | 60.6% | 15.2% | 0 of 152 (0.0–2.5%) | 36.6% | 21.2% | 0 of 212 (0.0–1.8%) |
+| 60 matches each | 25.8% | 48.4% | 25.8% | 0 of 258 (0.0–1.5%) | 65.5% | 33.1% | 0 of 331 (0.0–1.1%) |
+| 24, valued by unknown weights | 21.9% | 59.7% | 18.4% | 9 of 184 (2.6–9%) | 31.3% | 26.5% | 29 of 265 (7.7–15.3%) |
+| 24, role references from 100 outside matches | 21.4% | 73.7% | 4.9% | 2 of 49 (1.1–13.7%) | 11.4% | 10.5% | 6 of 105 (2.6–11.9%) |
 
-| Matches each | Shown leader truly best | Risk 5% | Risk 10% | Risk 20% | Risk 30% |
+**Two findings limit all others.** Role references estimated from 100 outside matches remove two
+thirds of the awards. And if football values work differently than the weights assume, confirmed
+leaders are wrong 5% of the time at the strict margin and 11% at the looser one. That grows
+[with more matches](#unmeasured-and-unvalidated-work). The margin does not cover it.
+
+### Two people who did the same
+
+| Real difference | Their errors | As declared: 1.645 | 1.282 | Twice as large: 1.645 | 1.282 |
 |---|---|---|---|---|---|
-| 8 | 9.5% | 1.0% (100%) | 1.6% (81%) | 3.5% (71%) | 4.6% (67%) |
-| 16 | 44.1% | 2.2% (100%) | 3.7% (100%) | 8.9% (90%) | 12.6% (85%) |
-| 24 | 59.8% | 3.3% (97%) | 6.6% (94%) | 13.2% (95%) | 20.8% (91%) |
-| 60 | 73.9% | 17.6% (98%) | 24.8% (96%) | 36.1% (94%) | 47.2% (91%) |
-| 100 | 79.0% | 26.5% (99%) | 34.0% (99%) | 46.3% (97%) | 55.9% (93%) |
-| 24, two exactly level at the top | | 11.5% | 22.1% | 39.2% | 55.0% |
+| None | Unrelated | 0.2% | 2.7% | 13.9% | 22.7% |
+| None | One's gain is the other's loss | 3.2% | 8.4% | 28.1% | 38.4% |
+| 0.1, wrong one confirmed | Unrelated | 0 of 13 | 1 of 38 | 42 of 157 | 74 of 247 |
+| 0.1, wrong one confirmed | One's gain is the other's loss | 5 of 46 | 18 of 114 | 102 of 286 | 142 of 391 |
 
-From 16 matches, confirmed leaders are right about as often as the accepted risk promises, or more.
-With 8 they are not, except at 5%, so a thin month needs caution. **Two exactly level leaders are
-the worst case.** Either can lead by chance, so one is confirmed about twice as often as the nominal
-risk.
+Close calls stay hard. Among people 0.1 apart whose credit is swapped, one confirmation in nine names
+the wrong one even with correct errors. Few of them are confirmed at all.
+
+### Simple against complex
+
+Every rule uses the same merit and limits on evidence. Each limit was set on separate windows so that
+people who did the same are separated in at most 10%, however their errors are related.
+
+| Rule | Same work, others with 12 or 48 matches: separated | 24 each: clear cases resolved | Wrong | 12 or 48 each: resolved | Unknown weights: wrong |
+|---|---|---|---|---|---|
+| One fixed lead for everyone | 22.8% | 54.6% | 1 of 248 (0.1–2.2%) | 55.5% | 36 of 297 (8.9–16.3%) |
+| Match-to-match variation as error | 9.3% | 49.4% | 2 of 221 (0.2–3.2%) | 40.5% | 29 of 269 (7.6–15.1%) |
+| Version 3: model of the group | 5.7% | 21.6% | 0 of 90 (0.0–4.1%) | 22.4% | 9 of 140 (3.4–11.8%) |
+| Errors of the record, averaged out | 9.6% | 54.6% | 1 of 248 (0.1–2.2%) | 46.5% | 36 of 297 (8.9–16.3%) |
+| **Errors of the record, added** | 9.6% | 54.6% | 1 of 248 (0.1–2.2%) | 48.2% | 36 of 297 (8.9–16.3%) |
+
+- **A fixed lead for everyone** is simplest and works while records are equal. With unequal records it
+  separates equals twice as often as intended, so it is not enough.
+- **A margin for recording errors** holds in both cases and resolves the most of the rules that do.
+  Adding or averaging out two people's errors hardly differs once calibrated. Adding is kept because
+  it holds at the declared size without tuning. **The comparison favors this rule:** it is given the
+  exact size of the errors, and the others are not.
+- **Match-to-match variation** needs no measured errors. It also contains them, as long as they are
+  independent, so it is the fallback until they are measured.
+- **The group model** is the most complex and resolves the least. It is wrong less often under unknown
+  weights because it confirms half as much. It is removed.
+
+On the reported windows every rule separates 11.5–11.8% with equal records, slightly over the 10% it
+was tuned to.
+
+**On the reviewer's own windows,** generated by code this work did not touch (seeds 10000–10999):
+
+| 1,000 windows each | Version 3 | Reviewer's baseline | Version 4 |
+|---|---|---|---|
+| Varied: confirmed, wrong | 90, 0 | 112, 0 | 149, 1 |
+| Exactly level: separated | 42 | 16 | 5 |
+| Exactly level, errors correlated −0.8: separated | 120 | 75 | 36 |
+| 0.1 apart, errors correlated −0.8: confirmed, wrong | 154, 35 | 78, 16 | 53, 9 |
+| Varied, errors twice as large as declared | 39, 0 | 58, 1 | **173, 17** |
+
+The last row is the price. The other two rules see larger errors in the results themselves. Version 4
+trusts the declared size. Declared correctly, it confirms 21 with none wrong.
 
 ### Thin records
 
-Confirmed at 10%, and in brackets how often rightly.
+Ten regulars with 24 matches each, and guests.
 
-| Players | Each rival alone, as in version 2 | All rivals, everyone equally variable | Candidate |
-|---|---|---|---|
-| 24 matches each | 10.2% (93%) | 9.4% (95%) | 6.6% (94%) |
-| Half with 10, half with 40 | 5.8% (93%) | 5.8% (93%) | 3.6% (94%) |
-| 40 each, and 3 guests with 1 | 3.1% (52%) | 4.8% (98%) | 4.3% (98%) |
-| Two level at the top | 10.4% | 26.0% | 22.1% |
-| The same, both twice as variable | 19.0% | 33.7% | 23.1% |
+| Guests | A guest leads | Confirmed | Confirmed if guests could not object | Of those, someone else was better |
+|---|---|---|---|---|
+| None | | 15.2% | 15.2% | 0% |
+| 1 with 1 match | 24.3% | 7.8% | 16.3% | 16% |
+| 3 with 1 match | 56.8% | 2.4% | 16.0% | 37% |
+| 3 with 4 matches | 43.5% | 4.8% | 16.0% | 26% |
+| 1 with 1 match, unreadable | 0% | 0% | 16.3% | 16% |
 
-**The gain is specific.** With equal records version 2's simpler rule confirms more at similar
-accuracy, and separates level leaders wrongly half as often. It fails once anyone has a thin record,
-which is the normal case for a club. Giving variable players their own error costs some
-confirmations and limits wrong ones where it matters.
+Decisions 1 and 15 together let a guest hold up an award they cannot win. That is the strict reading,
+and it is [your decision](#decisions-for-the-owner) whether it is meant.
 
-### Qualification and stopping
+### Enough evidence
 
-| Largest error allowed | A one-match guest is shown as leader | 8 matches each: undetermined | 24 each: undetermined | One of ten equals stops after a strong run: leads | Confirmed |
-|---|---|---|---|---|---|
-| 0.3 | 0% | 97.1% | 22.2% | 5.3% | 0% |
-| **0.4** | 0% | 72.6% | 0% | 7.3% | 0% |
-| 0.5 | 0% | 40.0% | 0% | 10.5% | 0% |
-| None | 54.6% | 0% | 0% | 37.7% | 0% |
+Matches of one session are alike, so a session of four full matches counts as about two. At the
+scenario's six independent matches a person needs this many:
 
-A fair share for the stopper is 10%. Without a limit, stopping early pays. At 0.4 it does not.
-Players qualify through information, so the same matches count for more when spread over sessions:
+| Played | 1 per session | 2 | 4 | 8 |
+|---|---|---|---|---|
+| Full matches | 6 | 8 | 11 | 17 |
+| Half matches | 11 | 12 | 16 | 22 |
 
-| Matches × per session | 8 × 4 | 8 × 1 | 12 × 4 | 12 × 2 | 16 × 4 | 24 × 4 |
-|---|---|---|---|---|---|---|
-| Players qualified | 20% | 72% | 42% | 80% | 72% | 93% |
+**Any such limit implies some least amount of play,** although it is no count of appearances or share
+of the club's matches. Eight matches in two sessions are never enough here.
 
-**Unequal records still matter for the shown leader.** Among equals, players with 24 matches lead
-73% of the time against others with 60, because a shorter average swings further. Below the limit it
-turns around: those with 10 lead 23% of the time against 40. Almost nobody is confirmed in either
-case (0.1% or less). A provisional leader must therefore be shown with the evidence behind it.
-
-### Role weights
-
-Someone equally exceptional at the core work of their role, among nine ordinary others.
-
-| Weights | Forward leads | Midfielder | Defender | Goalkeeper | A defender's gain from one spread of creation |
-|---|---|---|---|---|---|
-| Equal | 51.2% | 52.1% | 30.0% | 40.1% | +0.45 |
-| Role's own work only | 85.5% | 81.3% | 86.9% | 92.3% | none |
-| 3 for each core domain | 75.2% | 72.1% | 56.1% | 72.3% | +0.23 |
-| **Candidate** | 76.6% | 73.8% | 77.8% | 84.1% | +0.15 |
-
-Role-only weights are fairest to specialists and ignore a defender's assists, which decision 2 rules
-out. The first draft gave 3 to each core domain. It shortchanged defenders, whose core is one
-domain. The candidate leads with the same person as that draft in 94% of mixed squads.
-
-Scaling each role by its **measured** spread matters too. Real statistics rise and fall together.
-Assuming they are independent at a correlation of 0.4 overstates everyone's variation and leaves
-four in ten seasons without a qualified leader. No role gained from it in this test.
-
-### Role benchmarks
-
-Decision 16 approves a hybrid. Here the club's style moves what each role can produce by 0.3, and
-outsiders are seen at the rate in the archive, where keepers are almost absent.
-
-| Benchmark from | Outside matches | Shown leader truly best | The only keeper leads (fair 10%) | Confirmed | Two level leaders in different roles: confirmed |
-|---|---|---|---|---|---|
-| Club | | 39.3% | 7.1% | 0.2% | 0.2% |
-| Others | 10 | 39.0% | 22.3% | 0.1% | 6.3% |
-| **Both** | 10 | 42.2% | 7.9% | 0.6% | 2.5% |
-| Others | 100 | 46.4% | 12.7% | 1.3% | 14.9% |
-| **Both** | 100 | 46.0% | 8.9% | 1.3% | 9.5% |
-| Both, uncertainty ignored | 100 | 46.0% | 8.9% | 6.9% | 24.8% |
-
-The hybrid is the fairest to rare roles and the safest with many outside matches. **Even it leaves
-about 1% of seasons confirmed.** Ignoring the uncertainty would restore the awards and confirm a
-quarter of level leaders. Until benchmarks are much better known, expect provisional results across
-roles.
+**Short records still lead too often.** Averages of fewer matches swing further. Among equally able
+people, those with 24 matches lead 73% of the time against others with 60 (fair 50%). Someone who
+stops at 16 after a strong run leads 16.4% instead of 9.9%. With two level leaders, confirmations rise
+from 17.9% to 21.8%. None of these awards is wrong about the window as played. That follows from
+judging only actual appearances, and no evidence limit removes it.
 
 ### Missing and lost evidence
 
-One of two level leaders loses some of 24 matches. With nothing lost they are confirmed in 11.2%.
+One of two level leaders loses some of 24 matches. Before that they are confirmed in 10.6%.
 
-| They lose | Known as | They lead | Undetermined | They are confirmed |
+| They lose | Known? | They lead | They are confirmed | New confirmations in 1,000 |
 |---|---|---|---|---|
-| 3 at random | Theirs | 48.0% | 52.9% | 2.3% |
-| 3 weakest | Theirs | 74.6% | 53.0% | 8.7% |
-| 8 weakest | Theirs | 91.9% | 82.5% | 1.2% |
-| 8 weakest | Lost, not whose | 91.9% | 96.4% | 0% |
-| **8 weakest** | **Not known at all** | 91.9% | 0% | **55.9%** |
+| 1 weakest | Yes | 58.7% | 6.4% | **0** |
+| 3 at random | Yes | 50.8% | 0.3% | **0** |
+| 3 weakest | Yes | 72.3% | 2.6% | **0** |
+| 8 weakest | Yes | 91.9% | 0% | **0** |
+| 8 weakest, for everyone | Yes | 89.9% | 0% | **0** |
+| 8 weakest | No trace | 91.9% | 49.7% | 391 |
+| 8 weakest, for everyone | No trace | 89.9% | 46.4% | 358 |
+| 8 weakest | No trace, but the list is declared incomplete | 91.9% | 0% | **0** |
 
-Known losses gain nothing. Unknown ones do, so the [continuity
-check](phase-3b.md#7-lost-evidence-and-continuity) is a condition for any award. Halving the
-plausible gap raises the 1.2% to 10.3%, so that range must be measured, not guessed. A match known
-to be lost needs an empty appearance for everyone who may have played.
+A known loss now widens the range by at least as much as it hides. The guarantee covers wholly lost
+matches, which need an empty appearance in their original place for everyone who may have played. A
+single lost statistic is covered only while its value stays inside the declared gap.
 
-What an unvalidated statistic costs, with 60 matches each:
+### Role references
 
-| Not validated | Undetermined | Confirmed |
-|---|---|---|
-| Nothing | 0% | 24.8% |
-| Off-ball work, if it had weight 1 | 69.3% | 3.8% |
-| Goalkeeping | 70.3% | 4.6% |
-| Defending | 95.3% | 0.1% |
-| Possession | 96.7% | 0.1% |
-| All but attacking work and progression | 100% | 0% |
+One person is a full spread better than nine equals. The club's style moves each role by 0.3.
 
-Off-ball work therefore has no weight. It is named as unmeasured beside every result.
+| Who sets the standard | Outside matches | Forward leads | Midfielder | Defender | Goalkeeper | Ten equals: the only keeper leads (fair 10%) | Confirmed |
+|---|---|---|---|---|---|---|---|
+| Known exactly | | 92% | 92% | 94% | 92% | 12% | 45% |
+| Outsiders and everyone at the club, as in version 3 | 10 | 86% | 86% | 77% | **20%** | 6% | 4% |
+| **Outsiders only** | 10 | 58% | 59% | 59% | 59% | 28% | 3% |
+| **Outsiders and one club member not compared** | 10 | 73% | 75% | 71% | 70% | 19% | 10% |
+| Outsiders and everyone at the club, as in version 3 | 100 | 85% | 84% | 82% | **63%** | 13% | 9% |
+| **Outsiders only** | 100 | 79% | 73% | 78% | 71% | 20% | 11% |
+| **Outsiders and one club member not compared** | 100 | 81% | 79% | 79% | 76% | 20% | 16% |
+
+- **An excellent player now leads about equally often in every role.** The keeper no longer pays for
+  being the only one.
+- **The opposite problem remains.** A poorly known standard is off by chance, so an ordinary keeper
+  leads two to three times too often. The margin includes this error, so few leads are confirmed
+  (3–16%, at most 4 of 195 wrong). Do not show a leader across roles until references are much better
+  known.
+- **Leaving out only the person judged** gives similar results (76–82% with 100 outside matches). It
+  also holds two people in one role to different standards, so it was not built.
+
+This keeps the hybrid of decision 16. At this club, nearly everyone is being compared, so its own
+evidence can contribute little. A role without independent support stays undetermined across roles.
+
+### Role weights
+
+Someone a full spread better, valued by weights the method does not know: all work counts, the core
+counts one to eight times as much, and off-ball work and a keeper's tackles go unseen.
+
+| Weights | Forward leads, confirmed | Midfielder | Defender | Goalkeeper | Wrong |
+|---|---|---|---|---|---|
+| Equal weights | 71.2%, 31.4% | 69.6%, 26.3% | 80%, 40.3% | 80.4%, 44.6% | 66 of 1503 (3.5–5.5%) |
+| Role's own work only | 64%, 18.8% | 70.7%, 24.3% | 64.3%, 20.9% | 55.6%, 13.4% | 46 of 864 (4.0–7%) |
+| 3 for each core domain | 69.7%, 25.5% | 68.4%, 23.9% | 78%, 37.4% | 75.1%, 34.7% | 28 of 1283 (1.5–3.1%) |
+| **6 for the core** | 71.6%, 27.2% | 70.7%, 25.2% | 70.9%, 27.3% | 67.6%, 24.4% | 33 of 1121 (2.1–4.1%) |
+
+The scenario's weights are the most even, at 68–72% in every role. Equal weights favor defenders and
+keepers, and judging only a role's own work holds keepers back. **This is evidence about invented
+football only.** It shows that the choice of weights decides who leads, not which weights are right.
+
+### Unmeasured and unvalidated work
+
+60 matches each, valued by the same unknown weights.
+
+| Not validated | Unmeasured work may move merit by | Undetermined | Confirmed | Wrong | Clear cases resolved |
+|---|---|---|---|---|---|
+| Nothing | ±0.01 | 4.4% | 39.6% | 46 of 396 (8.8–15.1%) | 61.2% |
+| Nothing | ±0.05 | 22.4% | 31.2% | 26 of 312 (5.8–11.9%) | 52.2% |
+| Nothing | ±0.1 | 43.9% | 23.1% | 13 of 231 (3.3–9.4%) | 42.4% |
+| Nothing | ±0.2 | 68.8% | 10.5% | 2 of 105 (0.5–6.7%) | 22% |
+| Possession | ±0.05 | 95.4% | 0.7% | 0 of 7 (0.0–35.4%) | 1.6% |
+| Defending | ±0.05 | 95.4% | 1.1% | 0 of 11 (0.0–25.9%) | 2.5% |
+| Goalkeeping | ±0.05 | 71.1% | 8.9% | 3 of 89 (1.2–9.4%) | 17% |
+
+**More matches do not cure wrong weights.** Among confirmed leaders 8% are wrong here, against 5% with
+24 matches, because the margin for recording errors shrinks and the error in the weights does not. A
+wider allowance for unmeasured work trades awards for safety. If possession or defending is not
+validated, almost nothing can be confirmed. That is a finding about the evidence, not a reason to
+leave the gap out.
 
 ### ANY and lost opportunity
 
-The best of ten players controls others and loses some own-pro actions in every match.
+The best of ten players controls others and loses some own-pro actions.
 
-| Actions lost | Treated as plausible | They lead | They are confirmed | Someone else is confirmed | Undetermined |
+| Actions lost | On ANY recorded, loss tested | They lead | They are confirmed | Someone else is confirmed | Undetermined |
 |---|---|---|---|---|---|
-| None | No | 94.5% | 38.6% | 0% | 0% |
-| 10% | No | 50.0% | 1.5% | 0.8% | 0% |
-| 20% | No | 2.6% | 0% | 2.2% | 0% |
-| 10% | Yes | 50.0% | 1.5% | 0% | 44.5% |
-| 20% | Yes | 2.6% | 0% | 0% | 91.9% |
+| None | No | 84.7% | 33.8% | 0.3% | 15.1% |
+| 10% | No | 41.6% | 2.4% | 2.4% | 30.5% |
+| 20% | No | 3.3% | 0% | 5.0% | 34.8% |
+| None | Yes, up to 20% | 84.7% | 33.7% | 0% | 23.6% |
+| 10% | Yes, up to 10% | 41.6% | 2.4% | 0.3% | 60.6% |
+| 20% | Yes, up to 20% | 3.3% | 0% | 0.3% | 90.5% |
 
-A small unnoticed loss is enough to hide the best player. Decision 17 rules out compensation. The
-candidate can instead raise that player's upper range, which prevents a wrong award and never adds
-merit. It stays off until [Phase 3B](phase-3b.md#2-personal-attribution) shows a loss, because the
-current data can neither show nor exclude one of this size.
+Recording who was on ANY prevents most wrong awards and costs the controller almost nothing. It cannot
+restore the lead, and decision 17 rules out compensation. A loss above the tested size still misleads.
 
 ### Consistency
 
-Change in merit against steady play with the same average of 0.5.
+| Results in 24 matches | Average | First, middle, last third | Version 3 would also deduct |
+|---|---|---|---|
+| Steady | 0 | 0, 0, 0 | 0 |
+| Every other match poor | 0 | 0, 0, 0 | 0 |
+| Poor first third | 0 | −1, +0.5, +0.5 | 0.19 |
+| Poor middle third | 0 | +0.5, −1, +0.5 | 0.32 |
+| Poor last third | 0 | +0.5, +0.5, −1 | 0.19 |
 
-| Rule | Every fourth match poor | 20 poor, then 20 good | 20 good, then 20 poor | Two level leaders confirmed | Leader truly best |
-|---|---|---|---|---|---|
-| Average alone | 0 | −0.01 | −0.01 | 13.1% | 59.4% |
-| Spells of 4 | 0 | −0.13 | −0.14 | 19.1% | 59.9% |
-| **Spells of 8** | 0 | −0.13 | −0.14 | 22.1% | 59.8% |
-| Spells of 12 | 0 | −0.12 | −0.12 | 24.8% | 59.6% |
-| Spells of 8, twice the weight | 0 | −0.25 | −0.27 | 25.0% | 59.5% |
+The old deduction depended on where the slump fell, and charged one bad match 0.02 at the edge of 16
+and 0.14 in the middle. The average treats every match once, never forgets a slump and has no recency.
+**It does not separate a steady window from a slump offset by later peaks.** The course shows the
+difference without moving merit. Whether that is enough for decisions 3 and 19 is an owner decision.
 
-A long slump costs something whenever it happens, and scattered poor matches cost nothing. This
-component exists for decisions 3 and 19, not for accuracy. It leaves accuracy unchanged and makes
-level leaders more often look apart. **If the owner is content with the average alone, dropping it
-is simpler.**
+### Secondary influence
 
-### Size of each influence
-
-How often someone with every secondary credit leads one rival.
+Someone with every secondary credit leads one rival, and in brackets is confirmed.
 
 | Limits: context, cover, achievement, together | Equal rival | Better by 0.25 | By 0.5 | By 1.0 |
 |---|---|---|---|---|
-| None | 50.1% | 19.6% | 5.1% | 0% |
-| **0.1, 0.05, 0.05, 0.15** | 62.2% | 32.0% | 10.1% | 0.1% |
-| 0.1, 0.1, 0.1, 0.3 | 71.1% | 43.7% | 16.4% | 0.8% |
-| 0.3, 0.2, 0.2, 0.7 | 91.2% | 75.3% | 50.9% | 9.5% |
+| None | 49% (9%) | 25% (2%) | 9% (0.2%) | 0.2% (0%) |
+| 0.1, 0.05, 0.05, 0.15 | 66% (18%) | 40% (6%) | 16% (1%) | 1% (0%) |
+| 0.1, 0.1, 0.1, 0.3 | 78% (30%) | 52% (11%) | 28% (3%) | 3% (0%) |
+| 0.3, 0.2, 0.2, 0.7 | 92% (52%) | 74% (27%) | 49% (9%) | 8% (0.3%) |
 
-The candidate tips close cases and leaves a clearly better rival ahead. More occasions of the same
-quality add nothing.
+Doubt about an extra now reaches the comparison, and every result names who would lead without any.
 
 ### If the assumptions are wrong
 
-| Case, 24 matches each | Two level leaders confirmed | Confirmed (rightly) |
+| Case | Same work, errors swapped: separated | Confirmed | Wrong | Clear cases resolved |
+|---|---|---|---|---|
+| As assumed | 3.2% | 15.2% | 0 of 152 (0.0–2.5%) | 36.6% |
+| Extreme matches more common | 4.3% | 13.7% | 0 of 137 (0.0–2.7%) | 33.2% |
+| One match per session | 3% | 19.9% | 0 of 199 (0.0–1.9%) | 51.4% |
+| Eight matches per session | 4.6% | 12.7% | 1 of 127 (0.1–4.3%) | 26.9% |
+| Players differ half as much | 3.2% | 5.2% | 1 of 52 (0.3–10.1%) | 19.9% |
+| Players differ twice as much | 3.2% | 34.4% | 0 of 344 (0.0–1.1%) | 57.6% |
+| Errors twice as large as declared | 28.1% | 15.8% | 7 of 158 (2.2–8.9%) | 30.8% |
+| Same, and declared | 4% | 1.8% | 0 of 18 (0.0–17.6%) | 4.5% |
+| Forwards' spread set 20% too low | 7.9% | 17.8% | 2 of 178 (0.3–4%) | 40.1% |
+| Statistics rise and fall together | 4% | 16% | 0 of 160 (0.0–2.3%) | 39.7% |
+| Rare actions, at most one or two a match | 3.4% | 12.7% | 0 of 127 (0.0–2.9%) | 31.9% |
+| Roles change every other session | 3.1% | 15.1% | 0 of 151 (0.0–2.5%) | 36.6% |
+| One pads safe passes by half a spread | 17.1% | 15.8% | 4 of 158 (1.0–6.3%) | 35.3% |
+| By a full spread | 54.2% | 20.6% | 23 of 206 (7.6–16.2%) | 31.8% |
+
+**Padding works.** In the last two rows one of the pair pads. Safe passes that inflate the record and
+help nobody mislead the method, because it sees counts and not their value. That needs better
+statistics, not another rule.
+
+## Evidence still needed
+
+None of this can be decided or simulated. Until it exists, real input stays undetermined.
+
+| Evidence | Why | Where |
 |---|---|---|
-| As assumed | 22.1% | 6.6% (94%) |
-| Extreme matches more common | 24.6% | 5.9% (95%) |
-| One match per session | 23.2% | 17.4% (95%) |
-| Eight matches per session | 18.6% | 3.7% (87%) |
-| Players differ half as much | 22.1% | 0.2% (100%) |
-| Players differ twice as much | 22.1% | 33.7% (99%) |
+| Size of recording errors, per match and shared by a session | The margin is made of them | [3B.2](phase-3b.md#2-personal-attribution) |
+| Whose actions a statistic counts, with and without ANY | Nothing is validated yet | [3B.2](phase-3b.md#2-personal-attribution) |
+| Who was on ANY, recorded separately | It cannot be guessed from the counts | [3B.2](phase-3b.md#2-personal-attribution) |
+| Statistics for defending and goalkeeping | Without them those roles cannot win | [3B.3](phase-3b.md#3-defending-and-goalkeeping) |
+| Role references from people not being compared, defenders and keepers first | They limit awards more than the method does | [3B.5](phase-3b.md#5-role-norms) |
+| A complete match list | Losses without a trace decide awards | [3B.7](phase-3b.md#7-lost-evidence-and-continuity) |
+| What different work is worth, and how far unmeasured work could move merit | Wrong weights make 5% of confirmed leaders wrong at 24 matches and 8% at 60 | New, needs video |
 
-How much the players really differ is unknown and decides how often anyone is confirmed.
+## Decisions for the owner
 
-## What did not work
+Details are in the [methodology](judging-methodology.md#owner-decisions-still-open). Only the first
+three shape the method. Numbers can wait for the evidence.
 
-- **Version 2's slump rule** counted runs of four poor matches. A 20-match slump cost 0.03, too
-  little to see.
-- **Testing each rival alone** let thin records win or veto. Adding only a qualification limit let
-  the guests veto almost every award, in a prototype that is not kept.
-- **The first error estimate left out the spell component.** Level leaders were confirmed 34% of the
-  time at 10%. Merit repeats the noise of a poor spell, so the risk now does too.
-- **Counting benchmark uncertainty against a player's qualification** meant the only keeper could
-  never lead. It now enters the risk of a comparison between roles instead.
-- **Weighting every domain equally**, and 3 points per core domain. See [role
-  weights](#role-weights).
+1. **Can someone who cannot win hold up an award?** Kept strict for now.
+2. **Is a least amount of independent playing time acceptable** under decision 4, knowing that short
+   strong records still lead more often?
+3. **Does the average with the course beside it satisfy sustained excellence,** or must a slump cost more?
+4. **Later:** how often may equals be told apart by mistake, per month and per year, and which real lead
+   must the method be able to resolve?
 
 ## Requirements
 
 | [Requirement](judging-methodology.md#what-3c-must-show) | Result |
 |---|---|
-| Fair by role | Equal players lead 9.6–10.5% per place in every role. Specialists lead 74–84%. Benchmarks and coverage remain the real obstacle. |
-| Fair by attendance | Confirmation does not favor short records. The shown leader can. |
-| No gain from stopping | Met at the recommended limit in this scenario |
-| No gain from losing records | Met for known losses. **Not met** for unknown ones. |
-| No bonus for more cover or achievement | Met |
+| Fair by role | **Not met.** Even for excellent players under known references. References and weights remain open. |
+| Fair by attendance | **Not met** for the shown leader. Rarely confirmed. |
+| No gain from stopping | **Not met** |
+| No gain from losing records | Met for whole known matches. **Not met** without a trace, so an incomplete list confirms nobody. |
+| No bonus for more cover or achievement | Met. One fully credited action can still earn the whole limit. |
 | Repeats, corrections, order, names, states | Met in tests |
 | Work through other characters | Changes nothing. Lost opportunity is **unresolved**. |
-| Slumps, context and limits | Met. Sizes need approval. |
-| Not covered | Real control changes, AI play after an exit, wrong role labels, padding, and correlated teammates |
+| Slumps | **Open**, see [consistency](#consistency) |
+| Context and limits | Met. Sizes open. |
+| Role switches, early exits, correlated and rare statistics, session errors, swapped credit | Simulated |
+| Padded statistics | **Not met** |
+| Not covered | Control changes within a match, AI play after an exit, wrong role labels, mistakes with real costs |
 
 ## Limits
 
-- The seasons are normal, players are independent, and levels never change. Real football is none of
-  these.
-- The method assumes admitted matches, correct attribution, known roles and declared stakes. It
-  implements none of the steps that establish them. The pilot exclusion stays in the
-  [policy](../backend/app/judging/policy.py).
-- The risk leaves out uncertainty in cover, achievement and the group estimate itself. With few or
-  very similar players that estimate is weak.
-- Confirmation is about underlying level. Someone can have had the best month by luck, and the
-  method will call that provisional.
-- Real input would be undetermined today, because no statistic is
-  [validated](judging-methodology.md#approved-decisions).
+- Invented errors are normal and as large as declared unless stated. Real ones may be neither.
+- The method assumes admitted matches, correct roles and declared stakes. The pilot exclusion stays in
+  the [policy](../backend/app/judging/policy.py). A real adapter would need match, window and source
+  identity, a catalogue of allowed statistics, and review of every numbered action.
+- Uncertainty about stakes is tested only when they are unknown.
+- If club evidence for a reference came from the same window, losing other people's records could move it.
 
 ## Reproduce
 
 ```sh
 uv sync --locked
 uv run --frozen python scripts/synthetic_method.py
-uv run --frozen python scripts/synthetic_method.py confidence weights
+uv run --frozen python scripts/synthetic_method.py outcomes losses
 ```
 
-Seeds are fixed at 0–999 per row, with Python 3.12.14. The full set takes about 15 minutes on ten
-processes. [Tests](../backend/tests/test_method.py) pin the invariants and run every experiment
-briefly. Earlier versions of this page hold version 2 and its results.
+Limits are tuned on seeds 50000–50999 and everything is reported on 100000–100999, with Python 3.12.14.
+The full set took 13 minutes on ten processes. Version 3 and its results are in `ef7c9ef`.

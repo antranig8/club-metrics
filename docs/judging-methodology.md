@@ -12,7 +12,7 @@ Every statement about judging has one of four standings. A lower one never reads
 |---|---|---|
 | **Approved policy** | The owner decided it. Change it only with the owner's agreement. | The decisions below |
 | **Research hypothesis** | Plausible and untested, or tested only on the matches that suggested it | [Phase 3B](phase-3b.md) |
-| **Experimental parameter** | A number chosen for synthetic tests. It has no authority over a real award. | [Phase 3C](phase-3c.md#recommended-settings) |
+| **Experimental parameter** | A number chosen for synthetic tests. It has no authority over a real award. | [Phase 3C](phase-3c.md#scenario-settings) |
 | **Validated finding** | Confirmed on independent evidence through a reviewed PR | [Inventory](data-inventory.md). Nothing is validated for individual credit yet. |
 
 Below, **proposed** fits the approved policy but may still change, and **open** means nobody has
@@ -85,6 +85,10 @@ needs its end confirmed.
 matches per category. State the covered window and test what the gap could change. Never describe
 the annual award as covering every match.
 
+**Someone must vouch for the match list.** A match that vanished without a trace cannot be tested,
+and in [simulations](phase-3c.md#missing-and-lost-evidence) it decides awards. Unless every match of
+a window is present or listed as lost, the outcome is undetermined.
+
 **Rules will follow some of the evidence.** December has already been inspected, and January
 opens before a method exists. *Proposed:* freeze the rules before anyone compares contenders on
 real data, record what had been seen by then, and disclose it with the result.
@@ -100,14 +104,14 @@ as a proposal, or what is still missing.
 | 2. Admit appearances | Decisions 6, 10, 12 and 13. The [evidence policy](../backend/app/judging/policy.toml) holds categories and dates. Report what was left out and why. | End of match unverified |
 | 3. Give each field one state | Measured, true zero, missing, invalid, disputed or not applicable. States never merge. The tier of the statistic (decision 14) is separate from the state of a reading. | Criteria for each tier open |
 | 4. Credit each action once | Own-pro actions only, under decision 11. One place across statistics, roles, context, cover and achievements. [Families](data-inventory.md#counting-statistics) mark known overlap. | One statistic per family and role. Clean sheets and results earn nothing, because they describe the team. |
-| 5. Interpret the role | Impact relative to the role actually played, alongside universal contribution. An unknown role stays unknown. | Every domain counts in every outfield role, more for the core of the role. Benchmarks blend club and outside evidence. |
+| 5. Interpret the role | Impact relative to the role actually played, alongside universal contribution. An unknown role stays unknown. | Every recorded domain counts in every outfield role, more for the core of the role. One reference per role, blending outside players with club members who are not being compared. |
 | 6. Form one result per match | Judge actual playing time. No projection. | Time-weighted average of role-relative rates, one cap per match. Aggregation of partial matches still needs evidence. |
 | 7. Apply context | Symmetric, recorded before kickoff, inside one combined limit | A weight on the match, bounded over the window. Definitions open. Unknown stakes count as ordinary and are tested in step 11. |
-| 8. Summarize the window | Replaying evidence changes neither merit nor confidence. Sustained quality counts, empty periods do not. | The average, less the average shortfall of whole poor spells |
-| 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Average quality of the evidence, not the number of occasions. One shared limit with context. |
-| 10. Assess the evidence | Separate from merit, per field, role and session | The standard error of merit decides who is qualified |
-| 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | Plausible ranges need validation |
-| 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | The estimated chance that anyone else is truly better |
+| 8. Summarize the window | Replaying evidence changes neither merit nor confidence. Sustained quality counts, empty periods do not. | The average over the time played. The course of the window is shown beside it and changes nothing. Whether that satisfies decisions 3 and 19 is [open](#owner-decisions-still-open). |
+| 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Average quality of numbered actions, not the number of occasions. An action a statistic already counts earns nothing more. One shared limit with context. |
+| 10. Assess the evidence | Separate from merit, per field, role and session | A person's own independent playing time and the readable part of their role. Nothing is borrowed from teammates. |
+| 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | A wholly lost match could have been anything up to the cap. Plausible ranges for single statistics need validation. |
+| 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | Highest merit first, then evidence, then the margin for errors in the record |
 | 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints. The file saved before kickoff shows when stakes were recorded. | |
 
 **Alternatives are tests, not votes.** Freeze a short list of defensible rule variations first.
@@ -121,9 +125,9 @@ Decision 24 approves three outcomes. Report the first that applies, always with 
 
 | Outcome | When | Consequence |
 |---|---|---|
-| Undetermined | Fewer than two qualified contenders, an exact tie, or a gap or an alternative that could change the leader | Defer |
-| Provisional | The same leader throughout, not reliably separated from everyone else. Also when nothing shows that the players truly differ. | Defer. Show the leader as provisional. |
-| Confirmed | One qualified contender leads within the accepted risk of a wrong winner | May be awarded after release |
+| Undetermined | Fewer than two qualified contenders, an exact tie, a match list that may have holes, a role without an independent reference, or a gap, unmeasured work or an alternative that could change the leader | Defer |
+| Provisional | The same leader throughout, but the leader's own evidence is too thin or the lead is within the margin for error. The award does not pass to the next person. | Defer. Show the leader as provisional. |
+| Confirmed | The person with the highest merit is qualified, and the lead over everyone exceeds the margin for error with every gap against them | May be awarded after release |
 
 ### Review and override
 
@@ -144,10 +148,12 @@ results. 5. Defer if the outcome is still unresolved.
 
 | Decision | Why it matters | Proposed |
 |---|---|---|
-| **Accepted risk of a wrong winner** | It sets how often an award is given at all. Most simulated months end provisional. | [Options](phase-3c.md#how-often-an-award-could-be-given): 20% for a month and 10% for the year |
-| **Weights, limits and qualification** | Together they decide who leads | The [recommended settings](phase-3c.md#recommended-settings), approved as one set and frozen before any real comparison |
-| **What "qualified" means in practice** | The proposed limit is a standard error. In [simulations](phase-3c.md#qualification-and-stopping) most regular players reach it after about 16 matches in four sessions, and earlier with more, shorter sessions. No match count is set. | Accept it as a measure of evidence under decision 4, or ask for another |
-| **Unmeasured work** | Off-ball work is a domain nobody can measure. Giving it weight widens every range and defers awards. | Disclose it with each result, without weight, until something measures it |
+| **Can a thin record block an award?** | Decision 1 forbids passing over someone with higher merit, and decision 15 forbids a thin record from winning. Together they defer whenever a guest shines. In [simulations](phase-3c.md#thin-records) one single-match guest halves the confirmed months, and three leave almost none. | Keep the strict reading. Ignoring guests would pass over someone who played better in 16–37% of the awards. If it proves impractical, name the contenders before a window opens. |
+| **How much evidence is enough** | Decision 4 rules out a mandatory number of appearances. Any limit still implies some least amount of play, and without one a short strong run pays. | Measure it in [independent playing time](phase-3c.md#enough-evidence) and readable role coverage, with the size open |
+| **Accepted rate of false separations** | How often two people who did the same may be told apart by errors alone. It sets how often an award is given. | Decide after the [recording errors](phase-3c.md#evidence-still-needed) are measured. The year may be stricter than a month. |
+| **Sustained excellence** | The average already lowers merit for a slump in proportion, for good. It does not separate steady play from equal highs and lows. | Accept the average with the [course shown](#evaluation-procedure), or state how much more a slump should cost. [Version 3's extra cost](phase-3c.md#consistency) is withdrawn. |
+| **Weights and limits** | Together they decide who leads | None proposed. The [scenario settings](phase-3c.md#scenario-settings) are test inputs. Approve one set, frozen before any real comparison, once the evidence below exists. |
+| **Unmeasured work** | Off-ball work and much of the build-up are measured by nobody | Name it with every result and test how far it might move merit. [Leaving it out](phase-3c.md#unmeasured-and-unvalidated-work) because awards become rarer is not a reason. |
 | **Promotion of a statistic** | Tolerance and sample needed for the validated tier | One tolerable failure rate per statistic, from the [table](phase-3b.md#rules-for-every-test) |
 | **Annual dates** | Best fixed before results are known | Start at the first reliable match. Announce the cutoff ahead. |
 | **Definitions** | What is decisive, how strong an opponent is, which successes are comparable, and what proves a contribution | Record stakes before kickoff. Describe a contribution by actions, not presence. |
@@ -162,21 +168,21 @@ The owner cannot settle these by choice. Each needs data or simulation.
 |---|---|---|
 | Which recorded actions are the own pro's, made by that person? Decision 11 needs this and does not answer it. No EA field is confirmed to separate them, or to exclude play by the AI after an exit. Until one is, disputed counts stay disputed under decision 5. | [3B.2](phase-3b.md#2-personal-attribution) | Every individual result |
 | Which fields measure defending and goalkeeping? | [3B.3](phase-3b.md#3-defending-and-goalkeeping) | Those roles, and cross-role awards |
-| How does time controlling other characters affect own-pro opportunities? [Simulated opportunity loss](phase-3c.md#any-and-lost-opportunity) can disadvantage the controller. The effect and any adjustment need validation. | [3B.2](phase-3b.md#2-personal-attribution) | Fair comparison for whoever is on ANY |
+| How does time controlling other characters affect own-pro opportunities? [Simulated opportunity loss](phase-3c.md#any-and-lost-opportunity) can hide the best player. The effect and any adjustment need validation. | [3B.2](phase-3b.md#2-personal-attribution) | Fair comparison for whoever is on ANY |
 | Is EA's role the role played? Can cover be evidenced? | [3B.4](phase-3b.md#4-roles-played) | Steps 5 and 9 |
-| What is normal for each role? | [3B.5](phase-3b.md#5-role-norms) | Cross-role comparison |
+| What is normal for each role, from people who are not being compared? | [3B.5](phase-3b.md#5-role-norms) | Cross-role comparison |
 | Can stakes, opponents and contributions to success be recorded reliably? | [3B.6](phase-3b.md#6-decisive-matches) | Steps 7 and 9 |
 | Who loses evidence, and does short playing time distort results? | [3B.7](phase-3b.md#7-lost-evidence-and-continuity) | Steps 10 and 11, any minimum time |
 | Which statistics count the same action? | [3B.8](phase-3b.md#8-overlapping-credit) | Step 4 |
 | Does possession lost, or build-up credited to others, distort attacking and midfield roles? The owner's observation is a hypothesis about work in general, not a finding about anyone. | [3B.3](phase-3b.md#possession) | The possession domain |
-| How much evidence is enough? | 3B.1, then 3C | Step 10 |
+| How far does EA's record differ from what a person really did, per match and session? | [3B.2](phase-3b.md#2-personal-attribution), then 3C | Step 12. Without it no margin can be stated. |
 
 ## Prerequisites for scoring
 
 | Gate | Needs | Status |
 |---|---|---|
 | **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | [First pilot](phase-3b.md#pilot-result) done. Attribution remains open. |
-| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | [Candidate method](phase-3c.md) built and calibrated on synthetic seasons. Independent review pending. The rules file waits for approved numbers. |
+| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | [Candidate method](phase-3c.md) corrected after an [independent review](phase-3c.md#what-the-review-changed) and recalibrated on synthetic windows. Re-review pending. The rules file waits for approved numbers. |
 | **Owner decisions** | The open decisions above, informed by 3C | Open |
 | **3D · Blind trial** | Reviewed evidence, frozen rules, a finished window nobody has evaluated, hidden names | Blocked by the gates above |
 | **3E · Release** | Independent review and a separate decision by the owner | Blocked |
