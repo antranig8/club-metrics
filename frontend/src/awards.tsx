@@ -68,7 +68,7 @@ export function BallonDor() {
 
 /** The approved plates without rank, movement or Leader. Equal plates, in the server's order. */
 function Squad() {
-  const squad = useApi<Schema["Squad"]>("/api/squad");
+  const squad = useApi<Schema["Squad"]>("/api/roster");
   return <Load from={squad}>{(found) => found.members.length > 0 && <Plates of={found} />}</Load>;
 }
 
