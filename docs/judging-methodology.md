@@ -1,13 +1,22 @@
 # Judging methodology
 
-**2026-12-27 · Policy approved by the owner. No number is approved and nothing scores players.**
+**2026-12-28 · Policy approved by the owner. No number is approved and nothing scores players.**
 The [Constitution](judging-constitution.md) governs. This page is the only authoritative record
 of the owner's methodology decisions and of what a scoring implementation must do. The research
-behind it is in [Phase 3A](phase-3a.md), and missing evidence is collected under
-[Phase 3B](phase-3b.md).
+behind it is in [Phase 3A](phase-3a.md), missing evidence is collected under
+[Phase 3B](phase-3b.md), and [Phase 3C](phase-3c.md) reports the candidate method.
 
-**Approved** means the owner decided it. Change it only with the owner's agreement. **Proposed**
-fits the approved policy but may still change. **Open** means nobody has decided.
+Every statement about judging has one of four standings. A lower one never reads as a higher one.
+
+| Standing | Meaning | Recorded in |
+|---|---|---|
+| **Approved policy** | The owner decided it. Change it only with the owner's agreement. | The decisions below |
+| **Research hypothesis** | Plausible and untested, or tested only on the matches that suggested it | [Phase 3B](phase-3b.md) |
+| **Experimental parameter** | A number chosen for synthetic tests. It has no authority over a real award. | [Phase 3C](phase-3c.md#recommended-settings) |
+| **Validated finding** | Confirmed on independent evidence through a reviewed PR | [Inventory](data-inventory.md). Nothing is validated for individual credit yet. |
+
+Below, **proposed** fits the approved policy but may still change, and **open** means nobody has
+decided.
 
 ## Approved decisions
 
@@ -23,20 +32,38 @@ fits the approved policy but may still change. **Open** means nobody has decided
 | 8a | Adaptability | Successful, evidenced cover that met a club need earns a small advantage over otherwise comparable excellence in one role. | Credit per position. Credit twice for one action. A direct penalty for playing one role. |
 | 8b | Collective achievement | A player's demonstrated contribution to promotions, titles and comparable success earns modest, bounded recognition. It may separate otherwise comparable candidates. | A bonus for membership, attendance or a trophy. A penalty for team failure. Outweighing clearly superior individual merit. Repeating credit given elsewhere. |
 | 9a | Winners | At most one Ballon d'Or winner per window. Other awards may recognize others once their categories and rules are approved. | A shared Ballon d'Or |
-| 9b | Close results | Settle close calls with the principles above. Defer if the contenders cannot be reliably distinguished. The owner may open a [manual review](#manual-review) for evidence that was unavailable or overlooked. | An arbitrary tie-break. A forced winner. Counting any credit again. |
+| 9b | Close results | Settle close calls with the principles above. Defer if the contenders cannot be reliably distinguished. The owner may open a [manual review](#review-and-override) for evidence that was unavailable or overlooked. | An arbitrary tie-break. A forced winner. Counting any credit again. |
 | 10a | Ballon d'Or | One award for the FC 27 annual cycle, targeted for August–September 2027 | |
 | 10b | Player of the Month | The first window is 1–31 January 2027, then every calendar month. Evidence, method and release gates still apply. | A promised January winner. Monthly results adding to the Ballon d'Or. |
 | 10c | Historical evidence | The annual award uses all available FC 27 competitive evidence that is reliable and attributable, including the December 2026 archive. Cumulative totals are supporting context. | Rebuilding matches from totals. Claiming complete coverage. Matches before January in the January award. |
 | 10d | Interim standings | Cumulative annual standings, updated monthly as the Ballon d'Or monthly rankings. The top place is Rank 1 or Leader until the annual award is final. | Calling an interim leader the winner |
 | 11 | Work through ANY, the slot that controls AI teammates | Initial award scoring judges the reliably attributable actions of each person's own pro. Additional statistics from controlling other characters are kept apart, for research. | Credit or blame for what a person did through other characters. Reading the exclusion as poor or missing play. |
+| 12a | Time zone | Every window uses Eastern Time (`America/New_York`) with its daylight-saving changes. Timestamps stay stored in UTC. | |
+| 12b | Which window a match belongs to | The whole match counts where it actually ended, including one that ended early. An uncertain assignment stays unresolved, and its effect is tested under decision 5. | Using the collection time. Splitting a match. Treating EA's timestamp as the end before that is validated. |
+| 13 | Setting a match aside | Competitive matches count by default. A genuine technical match may be declared research-only before kickoff, with a recorded reason, for the whole squad. It then counts toward nothing, including confidence, norms and secondary credit. | Exclusion after the fact, for one person, or for a loss, an unusual role or a small squad. The first pilot remains the only exception. |
+| 14 | Reliability tiers | Only a **validated** statistic earns merit: measurement, personal attribution and the relevant role and controller conditions are independently confirmed. **Provisional** statistics serve research and sensitivity tests. **Disputed** and **unavailable** ones earn nothing and stay unknown. | Another source standing in. Reading an unavailable contribution as poor play or as forfeiture. |
+| 15 | Contenders | **Qualified**, **provisional** or **insufficient evidence**, for each window, from time, opportunities, independence, completeness, attribution, role coverage and reliability. A thin record cannot win on extreme performances. Everyone unresolved stays in the tests of decision 5. | Merit for qualifying. A minimum number of matches or share of attendance. |
+| 16 | Role benchmarks | A hybrid of relevant club evidence and validated comparable players, with its uncertainty carried forward and a credible path for every position | Invented benchmarks. Cross-role rankings while a material role is unsupported. New data access without its own approval. |
+| 17 | Opportunity on ANY | No automatic bonus, penalty or compensation. Investigate whether own-pro opportunity is lost, and test any material effect under decision 5. | Inferring lost time from the number of open slots. Changing exposure without validation and approval. |
+| 18a | What is measured | Contribution domains that combine universal impact with role expectations: finishing, chance creation, distribution and progression, possession, defending, goalkeeping and observable off-ball work. Good and poor actions both count, in context. | Domains reserved for a position. Credit in two domains for one action. Reading unobserved work as poor. |
+| 18b | EA rating and man of the match | Descriptive and diagnostic only | Merit points, bonuses, a stand-in for unmeasured work, or grounds to pick a winner |
+| 19 | Consistency in practice | Recognize sustained quality, keep exceptional impact, and let prolonged actual underperformance lower merit | Rewarding low variation. Favoring recent play. Later improvement erasing earlier poor play. A fixed bonus, cap or recency weight before calibration. |
+| 20 | Context in practice | Assess verifiable pre-match significance, opposition strength, division and tactical circumstances together, within one limit. Automate only what is valid. Context may be missing. | Counting tactical responsibility both as role and as context. Context invented or assigned afterwards. |
+| 21 | Secondary influence | Context, cover and collective achievement can separate close performances. Each one and all together stay bounded. | Stacked credit outweighing clearly superior individual merit |
+| 22 | Missing evidence | Test plausible values against the leader and for every material rival, jointly. Defer when they change the winner. | Averages filled in as if observed. A stable lead treated as sufficient by itself. |
+| 23 | Confidence standard | One joint standard, calibrated on false awards and deferrals. The annual award may require more than a month. Prefer the simplest defensible method, and add complexity only for a demonstrated benefit. | Treating a nominal level as observed accuracy. Separate engines. |
+| 24 | Outcomes | **Confirmed**, **provisional** or **undetermined**, with the reason kept. See [outcomes](#outcomes). | A single qualified contender winning automatically |
+| 25 | Player of the Month | Eastern calendar months from January 2027. At most one winner, who may win again. Released only after review. An unresolved month may be reconsidered with new evidence under the original rules and window. | A guaranteed January award |
+| 26 | Governance | Freeze the method before comparing real players. Hide names in the first evaluation. Verify independently. Keep an audit trail. The owner may [override](#review-and-override) the outcome, and the override is recorded as one. | Presenting an override as a confirmed analytical result. An override changing evidence or scores. Exposing private evidence. |
 
-**One match is set aside.** On 27 December 2026 the owner limited the
-[first pilot match](phase-3b.md#pilot-result) to technical validation. It counts toward no individual
-award and stays in the history. The [evidence policy](../backend/app/judging/policy.py) identifies
-this match alone by a digest of edition, platform and EA match ID. Every participant is excluded
-even after a correction or policy file change. Validation and readiness retain it for research.
-Future award inputs must use this gate, including for confidence, norms and secondary credit.
-A general exception rule remains [open](#owner-decisions-still-open).
+**One match is set aside.** On 27 December 2026 the owner limited the [first pilot
+match](phase-3b.md#pilot-result) to technical validation. It counts toward no individual award and
+stays in the history. The [evidence policy](../backend/app/judging/policy.py) identifies this match
+alone by a digest of edition, platform and EA match ID. Every participant is excluded even after a
+correction or policy file change. Validation and readiness retain it for research. Future award
+inputs must use this gate, including for confidence, norms and secondary credit. Decision 13 governs
+any later exception. Implementing it needs a declaration saved before kickoff and a reliable link to
+the match.
 
 ## Award windows
 
@@ -44,10 +71,15 @@ Both awards use the same engine and the same rules version.
 
 | | Ballon d'Or | Player of the Month |
 |---|---|---|
-| Evidence window | Annual cycle. Start and cutoff open. | Calendar month. Time zone open. |
-| Winners | At most one | Open |
+| Evidence window | Annual cycle. Start and cutoff open. | Calendar month, Eastern Time |
+| Winners | At most one | At most one |
 | Sufficient evidence | Assessed for the annual window | Assessed for the month. A monthly trial cannot validate the annual standard. |
 | Basis | Recalculated from appearances | Recalculated from appearances |
+
+January 2027 runs from `2027-01-01T05:00Z` to `2027-02-01T05:00Z`, end excluded. The stored time is
+EA's own and is not verified as the end of the match. In the pilot it fell
+[about 14 minutes after kickoff](phase-3b.md#6-decisive-matches). A match near a boundary therefore
+needs its end confirmed.
 
 **History is incomplete.** Collection began in December 2026 and EA serves only about ten recent
 matches per category. State the covered window and test what the gap could change. Never describe
@@ -59,22 +91,23 @@ real data, record what had been seen by then, and disclose it with the result.
 
 ## Evaluation procedure
 
-The middle column is binding. The right column names what still needs a decision or evidence.
+The middle column is binding. The right column says what the [candidate method](phase-3c.md) does,
+as a proposal, or what is still missing.
 
-| Step | Required | Proposed or open |
+| Step | Required | Candidate, or open |
 |---|---|---|
-| 1. Fix the inputs | One club, window, rules version and input fingerprint | Contender rule open |
-| 2. Admit appearances | Decisions 6 and 10. The [evidence policy](../backend/app/judging/policy.toml) holds categories and dates. Report what was left out and why. | Window dates open |
-| 3. Give each field one state | Measured, true zero, missing, invalid, disputed or not applicable. States never merge. | |
-| 4. Credit each action once | Own-pro actions only, under decision 11. One place across statistics, roles, context, cover and achievements. [Families](data-inventory.md#counting-statistics) mark known overlap. | Proposed: EA's rating, man of the match, clean sheets and results earn no credit. They repeat other actions or describe the team. |
-| 5. Interpret the role | Impact relative to the role actually played, alongside universal contribution. An unknown role stays unknown. | Reference group open. If outside norms are used, measure them after any cap and carry their uncertainty forward. |
-| 6. Form one result per match | Judge actual playing time. No projection. | How a match with unreadable fields becomes one result is open. Proposed: one cap per match. |
-| 7. Apply context | Symmetric, recorded before kickoff, inside one combined limit | Definitions, limit and matches with unknown stakes open |
-| 8. Summarize the window | Replaying evidence changes neither merit nor confidence. Sustained quality counts, empty periods do not. | Summary, cap and treatment of a slump open. A cap alone [cannot see a slump](phase-3a.md#what-the-scenarios-showed). |
-| 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Sizes open, and whether they share a limit with context. Proposed: measure quality, not the number of occasions. |
-| 10. Assess the evidence | Separate from merit, per field, role and session | Standard open |
-| 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | Bounds open. The [simulated check](phase-3a.md#exploratory-methods) assumes normal variation and is no worst case. |
-| 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | Confidence standard open. Proposed: redraw sessions and norms together. |
+| 1. Fix the inputs | One club, window, rules version and input fingerprint | Annual dates open |
+| 2. Admit appearances | Decisions 6, 10, 12 and 13. The [evidence policy](../backend/app/judging/policy.toml) holds categories and dates. Report what was left out and why. | End of match unverified |
+| 3. Give each field one state | Measured, true zero, missing, invalid, disputed or not applicable. States never merge. The tier of the statistic (decision 14) is separate from the state of a reading. | Criteria for each tier open |
+| 4. Credit each action once | Own-pro actions only, under decision 11. One place across statistics, roles, context, cover and achievements. [Families](data-inventory.md#counting-statistics) mark known overlap. | One statistic per family and role. Clean sheets and results earn nothing, because they describe the team. |
+| 5. Interpret the role | Impact relative to the role actually played, alongside universal contribution. An unknown role stays unknown. | Every domain counts in every outfield role, more for the core of the role. Benchmarks blend club and outside evidence. |
+| 6. Form one result per match | Judge actual playing time. No projection. | Time-weighted average of role-relative rates, one cap per match. Aggregation of partial matches still needs evidence. |
+| 7. Apply context | Symmetric, recorded before kickoff, inside one combined limit | A weight on the match, bounded over the window. Definitions open. Unknown stakes count as ordinary and are tested in step 11. |
+| 8. Summarize the window | Replaying evidence changes neither merit nor confidence. Sustained quality counts, empty periods do not. | The average, less the average shortfall of whole poor spells |
+| 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Average quality of the evidence, not the number of occasions. One shared limit with context. |
+| 10. Assess the evidence | Separate from merit, per field, role and session | The standard error of merit decides who is qualified |
+| 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | Plausible ranges need validation |
+| 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | The estimated chance that anyone else is truly better |
 | 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints. The file saved before kickoff shows when stakes were recorded. | |
 
 **Alternatives are tests, not votes.** Freeze a short list of defensible rule variations first.
@@ -84,48 +117,41 @@ off, because context could then block an award but never settle a close one.
 
 ### Outcomes
 
-Check in this order and report the first that applies. Decisions 5, 9a and 9b require the
-deferrals. The five categories and their order are proposed.
+Decision 24 approves three outcomes. Report the first that applies, always with its reason.
 
-| Outcome | Meaning | Consequence |
+| Outcome | When | Consequence |
 |---|---|---|
-| Not supported | No detectable difference, or missing evidence or an unjudgeable role could change the answer | Defer |
-| Exact tie | Equal results | Defer. Never shared, never settled by order. |
-| Reversal | Frozen alternatives name different leaders | Defer |
-| Separated | One player leads under the approved confidence standard | May be awarded after release |
-| Close, stable | The same player leads throughout but is not separated | Provisional lead. Whether it can ever be awarded is [open](#owner-decisions-still-open). |
+| Undetermined | Fewer than two qualified contenders, an exact tie, or a gap or an alternative that could change the leader | Defer |
+| Provisional | The same leader throughout, not reliably separated from everyone else. Also when nothing shows that the players truly differ. | Defer. Show the leader as provisional. |
+| Confirmed | One qualified contender leads within the accepted risk of a wrong winner | May be awarded after release |
 
-Player of the Month follows the same outcomes. Whether it may be shared is open.
+### Review and override
 
-### Manual review
+Two different things, never mixed (decisions 9b, 24 and 26):
 
-**Approved.** The owner may add evidence or information that was previously unavailable or
-overlooked. The same rules are then applied again. A review corrects the evidence. It does not
-choose the winner. Keep the source, an audit trail and equal treatment of all contenders.
+| | Evidence review | Owner override |
+|---|---|---|
+| What it does | Adds evidence that was unavailable or overlooked, then applies the same frozen rules | Selects another official outcome, or withholds the award |
+| Result | A new analytical outcome beside the original | The official outcome, labelled as an override. Every analytical outcome stays as it was. |
+| Record | Source, time, contributor and reason. The same search for every contender. | Time, reason if given, and whether the owner is a contender |
 
-*Proposed procedure:* 1. Record the original outcome, the reason and the evidence sought.
+*Proposed review procedure:* 1. Record the original outcome, the reason and the evidence sought.
 2. Look for the same kind of evidence for every contender. 3. Save each item with its source, time
 and contributor, and never overwrite the original. 4. Rerun the frozen rules and keep both
 results. 5. Defer if the outcome is still unresolved.
-
-*Open:* who confirms the evidence, who decides when the owner is a contender, appeals and
-time limits.
 
 ## Owner decisions still open
 
 | Decision | Why it matters | Proposed |
 |---|---|---|
-| **Time zone and annual dates** | Best fixed before 1 January, so nobody chooses knowing the results. Under UTC a late evening match can fall in the next month. | One named zone for all windows, the squad's own. Annual start at the first reliable match. Cutoff announced ahead. |
-| **When contenders are reliably distinguished** | In simulations a leader was separated in 0–5% of cases with 8 matches each and 7–32% with 40. A strict standard defers most months. A loose one rewards chance. [Phase 3C](phase-3c.md#how-often-is-anyone-separated) compares three. | Agree the acceptable chance of a wrong winner, then compare award and deferral rates on synthetic data |
-| **Who is a contender** | If thin evidence always blocks, a player seen once could hold up every award. If it never does, that is an attendance cutoff. A missing match can affect several rivals. In [simulations](phase-3c.md#who-is-a-contender), three people seen once sharply reduced separation. | Test opportunity and reliability across roles without an appearance threshold. Keep thin evidence unknown. Check whether plausible gaps change the result for anyone under decision 5. |
-| **A single contender** | There is nobody to compare with | Defer |
-| **Roles that cannot be judged** | Defending and goalkeeping are barely measured. Article 2 requires a credible path for every position. | No cross-role award while the result depends on such a role. Test a single appearance in one with plausible values, as in decision 5. |
-| **Size of each influence** | Peaks, slumps, context, cover and achievement pull against each other. One promotion match can qualify for several. | Choose them together after synthetic tests, before seeing real results |
+| **Accepted risk of a wrong winner** | It sets how often an award is given at all. Most simulated months end provisional. | [Options](phase-3c.md#how-often-an-award-could-be-given): 20% for a month and 10% for the year |
+| **Weights, limits and qualification** | Together they decide who leads | The [recommended settings](phase-3c.md#recommended-settings), approved as one set and frozen before any real comparison |
+| **What "qualified" means in practice** | The proposed limit is a standard error. In [simulations](phase-3c.md#qualification-and-stopping) most regular players reach it after about 16 matches in four sessions, and earlier with more, shorter sessions. No match count is set. | Accept it as a measure of evidence under decision 4, or ask for another |
+| **Unmeasured work** | Off-ball work is a domain nobody can measure. Giving it weight widens every range and defers awards. | Disclose it with each result, without weight, until something measures it |
+| **Promotion of a statistic** | Tolerance and sample needed for the validated tier | One tolerable failure rate per statistic, from the [table](phase-3b.md#rules-for-every-test) |
+| **Annual dates** | Best fixed before results are known | Start at the first reliable match. Announce the cutoff ahead. |
 | **Definitions** | What is decisive, how strong an opponent is, which successes are comparable, and what proves a contribution | Record stakes before kickoff. Describe a contribution by actions, not presence. |
-| **Setting a match aside** | The pilot match was excluded after its result was known. As a habit, that could remove poor matches or a rival's best one. | Only when declared before kickoff, for every player in the match, with a recorded reason |
-| **Player of the Month rules** | Sharing, release date and how long a deferral stays open | One winner or none |
-| **Role of EA's rating** | Decision 2 allows it as supporting evidence | Show it beside a result, without credit |
-| **Governance** | Consent, retention, sharing, corrections after release, conflicts of interest and the review questions above. Whoever sets the rules may be a contender. | Independent review of the frozen rules. Release as a separate owner decision. |
+| **Governance details** | Consent, retention, appeals, corrections after release and how long a month can be reconsidered | Release as a separate owner decision |
 | **Permissions** | Other clubs, continuous or hosted collection, and the [private application](private-app.md) each need their own approval | Manual collection for the intended club only |
 
 ## Questions for evidence
@@ -136,12 +162,13 @@ The owner cannot settle these by choice. Each needs data or simulation.
 |---|---|---|
 | Which recorded actions are the own pro's, made by that person? Decision 11 needs this and does not answer it. No EA field is confirmed to separate them, or to exclude play by the AI after an exit. Until one is, disputed counts stay disputed under decision 5. | [3B.2](phase-3b.md#2-personal-attribution) | Every individual result |
 | Which fields measure defending and goalkeeping? | [3B.3](phase-3b.md#3-defending-and-goalkeeping) | Those roles, and cross-role awards |
-| How does time controlling other characters affect own-pro opportunities? [Simulated opportunity loss](phase-3c.md#time-spent-on-any) can disadvantage the controller. The effect and any adjustment need validation. | [3B.2](phase-3b.md#2-personal-attribution) | Fair comparison for whoever is on ANY |
+| How does time controlling other characters affect own-pro opportunities? [Simulated opportunity loss](phase-3c.md#any-and-lost-opportunity) can disadvantage the controller. The effect and any adjustment need validation. | [3B.2](phase-3b.md#2-personal-attribution) | Fair comparison for whoever is on ANY |
 | Is EA's role the role played? Can cover be evidenced? | [3B.4](phase-3b.md#4-roles-played) | Steps 5 and 9 |
 | What is normal for each role? | [3B.5](phase-3b.md#5-role-norms) | Cross-role comparison |
 | Can stakes, opponents and contributions to success be recorded reliably? | [3B.6](phase-3b.md#6-decisive-matches) | Steps 7 and 9 |
 | Who loses evidence, and does short playing time distort results? | [3B.7](phase-3b.md#7-lost-evidence-and-continuity) | Steps 10 and 11, any minimum time |
 | Which statistics count the same action? | [3B.8](phase-3b.md#8-overlapping-credit) | Step 4 |
+| Does possession lost, or build-up credited to others, distort attacking and midfield roles? The owner's observation is a hypothesis about work in general, not a finding about anyone. | [3B.3](phase-3b.md#possession) | The possession domain |
 | How much evidence is enough? | 3B.1, then 3C | Step 10 |
 
 ## Prerequisites for scoring
@@ -149,12 +176,12 @@ The owner cannot settle these by choice. Each needs data or simulation.
 | Gate | Needs | Status |
 |---|---|---|
 | **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | [First pilot](phase-3b.md#pilot-result) done. Attribution remains open. |
-| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | [First experiment](phase-3c.md) reviewed. Settings are fingerprinted in memory. The rules file, validation and tolerances remain open. |
+| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | [Candidate method](phase-3c.md) built and calibrated on synthetic seasons. Independent review pending. The rules file waits for approved numbers. |
 | **Owner decisions** | The open decisions above, informed by 3C | Open |
 | **3D · Blind trial** | Reviewed evidence, frozen rules, a finished window nobody has evaluated, hidden names | Blocked by the gates above |
 | **3E · Release** | Independent review and a separate decision by the owner | Blocked |
 
-Until 3D, the only result on real data is "not supported". Synthetic 3C experiments can run
+Until 3D, the only result on real data is "undetermined". Synthetic 3C experiments can run
 alongside 3B using artificial fixtures only, without a database, collector or real-match adapter.
 Every undecided number is a required parameter without a default. Filling in those parameters
 does not authorize a real-data trial.
@@ -162,7 +189,7 @@ does not authorize a real-data trial.
 ### What 3C must show
 
 Run the whole procedure together on synthetic data. The first four need an agreed tolerance.
-[Phase 3C](phase-3c.md#what-3c-had-to-show) reports how the first version does.
+[Phase 3C](phase-3c.md#requirements) reports how the candidate does.
 
 - **Fair awards.** Equal players receive awards and deferrals equally in every role and at every
   attendance and coverage. Leading fairly is not enough.
