@@ -1,15 +1,25 @@
 """The synthetic judging procedure. Each test pins an approved decision or a safeguard."""
 
 import ast
+import os
 import random
+import subprocess
+import sys
+from math import inf, sqrt
 from pathlib import Path
 
 import pytest
 from app.judging import method
-from app.judging.method import Appearance, Override, Reading, Rules, benchmark, record, resolve
+from app.judging.method import Appearance, Override, Reading, Rules, benchmark, record
 from test_scripts import load
 
-EVEN = {"weight": 1, "expected": 10, "spread": 2, "reliability": "validated"}
+EVEN = {
+    "weight": 1,
+    "expected": 10,
+    "spread": 2,
+    "reliability": "validated",
+    "confirmed_for": ["own", "any"],
+}
 PAIR = 0.5**0.5  # Spread of the average of two independent statistics.
 RULES = {
     "name": "test",
@@ -18,6 +28,8 @@ RULES = {
         "forward": {
             "spread": PAIR,
             "error": 0,
+            "spread_error": 0,
+            "reference": [],
             "components": {
                 "chances": EVEN | {"domain": "creation", "family": "creation"},
                 "shots": EVEN | {"domain": "finishing", "family": "shooting"},
@@ -26,6 +38,8 @@ RULES = {
         "defender": {
             "spread": PAIR,
             "error": 0,
+            "spread_error": 0,
+            "reference": [],
             "components": {
                 "regains": EVEN | {"domain": "defending", "family": "regains"},
                 "errors": EVEN | {"domain": "possession", "family": "errors", "weight": -1},
@@ -33,8 +47,6 @@ RULES = {
         },
     },
     "match_cap": 3,
-    "spell_length": 4,
-    "spell_weight": 0.5,
     "decisive_weight": 2,
     "context_limit": 0.3,
     "cover_limit": 0.1,
@@ -42,9 +54,20 @@ RULES = {
     "shared_limit": 0.4,
     "gap_low": -2,
     "gap_high": 2,
-    "qualifying_error": 0.4,
-    "wrong_leader_risk": 0.1,
+    "own_pro_low": 0.8,
+    "unmeasured": {"off-ball work": 0.01},
+    "session_share": 0.3,
+    "least_information": 4,
+    "least_coverage": 0.75,
+    "match_error": 0.3,
+    "session_error": 0.1,
+    "margin": 1.645,
 }
+LOST = {"share": None, "readings": {}}
+
+
+def resolve(evidence, chosen, alternatives=(), *, window="January", complete=True):
+    return method.resolve(evidence, chosen, alternatives, window=window, complete=complete)
 
 
 def rules(**changes) -> Rules:
@@ -67,6 +90,7 @@ def played(player: str, n: int, level: float, role: str = "forward", **changes) 
         "order": n,
         "role": role,
         "share": share,
+        "controller": "own",
         "readings": readings,
         "importance": 0.0,
         "recorded_before_kickoff": True,
@@ -131,7 +155,7 @@ def test_the_method_reaches_no_evidence_store_and_nothing_uses_it():
 
 
 def test_a_clear_leader_is_reported_and_never_named_a_winner():
-    decision = resolve(CLEAR, rules(), [])
+    decision = resolve(CLEAR, rules())
     assert (decision.outcome, decision.leaders) == ("confirmed", ("synthetic-a",))
     assert "names no award winner" in decision.notice
 
@@ -141,72 +165,70 @@ def test_a_clear_leader_is_reported_and_never_named_a_winner():
 
 def test_merit_ignores_volume_while_certainty_does_not():
     short, long = (
-        resolve(noisy("a", 0, 6, 5) + season("b", [1.0, 0.0] * n), rules(), []).players[
-            "synthetic-b"
-        ]
-        for n in (3, 12)
+        resolve(season("b", [1.0, 0.0] * n), rules()).players["synthetic-b"] for n in (3, 12)
     )
     assert short.merit == pytest.approx(long.merit)
-    assert short.error > long.error
+    assert short.error > long.error and short.information < long.information
 
 
-def test_a_spectacular_guest_cannot_lead_and_can_still_prevent_a_winner():
-    """Decision 15. One match leaves merit as it is, and confidence near the group."""
-    decision = resolve([*CLEAR, played("d", 0, 2.1)], rules(), [])
+def test_a_spectacular_guest_leads_provisionally_and_nobody_is_promoted_past_them():
+    """Decisions 1 and 15. The guest cannot win, and the award does not pass to the next."""
+    decision = resolve([*CLEAR, played("d", 0, 2.1)], rules())
     guest = decision.players["synthetic-d"]
     assert guest.merit > decision.players["synthetic-a"].merit
-    assert (decision.leaders, guest.standing) == (("synthetic-a",), "provisional")
-    assert decision.outcome == "provisional"
-    assert max(decision.risks, key=decision.risks.get) == "synthetic-d"
-    ordinary = resolve([*CLEAR, played("d", 0, 0.0)], rules(), [])
-    assert ordinary.risks["synthetic-d"] < decision.risks["synthetic-d"]
-
-
-def test_qualification_follows_information_and_not_a_number_of_matches():
-    """The same 12 matches say more when they come from more independent sessions."""
-    rng = random.Random(3)
-    rows = []
-    for i in range(8):  # Everyone's form moves with the session.
-        for n in range(24):
-            if n % 6 == 0:
-                mood = rng.gauss(0, 0.6)
-            rows.append(
-                played(f"r{i}", n, mood + rng.gauss(0, 0.3), session=f"synthetic-s{n // 6}")
-            )
-    one, many = (
-        [played("x", n, rng.gauss(0, 0.3), session=f"synthetic-s{s(n)}") for n in chosen]
-        for chosen, s in ((range(12), lambda n: n // 6), (range(0, 24, 2), lambda n: n // 6))
+    assert (decision.leaders, guest.standing) == (("synthetic-d",), "provisional")
+    assert (decision.outcome, guest.shortfalls) == (
+        "provisional",
+        ("too little independent playing time",),
     )
-    errors = [resolve(rows + x, rules(), []).players["synthetic-x"].error for x in (one, many)]
-    assert len(one) == len(many) and errors[0] > errors[1]
+    assert "too little independent playing time" in decision.reason
+    ordinary = resolve([*CLEAR, played("d", 0, 0.0)], rules())
+    assert (ordinary.outcome, ordinary.leaders) == ("confirmed", ("synthetic-a",))
 
 
-def test_a_long_poor_spell_shows_and_an_occasional_poor_match_or_a_break_does_not():
-    slump = [-1.0] * 8 + [1.0] * 8
-    scattered = [-1.0, 1.0] * 8
-    steady = [0.0] * 16
-    assert merit(season("a", slump)) < merit(season("a", scattered)) - 0.1
-    assert merit(season("a", scattered)) == pytest.approx(merit(season("a", steady)))
+def test_evidence_is_measured_in_independent_time_and_not_in_matches():
+    """The same 12 matches say more when they come from more sessions, whatever was played."""
+
+    def information(per_session, **changes):
+        own = [
+            played("x", n, 0.0, session=f"synthetic-s{n // per_session}", **changes)
+            for n in range(12)
+        ]
+        return resolve(own, rules()).players["synthetic-x"].information
+
+    assert information(1) == pytest.approx(12)
+    assert information(6) < information(2) < information(1)
+    assert information(6) == pytest.approx(2 / (0.3 + 0.7 / 6))
+    assert information(2, share=0.5) < information(2)
+    assert information(2, controller="any") < information(2)
+
+
+def test_a_poor_match_costs_the_same_wherever_it_falls_and_however_it_is_split():
+    """Overlapping spells charged one poor match up to eight times (review of version 3)."""
+    where = [merit(season("a", [0.1] * i + [-2.0] + [0.1] * (15 - i))) for i in (0, 7, 15)]
+    assert where == [pytest.approx((15 * 0.1 - 2.0) / 16 / PAIR)] * 3
+    assert merit(season("a", [-0.5] * 7)) == pytest.approx(merit(season("a", [-0.5] * 8)))
+    assert merit(season("a", [-0.5] * 16, share=0.25)) == pytest.approx(
+        merit(season("a", [-0.5] * 16))
+    )
+    whole = [*season("a", [0.1] * 7), played("a", 7, -2.0)]
+    split = [*season("a", [0.1] * 7), *(played("a", 7 + n, -2.0, share=0.25) for n in range(4))]
+    assert merit(split) == pytest.approx(merit(whole))
+
+
+def test_a_slump_lowers_merit_for_good_and_the_course_shows_it():
+    """Decision 19. No later play erases it, no recency, and nothing extra for being steady."""
+    slump, steady = [-1.0] * 8 + [0.5] * 16, [0.5] * 24
+    assert merit(season("a", slump)) < merit(season("a", steady)) - 0.5
     assert merit(season("a", slump[::-1])) == pytest.approx(merit(season("a", slump)))
+    found = resolve(season("a", slump), rules()).players["synthetic-a"]
+    assert found.course == pytest.approx([-1.0 / PAIR, 0.5 / PAIR, 0.5 / PAIR])
+    assert merit(season("a", [0.5] * 16)) == pytest.approx(merit(season("a", [0, 1] * 8)))
     with_break = [a.model_copy(update={"order": a.order * 50}) for a in season("a", slump)]
     assert merit(with_break) == merit(season("a", slump))
-    # Good spells and low variation earn nothing on top of the average.
-    assert merit(season("a", [0.5] * 16)) == pytest.approx(merit(season("a", [0, 1] * 8)))
-
-
-def test_a_poor_spell_makes_a_level_less_certain_but_not_the_evidence_thinner():
-    """Merit repeats the noise of poor spells, so its risk must as well."""
-    group = noisy("a", 0.9, 24, 1) + noisy("c", -1.5, 24, 3)
-    without = rules(spell_weight=0)
-    for level, repeated in ((0.8, False), (-0.8, True)):
-        own = noisy("b", level, 24, 2)
-        errors = [
-            resolve(group + own, r, []).players["synthetic-b"].error for r in (without, rules())
-        ]
-        assert errors[0] == errors[1]
-        results = method._readable(own, rules())
-        plain, full = (method._spread(results, (0.5, 0.0), r).chance for r in (without, rules()))
-        assert (full > 1.5 * plain) == repeated
+    # A long match on the border counts in both parts, so splitting it changes nothing.
+    own = resolve(season("a", [1.0, 0.0, 0.0, 0.0]), rules()).players["synthetic-a"]
+    assert own.course == pytest.approx([0.75 / PAIR, 0, 0])
 
 
 # Decisions 2 and 6: role and time actually played.
@@ -255,10 +277,10 @@ def test_an_unreadable_count_is_a_gap_and_never_a_zero(state):
     zero = readings | {"shots": Reading(state="measured", value=0)}
     zeroed = [own[0].model_copy(update={"readings": zero}), *own[1:]]
     assert merit(gap) == pytest.approx(merit(own)) and merit(zeroed) < merit(own)
-    found = resolve(gap, rules(), []).players["synthetic-a"]
+    found = resolve(gap, rules()).players["synthetic-a"]
     assert found.low < found.merit < found.high
     assert found.gaps == {"component unreadable": 1}
-    assert resolve(zeroed, rules(), []).players["synthetic-a"].states["true zero"] == 1
+    assert resolve(zeroed, rules()).players["synthetic-a"].states["true zero"] == 1
 
 
 def test_playing_as_usual_is_always_plausible():
@@ -271,25 +293,27 @@ def test_playing_as_usual_is_always_plausible():
 
 
 def test_gaps_defer_only_when_they_could_change_the_leader():
-    lost = {"share": None, "readings": {}}
-    one = [*CLEAR[:-1], CLEAR[-1].model_copy(update=lost)]
-    assert resolve(one, rules(), []).outcome == "confirmed"
-    many = [a.model_copy(update=lost) if a.order < 14 else a for a in CLEAR]
-    decision = resolve(many, rules(qualifying_error=1), [])
+    one = [*CLEAR[:-1], CLEAR[-1].model_copy(update=LOST)]
+    assert resolve(one, rules()).outcome == "confirmed"
+    many = [a.model_copy(update=LOST) if a.order < 6 else a for a in CLEAR]
+    decision = resolve(many, rules(least_coverage=0.1))
     assert (decision.outcome, decision.leaders) == ("undetermined", ("synthetic-a",))
     assert "gaps" in decision.reason
 
 
-def test_gaps_and_chance_are_tested_together():
-    """The lead survives the gaps and the risk alone, but not both at once."""
-    group = noisy("a", 0.8, 20, 1) + noisy("b", 0, 20, 2) + noisy("c", -0.6, 20, 3)
-    lost = {"share": None, "readings": {}}
-    gaps = [a.model_copy(update=lost) if a.order in (3, 9, 14) else a for a in group]
-    chosen = rules(gap_low=-1, gap_high=1)
-    plain, decision = resolve(group, chosen, []), resolve(gaps, chosen, [])
-    assert plain.outcome == "confirmed"
-    assert decision.players["synthetic-a"].low > decision.players["synthetic-b"].high
-    assert decision.outcome == "provisional" and decision.risk > plain.risk
+def test_gaps_errors_and_unmeasured_work_are_tested_together():
+    """The lead survives each of them alone, but not all at once."""
+    group = season("a", [0.5] * 20) + season("b", [0.0] * 20) + season("c", [-0.6] * 20)
+    gaps = [
+        a.model_copy(update=LOST) if (a.player, a.order) == ("synthetic-b", 3) else a for a in group
+    ]
+    chosen, more = rules(), rules(unmeasured={"off-ball work": 0.1, "recovery runs": 0.05})
+    assert resolve(group, chosen).outcome == resolve(gaps, chosen).outcome == "confirmed"
+    assert resolve(group, more).outcome == "confirmed"
+    decision = resolve(gaps, more)
+    lead = decision.leads["synthetic-b"]
+    assert decision.outcome == "provisional" and 0 < lead.worst < lead.needed < lead.shown
+    assert decision.unmeasured == {"off-ball work": 0.1, "recovery runs": 0.05}
 
 
 def test_visible_loss_range_includes_the_original_merit_in_this_fixture():
@@ -298,22 +322,19 @@ def test_visible_loss_range_includes_the_original_merit_in_this_fixture():
     own = season("a", [rng.gauss(0, 1) for _ in range(12)])
     truth = merit(own)
     worst = sorted(own, key=lambda a: a.readings["shots"].value)[:4]
-    hidden = [
-        a.model_copy(update={"share": None, "readings": {}}) if a in worst else a for a in own
-    ]
-    found = resolve(hidden, rules(), []).players["synthetic-a"]
+    hidden = [a.model_copy(update=LOST) if a in worst else a for a in own]
+    found = resolve(hidden, rules()).players["synthetic-a"]
     assert found.low <= truth <= found.high < merit(own) + 4
 
 
 def test_an_unknown_role_stays_unknown_and_an_unjudged_one_prevents_a_winner():
     for role, gap in ((None, "role unknown"), ("goalkeeper", "role cannot be judged")):
         keeper = [a.model_copy(update={"role": role}) for a in noisy("d", 0, 20, 6)]
-        decision = resolve(CLEAR + keeper, rules(), [])
+        decision = resolve(CLEAR + keeper, rules())
         found = decision.players["synthetic-d"]
         assert (found.merit, found.standing) == (None, "insufficient evidence")
         assert found.gaps[gap] == 20
-        assert decision.outcome == "provisional"
-        assert max(decision.risks, key=decision.risks.get) == "synthetic-d"
+        assert decision.outcome == "undetermined" and decision.leaders == ("synthetic-a",)
 
 
 @pytest.mark.parametrize("tier", ["provisional", "disputed", "unavailable"])
@@ -327,7 +348,7 @@ def test_only_validated_statistics_earn_merit_and_the_rest_stay_gaps(tier):
         )
         for a in own
     ]
-    found = resolve(own, chosen, []).players["synthetic-a"]
+    found = resolve(own, chosen).players["synthetic-a"]
     assert merit(good, chosen) == found.merit == pytest.approx(0.5 / PAIR)
     assert found.low < found.merit < found.high
     assert found.gaps == {"not validated": 6}
@@ -338,15 +359,15 @@ def test_only_validated_statistics_earn_merit_and_the_rest_stay_gaps(tier):
 
 
 def test_work_through_any_changes_nothing_and_is_kept():
-    plain = resolve(CLEAR, rules(), [])
+    plain = resolve(CLEAR, rules())
     busy = [
         a.model_copy(update={"other_characters": {"shots": 9.0, "errors": 5.0}})
         if a.player == "synthetic-b"
         else a
         for a in CLEAR
     ]
-    decision = resolve(busy, rules(), [])
-    assert (decision.outcome, decision.risks) == (plain.outcome, plain.risks)
+    decision = resolve(busy, rules())
+    assert (decision.outcome, decision.leads) == (plain.outcome, plain.leads)
     for player, before in plain.players.items():
         after = decision.players[player]
         assert (after.merit, after.low, after.high, after.error) == (
@@ -358,20 +379,44 @@ def test_work_through_any_changes_nothing_and_is_kept():
     assert decision.players["synthetic-b"].other_characters == {"shots": 180.0, "errors": 100.0}
 
 
-def test_time_on_any_moves_no_merit_and_only_opens_the_upper_range():
-    """Decision 17. Neither a bonus nor a penalty, and no invented exposure."""
+def test_time_on_any_moves_no_merit_and_opens_the_range_both_ways():
+    """Decision 17. Neither a bonus nor a penalty. Less own time makes a count of good actions
+    look better, and the same count of mistakes look worse."""
     own = season("a", [0.5] * 12)
-    away = [a.model_copy(update={"own_pro_low": 0.8}) for a in own]
-    plain, found = (resolve(x, rules(), []).players["synthetic-a"] for x in (own, away))
-    assert (found.merit, found.low, found.error) == (plain.merit, plain.low, plain.error)
-    assert found.high > plain.high
+    plain = resolve(own, rules()).players["synthetic-a"]
+    for controller in ("any", "unknown"):
+        away = [a.model_copy(update={"controller": controller}) for a in own]
+        found = resolve(away, rules()).players["synthetic-a"]
+        assert (found.merit, found.low) == (plain.merit, plain.low)
+        assert found.high > plain.high
+    loss = EVEN | {"domain": "possession", "family": "losses", "weight": -1, "expected": 2}
+    only = rules(
+        own_pro_low=0.5,
+        roles={
+            "forward": RULES["roles"]["forward"] | {"spread": 1, "components": {"losses": loss}}
+        },
+    )
+    readings = {"losses": Reading(state="measured", value=2)}
+    tidy = [played("a", n, 0, controller="any", readings=readings) for n in range(6)]
+    found = resolve(tidy, only).players["synthetic-a"]
+    assert (found.merit, found.high) == (0, 0) and found.low == pytest.approx(-1)
+
+
+def test_a_statistic_counts_only_where_its_attribution_was_confirmed():
+    """Decision 14. Validated for own-pro play says nothing about play on ANY."""
+    chosen = rules(roles=part("forward", "shots", confirmed_for=["own"]))
+    for controller, read in (("own", 1.0), ("any", 0.5), ("unknown", 0.5)):
+        own = season("a", [0.5] * 6, controller=controller)
+        found = resolve(own, chosen).players["synthetic-a"]
+        assert found.coverage == pytest.approx(read)
+        assert found.gaps.get("not confirmed for this controller", 0) == (6 if read < 1 else 0)
 
 
 # Decisions 7 and 8: context, cover and achievement.
 
 
 def test_context_is_symmetric_limited_and_must_be_recorded_first():
-    chosen = rules(spell_weight=0, context_limit=0.3)
+    chosen = rules(context_limit=0.3)
 
     def swing(level, **changes):
         base = season("a", [0.0] * 5)
@@ -389,7 +434,7 @@ def test_context_is_symmetric_limited_and_must_be_recorded_first():
 def test_unrecorded_stakes_widen_the_range_whichever_way_the_match_went():
     base = season("a", [0.0] * 5)
     good, poor = (
-        resolve([*base, played("a", 9, level, importance=None)], rules(), []).players["synthetic-a"]
+        resolve([*base, played("a", 9, level, importance=None)], rules()).players["synthetic-a"]
         for level in (1.0, -1.0)
     )
     assert good.low == good.merit < good.high
@@ -400,7 +445,7 @@ def test_unrecorded_stakes_widen_the_range_whichever_way_the_match_went():
 def test_the_range_holds_every_way_of_filling_the_gaps():
     """Brute force over roles, counts, time, stakes and claims. The ends must contain them all."""
     rng = random.Random(8)
-    chosen = rules(match_cap=2, spell_length=2, shared_limit=0.35)
+    chosen = rules(match_cap=2, shared_limit=0.35)
     for _ in range(150):
         known = season(
             "a", [rng.gauss(0, 1) for _ in range(5)], rng.choice(["forward", "defender"])
@@ -409,10 +454,10 @@ def test_the_range_holds_every_way_of_filling_the_gaps():
             0: {"readings": {}},
             1: {"role": None, "readings": {}},
             2: {"recorded_before_kickoff": False},
-            3: cover(3, None, "achievement"),
+            3: claimed(3),
         }
         hidden = [Appearance.model_validate(a.model_dump() | gaps.get(a.order, {})) for a in known]
-        found = resolve(hidden, chosen, []).players["synthetic-a"]
+        found = resolve(hidden, chosen).players["synthetic-a"]
         assert found.low <= found.merit <= found.high
         for _ in range(20):
             level = {n: rng.uniform(-2, 2) for n in (0, 1)}
@@ -421,33 +466,59 @@ def test_the_range_holds_every_way_of_filling_the_gaps():
                 played("a", 1, level[1], rng.choice(["forward", "defender"])),
                 known[2].model_copy(update={"importance": rng.random()}),
                 played(
-                    "a", 3, 0, known[3].role, **cover(3, rng.random(), "achievement")
+                    "a", 3, 0, known[3].role, **cover(3, round(rng.random(), 3), "achievement")
                 ).model_copy(update={"readings": known[3].readings}),
                 known[4],
             ]
             assert found.low - 1e-9 <= merit(filled, chosen) <= found.high + 1e-9
 
 
-def test_a_wrong_norm_matters_between_roles_and_cancels_within_one():
-    """It makes the comparison less certain. It never disqualifies the people in the role."""
-    wrong = rules(roles={role: facts | {"error": 0.9} for role, facts in RULES["roles"].items()})
+def test_a_wrong_reference_matters_between_roles_and_cancels_within_one():
+    """Decision 16. It never disqualifies the people in the role."""
+
+    def changed(**facts):
+        return rules(roles={role: r | facts for role, r in RULES["roles"].items()})
+
     ahead = noisy("a", 1.0, 20, 1) + noisy("c", -1, 20, 3)
-    for role, outcome in (("forward", "confirmed"), ("defender", "provisional")):
+    for role, unsure, unsupported in (
+        ("forward", "confirmed", "confirmed"),
+        ("defender", "provisional", "undetermined"),
+    ):
         pair = ahead + noisy("b", 0, 20, 2, role)
-        plain, found = resolve(pair, rules(), []), resolve(pair, wrong, [])
-        assert (plain.outcome, found.outcome) == ("confirmed", outcome)
-        assert found.players == plain.players
+        plain, wrong, none = (resolve(pair, changed(error=e)) for e in (0, 0.9, None))
+        assert (plain.outcome, wrong.outcome, none.outcome) == ("confirmed", unsure, unsupported)
+        assert wrong.players == plain.players == none.players
+        assert (none.leads["synthetic-b"].needed == inf) == (role == "defender")
+    wide = resolve(ahead + noisy("b", 0, 20, 2, "defender"), changed(spread_error=0.7))
+    assert wide.outcome == "provisional"
 
 
-def test_club_and_outside_evidence_share_one_expectation():
+def test_nobody_is_judged_against_a_standard_they_helped_to_set():
+    """Version 3 took four fifths of a lone keeper's advantage away as the keeper's own norm."""
+    roles = RULES["roles"] | {
+        "forward": RULES["roles"]["forward"] | {"reference": ["synthetic-former", "synthetic-b"]}
+    }
+    decision = resolve(CLEAR, rules(roles=roles))
+    assert decision.outcome == "undetermined"
+    assert decision.reason == "synthetic-b would be judged against themselves"
+    roles["forward"]["reference"].remove("synthetic-b")
+    assert resolve(CLEAR, rules(roles=roles)).outcome == "confirmed"
+
+
+def test_independent_sources_share_one_expectation():
     """Decision 16. The better known source counts for more, and both beat either."""
     value, error = benchmark([(0.0, 0.5), (1.0, 0.25)])
     assert value == pytest.approx(0.8) and error < 0.25
     assert benchmark([(0.3, 0.5)]) == (pytest.approx(0.3), pytest.approx(0.5))
 
 
-def cover(n: int, quality, kind="cover"):
-    return {"extras": [{"kind": kind, "action": f"{kind} {n}", "quality": quality}]}
+def cover(n: int, quality, kind="cover", **changes):
+    facts = {"kind": kind, "event": n, "counted_in": None, "quality": quality, "doubt": 0}
+    return {"extras": [facts | changes]}
+
+
+def claimed(n: int):
+    return cover(n, None, "achievement")
 
 
 def test_cover_and_achievement_are_bounded_and_more_occasions_earn_nothing():
@@ -456,26 +527,30 @@ def test_cover_and_achievement_are_bounded_and_more_occasions_earn_nothing():
     often = [played("a", n, 0.0, **cover(n, 1.0)) for n in range(6)]
     assert merit(once) - merit(base) == pytest.approx(0.1)
     assert merit(often) == pytest.approx(merit(once))
-    unproven = resolve([played("a", 0, 0.0, **cover(0, None)), *base[1:]], rules(), [])
+    unproven = resolve([played("a", 0, 0.0, **cover(0, None)), *base[1:]], rules())
     found = unproven.players["synthetic-a"]
     assert found.merit == pytest.approx(merit(base)) and found.high > found.merit
 
 
 def test_everything_in_one_match_stays_inside_the_shared_limit():
-    extras = cover(0, 1.0)["extras"] + cover(0, 1.0, "achievement")["extras"]
+    extras = cover(0, 1.0)["extras"] + cover(1, 1.0, "achievement")["extras"]
     heroic = played("a", 9, 3.0, importance=1.0, extras=extras)
     chosen = rules(shared_limit=0.2, decisive_weight=9)
-    found = resolve([*season("a", [0.0] * 5), heroic], chosen, []).players["synthetic-a"]
+    found = resolve([*season("a", [0.0] * 5), heroic], chosen).players["synthetic-a"]
     assert found.merit - found.parts["performance"] == pytest.approx(0.2)
 
 
 def test_one_action_is_never_credited_twice():
-    twice = [
-        {"kind": kind, "action": "the same run", "quality": 1.0}
-        for kind in ("cover", "achievement")
-    ]
+    """Decisions 8 and 21. An action is a numbered event, so another name for it is no use."""
+    twice = cover(4, 1.0)["extras"] + cover(4, 1.0, "achievement")["extras"]
     with pytest.raises(ValueError, match="credited twice"):
         merit([played("a", 0, 0.0, extras=twice)])
+    with pytest.raises(ValueError, match="credited twice"):  # Nor for two people.
+        resolve([played(p, 0, 0.0, **cover(4, 1.0)) for p in "ab"], rules())
+    counted = resolve([played("a", 0, 0.0, **cover(4, 1.0, counted_in="shots"))], rules())
+    found = counted.players["synthetic-a"]
+    assert found.merit == found.high == merit([played("a", 0, 0.0)])
+    assert found.gaps == {"already counted": 1}
     with pytest.raises(ValueError, match="one component from each family"):
         rules(roles=part("forward", "chances", family="shooting"))
     own = played("a", 0, 0.5)
@@ -483,21 +558,52 @@ def test_one_action_is_never_credited_twice():
         update={"readings": own.readings | {"rating": Reading(state="measured", value=9.9)}}
     )
     assert merit([more]) == merit([own])
-    assert resolve([more], rules(), []).players["synthetic-a"].uncredited == {"rating": 1}
+    assert resolve([more], rules()).players["synthetic-a"].uncredited == {"rating": 1}
 
 
-def test_ea_verdicts_can_never_be_a_component():
-    """Decision 18b."""
-    for name in ("ea_rating", "man_of_the_match"):
-        verdict = EVEN | {"domain": "finishing", "family": name}
-        roles = {"forward": {"spread": 1, "error": 0, "components": {name: verdict}}}
+def test_doubt_about_an_extra_reaches_the_comparison():
+    base = season("a", [0.0] * 5)
+    sure, unsure = (
+        resolve([*base, played("a", 9, 0.0, **cover(1, 0.8, doubt=d))], rules()).players[
+            "synthetic-a"
+        ]
+        for d in (0, 0.5)
+    )
+    assert sure.low == sure.merit == sure.high == unsure.merit
+    assert (unsure.low, unsure.high) == (
+        pytest.approx(sure.merit - 0.05),
+        pytest.approx(sure.merit + 0.02),
+    )
+
+
+def test_who_would_lead_without_secondary_influence_is_always_shown():
+    pair = season("a", [0.5] * 12) + season("b", [0.52] * 12)
+    pair[0] = played("a", 0, 0.5, **cover(1, 1.0))
+    decision = resolve(pair, rules())
+    assert decision.leaders == ("synthetic-a",)
+    assert decision.on_performance_alone == ("synthetic-b",)
+
+
+def test_ea_verdicts_can_never_be_a_component_under_any_name():
+    """Decision 18b. Version 3 refused `rating` and accepted `Rating`."""
+    for name in ("rating", "ea_rating", "match_rating", "motm", "mom", "man_of_the_match"):
         with pytest.raises(ValueError, match="earn no merit"):
-            rules(roles=roles)
+            rules(roles=part("forward", "shots") | {"forward": single(name)})
+    for name in ("Rating", "MOTM", "manOfTheMatch", "rating2", "man of the match"):
+        with pytest.raises(ValueError, match="pattern"):
+            rules(roles={"forward": single(name)})
+    with pytest.raises(ValueError, match="earn no merit"):
+        rules(roles={"forward": single("shots", family="EA Rating")})
+
+
+def single(name: str, **changes) -> dict:
+    verdict = EVEN | {"domain": "finishing", "family": name} | changes
+    return RULES["roles"]["forward"] | {"spread": 1, "components": {name: verdict}}
 
 
 def test_domains_explain_the_performance():
     own = season("a", [0.4, -0.2, 0.7, 0.1])
-    found = resolve(own, rules(), []).players["synthetic-a"]
+    found = resolve(own, rules()).players["synthetic-a"]
     assert sum(found.domains.values()) == pytest.approx(found.parts["performance"])
 
 
@@ -505,22 +611,22 @@ def test_domains_explain_the_performance():
 
 
 def test_replays_corrections_order_and_names():
-    plain = resolve(CLEAR, rules(), [])
+    plain = resolve(CLEAR, rules())
     shuffled = CLEAR * 3
     random.Random(1).shuffle(shuffled)
-    assert resolve(shuffled, rules(), []) == plain
+    assert resolve(shuffled, rules()) == plain
     fixed = CLEAR[0].model_copy(update={"revision": 1, "readings": CLEAR[20].readings})
     expected = merit([fixed.model_copy(update={"revision": 0}), *CLEAR[1:20]])
     for evidence in ([fixed, *CLEAR], [*CLEAR, fixed]):
-        corrected = resolve(evidence, rules(), [])
+        corrected = resolve(evidence, rules())
         assert corrected.superseded == 1
         assert corrected.players["synthetic-a"].appearances == 20
         assert corrected.players["synthetic-a"].merit == expected != merit(CLEAR[:20])
     with pytest.raises(ValueError, match="two versions"):
-        resolve([*CLEAR, fixed.model_copy(update={"revision": 0})], rules(), [])
+        resolve([*CLEAR, fixed.model_copy(update={"revision": 0})], rules())
     swap = {"synthetic-a": "synthetic-z", "synthetic-b": "synthetic-a"}
     renamed = [a.model_copy(update={"player": swap.get(a.player, a.player)}) for a in CLEAR]
-    found = resolve(renamed, rules(), [])
+    found = resolve(renamed, rules())
     assert (found.outcome, found.leaders) == (plain.outcome, ("synthetic-z",))
     assert found.players["synthetic-z"] == plain.players["synthetic-a"]
 
@@ -529,38 +635,51 @@ def test_replays_corrections_order_and_names():
 
 
 def test_outcomes_that_defer():
-    one = resolve(season("a", [1.0] * 4), rules(), [])
-    assert (one.outcome, one.risk) == ("undetermined", None)
+    one = resolve(season("a", [1.0] * 4), rules())
+    assert (one.outcome, one.leads) == ("undetermined", {})
     # A single qualified contender cannot win by default (decision 24).
-    alone = resolve([*noisy("a", 1, 20, 1), played("b", 0, 0)], rules(), [])
+    alone = resolve([*noisy("a", 1, 20, 1), played("b", 0, 0)], rules())
     assert alone.players["synthetic-a"].standing == "qualified"
-    assert "fewer than two" in alone.reason
-    single = [played(p, 0, level) for p, level in (("a", 1.0), ("b", 0.0))]
-    assert resolve(single, rules(), []).outcome == "undetermined"
+    assert (alone.outcome, "fewer than two" in alone.reason) == ("undetermined", True)
     pair = noisy("a", 0.6, 12, 1)
     twin = [a.model_copy(update={"player": "synthetic-b"}) for a in pair]
-    third = noisy("c", -2, 12, 9)
-    tie = resolve(pair + twin + third, rules(), [])
+    tie = resolve(pair + twin + noisy("c", -2, 12, 9), rules())
     assert (tie.outcome, tie.leaders) == ("undetermined", ("synthetic-a", "synthetic-b"))
     assert tie.reason == "exact tie"
+    nobody = resolve([played(p, 0, 0, **LOST) for p in "ab"], rules())
+    assert (nobody.outcome, nobody.leaders) == ("undetermined", ())
+
+
+def test_a_history_that_may_have_holes_confirms_nobody():
+    """Decision 22. What left no trace cannot be tested, so someone must vouch for the history."""
+    assert resolve(CLEAR, rules()).outcome == "confirmed"
+    decision = resolve(CLEAR, rules(), complete=False)
+    assert (decision.outcome, decision.leaders) == ("undetermined", ("synthetic-a",))
+    assert decision.reason == "matches may be missing without a trace"
 
 
 def test_an_alternative_can_only_cast_doubt():
     steady, streaky = season("a", [0.5] * 12), season("b", [-1.0] * 6 + [2.2] * 6)
     rest = noisy("c", -2, 12, 7)
-    capped = rules(match_cap=1, name="low cap", qualifying_error=2)
-    chosen = rules(spell_weight=0, qualifying_error=2)
-    decision = resolve(steady + streaky + rest, chosen, [capped])
+    capped = rules(match_cap=1, name="low cap")
+    decision = resolve(steady + streaky + rest, rules(), [capped])
     assert (decision.outcome, decision.leaders) == ("undetermined", ("synthetic-b",))
-    assert decision.alternatives == {"1: low cap": ("synthetic-a",)}
-    assert decision.reason == "an alternative changes the lead"
+    assert decision.alternatives["1: low cap"].leaders == ("synthetic-a",)
+    assert decision.reason == "an alternative changes the leader"
+    # The comparison shown stays the primary one, and the other keeps its own.
+    strict = rules(margin=30, name="strict")
+    doubted = resolve(CLEAR, rules(), [strict])
+    assert doubted.outcome == "provisional" and "under an alternative" in doubted.reason
+    assert doubted.leads == resolve(CLEAR, rules()).leads
+    needed = doubted.alternatives["1: strict"].leads["synthetic-b"].needed
+    assert needed == pytest.approx(doubted.leads["synthetic-b"].needed * 30 / 1.645)
 
 
 def test_an_override_never_touches_or_borrows_the_analysis():
     """Decision 26."""
-    clear, close = resolve(CLEAR, rules(), []), resolve(CLEAR[:40], rules(), [])
+    clear, close = resolve(CLEAR, rules()), resolve(CLEAR[:40], rules())
     assert (record([clear]).basis, record([clear]).selected) == ("analysis", "synthetic-a")
-    unsure = resolve(noisy("a", 0.1, 20, 1) + noisy("b", 0.2, 20, 2), rules(), [])
+    unsure = resolve(season("a", [0.1] * 20) + season("b", [0.12] * 20), rules())
     assert (record([unsure]).basis, record([unsure]).selected) == ("deferred", None)
     choice = Override(
         selected="synthetic-b", decided_at="2027-02-01T12:00:00Z", owner_is_contender=True
@@ -571,28 +690,195 @@ def test_an_override_never_touches_or_borrows_the_analysis():
     assert record([clear], choice.model_copy(update={"selected": None})).selected is None
     with pytest.raises(ValueError, match="original rules"):
         record([clear, resolve(CLEAR, rules(match_cap=2), [])])
+    with pytest.raises(ValueError, match="original rules and window"):
+        record([clear, resolve(CLEAR, rules(), window="February")])
     with pytest.raises(ValueError, match="not in the analysis"):
         record([clear], choice.model_copy(update={"selected": "synthetic-z"}))
     with pytest.raises(ValueError, match="needs its analysis"):
         record([], choice)
 
 
-# The experiments in scripts/synthetic_method.py.
+# Counterexamples from the independent review of version 3, on the seasons it used.
 
 experiments = load("synthetic_method")
 
 
-def test_two_equal_leaders_are_rarely_confirmed_by_chance(monkeypatch):
-    """Smoke test for one scenario. This does not establish calibration."""
+def reviewed(seed: int, matches, levels=None, guests: int = 0) -> list[Appearance]:
+    """The generator of version 3, draw for draw, so that the reviewed seeds stay the same."""
+    rng, found = random.Random(seed), []
+    levels = levels or [rng.gauss(0, 0.5) for _ in experiments.SQUAD]
+    people = [(role, level, matches) for role, level in zip(experiments.SQUAD, levels, strict=True)]
+    for i in range(len(people) + guests):
+        role, level, count = people[i] if i < len(people) else ("forward", rng.gauss(0, 0.5), 1)
+        weights = experiments.WEIGHTS[role]
+        unit, mood = experiments.composite(weights), 0.0
+        for n in range(count):
+            mood = rng.gauss(0, 1) if n % 4 == 0 else mood
+            centre = (level + sqrt(0.3) * mood) * unit
+            readings = {
+                name: Reading(
+                    state="measured", value=10 + 5 * (centre + sqrt(0.7) * rng.gauss(0, 1))
+                )
+                for name, w in zip(experiments.DOMAINS, weights, strict=True)
+                if w
+            }
+            found.append(experiments.appearance(i, n, role, 1.0, 4, readings))
+    return found
+
+
+def performance(a: Appearance) -> float:
+    return method._readable([a], experiments.rules())[0].value
+
+
+def without(played_, player: str | None, orders) -> list[Appearance]:
+    """Lost and known to be lost, for one person or for everyone."""
+    return [
+        a.model_copy(update=LOST) if a.order in orders and player in (a.player, None) else a
+        for a in played_
+    ]
+
+
+def test_review_1_the_award_never_passes_a_guest_who_played_better():
+    evidence = reviewed(856, 40, guests=3)
+    decision = resolve(evidence, experiments.rules())
+    guest, regular = (decision.players[f"synthetic-{i}"].merit for i in (11, 1))
+    assert (round(guest, 3), round(regular, 3)) == (1.265, 1.054)  # As in the review.
+    assert (decision.outcome, decision.leaders) == ("provisional", ("synthetic-11",))
+
+
+def test_review_1_an_unreadable_rival_leaves_the_result_open():
+    evidence = without(reviewed(59, 40, guests=3), "synthetic-11", {0})
+    decision = resolve(evidence, experiments.rules())
+    assert decision.outcome == "undetermined" and "gaps" in decision.reason
+    assert decision.leads["synthetic-11"].worst < 0 and decision.leads["synthetic-11"].shown is None
+
+
+@pytest.mark.parametrize("share", [1.0, 0.1])
+def test_review_1_steady_teammates_lend_a_guest_no_certainty(share):
+    steady = [
+        a for p in range(1, 10) for a in season(str(p), [p * 0.1 + 0.08, p * 0.1 - 0.08] * 12)
+    ]
+    decision = resolve([*steady, played("0", 0, 1.4, share=share)], rules())
+    guest = decision.players["synthetic-0"]
+    assert (decision.outcome, decision.leaders) == ("provisional", ("synthetic-0",))
+    assert guest.standing == "provisional" and guest.information <= 1
+
+
+def test_review_1_a_defender_read_only_as_a_finisher_is_not_qualified():
+    unread = ("defending", "progression", "creation", "possession")
+    chosen = experiments.rules(roles=experiments.roles(unread=unread))
+    evidence = [a for a in reviewed(1, 24) if a.role == "defender"]
+    for found in resolve(evidence, chosen).players.values():
+        assert found.standing == "provisional" and found.coverage == pytest.approx(1 / 12)
+        assert found.shortfalls == ("too much of the role unread",)
+
+
+def test_review_4_losing_the_weakest_matches_no_longer_confirms_seed_115():
+    evidence = reviewed(115, 24, experiments.TOP_TWO)
+    own = sorted(evidence[:24], key=performance)[:3]
+    assert [a.order for a in own] == [5, 7, 10]
+    before, after = (
+        resolve(e, experiments.rules())
+        for e in (evidence, without(evidence, "synthetic-0", {5, 7, 10}))
+    )
+    was, now = (d.players["synthetic-0"] for d in (before, after))
+    assert after.outcome != "confirmed"
+    assert now.merit > was.merit and now.low <= was.merit
+    assert now.error >= was.error and now.information < was.information
+
+
+def test_review_4_a_known_loss_never_creates_a_confirmation():
+    """For any person, or for everyone, in any amount. Whoever would be confirmed afterwards
+    was already confirmed on the whole record."""
+    chosen, rng, confirmed = experiments.rules(margin=0.5), random.Random(9), 0
+    for seed in range(60):
+        evidence = reviewed(seed, 24, [0.6, 0.0] + [-1.5] * 8)
+        whole, _, _ = method.judge(evidence, chosen)
+        for player in ("synthetic-0", "synthetic-1", None):
+            own = [a for a in evidence if a.player == (player or "synthetic-0")]
+            order = sorted(own, key=performance) if seed % 2 else rng.sample(own, len(own))
+            for count in (1, 2, 5):
+                lost = without(evidence, player, {a.order for a in order[:count]})
+                part_, _, _ = method.judge(lost, chosen)
+                if part_.outcome == "confirmed":
+                    confirmed += 1
+                    assert (whole.outcome, whole.leaders) == ("confirmed", part_.leaders)
+    assert confirmed > 20  # Otherwise this shows nothing.
+
+
+def claimed_instead(a: Appearance) -> dict:
+    return {"extras": tuple(e.model_copy(update={"quality": None}) for e in a.extras)}
+
+
+def test_a_known_loss_hides_no_more_than_the_range_allows():
+    """Uneven sessions, short matches and secondary credit, against every way to lose some."""
+    rng = random.Random(2)
+    for _ in range(200):
+        own = [
+            played(
+                "a",
+                n,
+                rng.gauss(0, 1.5),
+                share=rng.choice([0.2, 0.5, 1.0]),
+                session=f"synthetic-s{min(n // 5, 2)}",
+                importance=rng.choice([0.0, 1.0]),
+                **cover(n, rng.choice([0.0, 0.5, 1.0])),
+            )
+            for n in range(12)
+        ]
+        gone = rng.sample(range(12), rng.randint(1, 8))
+        full, left = (
+            resolve(e, rules()).players["synthetic-a"]
+            for e in (own, without(own, "synthetic-a", gone))
+        )
+        claims = [
+            a.model_copy(update=claimed_instead(a)) if a.share is None else a
+            for a in without(own, "synthetic-a", gone)
+        ]
+        unproven = resolve(claims, rules()).players["synthetic-a"]
+        for found in (left, unproven):
+            assert found.low - 1e-9 <= full.merit <= found.high + 1e-9
+            assert found.error >= full.error and found.information <= full.information
+            assert found.coverage <= full.coverage
+
+
+# The experiments in scripts/synthetic_method.py.
+
+
+def test_a_strong_month_is_part_of_the_truth(monkeypatch):
+    """Version 3 called it wrong whenever the better player had the weaker month."""
+    monkeypatch.setattr(experiments, "RUNS", 60)
+    form = experiments.World(form=lambda i, n: 1.5 if i == 1 else 0.0)
+    s = experiments.simulate(
+        experiments.fixed([0.5] + [0.0] * 9, form), experiments.rules(), watched=1
+    )
+    assert s["watched", experiments.STRICT] > 0.5
+    assert s.count["wrong", experiments.STRICT] == 0
+
+
+def test_twins_did_the_same_and_only_the_record_differs():
+    world = experiments.World(swapped=-0.8)
+    window = experiments.twins(0.0, world)(random.Random(3))
+    assert window.real[0] == window.real[1] and window.truth[0] == window.truth[1]
+    first, second = ([a for a in window.played if a.player == f"synthetic-{i}"] for i in (0, 1))
+    assert [a.readings for a in first] != [a.readings for a in second]
+    near = experiments.twins(0.1)(random.Random(3))
+    assert near.truth[0] - near.truth[1] == pytest.approx(0.1, abs=0.02)
+
+
+@pytest.mark.parametrize("swapped", [0.0, -0.8])
+def test_two_who_did_the_same_are_rarely_separated(monkeypatch, swapped):
+    """Smoke test. The report has the calibration."""
     monkeypatch.setattr(experiments, "RUNS", 200)
-    found = experiments.simulate(experiments.fixed(experiments.TOP_TWO, 24), experiments.rules())
-    # Either of the two can lead, so an accepted risk of 10% each allows about 20%.
-    assert 0.05 < found.rate(experiments.RISK) < 0.32
+    s = experiments.simulate(
+        experiments.twins(0.0, experiments.World(swapped=swapped)), experiments.rules()
+    )
+    assert s["confirmed", experiments.STRICT] <= 0.12
 
 
 @pytest.mark.parametrize("name", list(experiments.EXPERIMENTS))
 def test_every_experiment_runs(monkeypatch, name):
-    monkeypatch.setattr(experiments, "RUNS", 2)
+    monkeypatch.setattr(experiments, "RUNS", 10 if name == "methods" else 2)
     title, columns, rows = experiments.EXPERIMENTS[name]()
     assert title.startswith(name)
     for row in (rows[0], rows[-1]):
@@ -603,27 +889,24 @@ def test_every_experiment_runs(monkeypatch, name):
 
 def test_the_experiments_judge_as_the_method_does():
     """They skip the checks and fingerprints of `resolve` and nothing else."""
-    for trial in (experiments.varied(8), experiments.lose(3, False, "all")):
-        played_, _ = trial(random.Random(5))
-        fast, full = (
-            experiments.decide(played_, experiments.rules()),
-            resolve(
-                [Appearance.model_validate(a.model_dump()) for a in played_],
-                experiments.rules(),
-                [],
-            ),
-        )
-        assert (fast.outcome, fast.leaders, fast.risk) == (
-            full.outcome,
-            full.leaders,
-            full.risk or 0.0,
-        )
+    chosen = experiments.rules()
+    for trial in (experiments.varied(), experiments.visited(3, 1, lost=True)):
+        evidence = trial(random.Random(5)).played
+        fast, _, players = method.judge(evidence, chosen)
+        full = resolve([Appearance.model_validate(a.model_dump()) for a in evidence], chosen)
+        assert (fast.outcome, fast.leaders, fast.leads) == (full.outcome, full.leaders, full.leads)
+        assert players == full.players
+
+
+def test_an_interval_says_how_little_few_cases_show():
+    assert experiments.interval(0, 112) == "0 of 112 (0.0 to 3.3%)"  # As in the review.
+    assert experiments.interval(4, 66).endswith("(2.4 to 14.6%)")
 
 
 def test_resolve_rechecks_copies_constructed_objects_and_nested_readings():
     for field in ("player", "match", "session"):
         with pytest.raises(ValueError, match=field):
-            resolve([CLEAR[0].model_copy(update={field: "123"})], rules(), [])
+            resolve([CLEAR[0].model_copy(update={field: "123"})], rules())
     bad = rules().model_copy(update={"status": "approved"})
     with pytest.raises(ValueError, match="status"):
         resolve(CLEAR, bad, [])
@@ -632,43 +915,28 @@ def test_resolve_rechecks_copies_constructed_objects_and_nested_readings():
     own = played("a", 1, 0)
     own.readings["shots"] = Reading.model_construct(state="disputed", value=99)
     with pytest.raises(ValueError, match="measured"):
-        resolve([own], rules(), [])
+        resolve([own], rules())
 
 
-def test_contradictory_match_facts_and_action_reuse_are_refused():
+def test_contradictory_match_facts_are_refused():
     with pytest.raises(ValueError, match="order"):
-        resolve([CLEAR[0], played("a", 8, 1, order=0)], rules(), [])
+        resolve([CLEAR[0], played("a", 8, 1, order=0)], rules())
     with pytest.raises(ValueError, match="stakes"):
-        resolve([CLEAR[0], played("b", 0, 1, importance=1.0)], rules(), [])
-    extra = {"kind": "cover", "action": "shots", "quality": 1}
-    with pytest.raises(ValueError, match="credited twice"):
-        resolve([played("a", 0, 1, extras=[extra])], rules(), [])
+        resolve([CLEAR[0], played("b", 0, 1, importance=1.0)], rules())
 
 
-def test_no_variation_does_not_establish_certainty_for_a_guest():
-    fixed = season("a", [0.7] * 6)
-    decision = resolve([*fixed, played("b", 0, 2)], rules(), [])
+def test_a_fully_unreadable_contender_can_always_have_been_better():
+    guest = played("d", 0, 0, **LOST)
+    decision = resolve([*CLEAR, guest], rules(gap_low=-0.1, gap_high=0.1))
+    found = decision.players["synthetic-d"]
+    assert found.merit is None and found.high >= 3
     assert decision.outcome == "undetermined"
-    assert decision.players["synthetic-b"].error is None
-
-
-def test_people_who_do_not_measurably_differ_have_no_confirmed_leader():
-    group = [a for i in range(4) for a in season(str(i), [1, -1 + i / 1000, -1, 1] * 5)]
-    decision = resolve(group, rules(qualifying_error=1), [])
-    assert (decision.outcome, decision.risk) == ("provisional", 1.0)
-
-
-def test_a_fully_unreadable_contender_stays_in_the_risk():
-    guest = played("d", 0, 0, share=None, readings={})
-    decision = resolve([*CLEAR, guest], rules(gap_low=-0.1, gap_high=0.1), [])
-    assert decision.players["synthetic-d"].merit is None
-    assert decision.risks["synthetic-d"] > decision.risks["synthetic-b"]
 
 
 def test_a_tie_that_depends_on_missing_values_is_unsupported():
     pair = noisy("a", 1, 8, 4) + noisy("b", 1, 8, 4)
-    gap = played("b", 9, 0, share=None, readings={})
-    decision = resolve([*pair, gap, *noisy("c", -1, 12, 8)], rules(), [])
+    gap = played("b", 9, 0, **LOST)
+    decision = resolve([*pair, gap, *noisy("c", -1, 12, 8)], rules())
     assert len(decision.leaders) == 2
     assert decision.outcome == "undetermined"
 
@@ -676,17 +944,15 @@ def test_a_tie_that_depends_on_missing_values_is_unsupported():
 def test_an_alternative_without_support_or_separation_cannot_confirm_a_leader():
     missing = rules(roles={"defender": RULES["roles"]["defender"]})
     assert resolve(CLEAR, rules(), [missing]).outcome == "undetermined"
-    close = noisy("a", 0.1, 20, 1) + noisy("b", 0, 20, 2) + noisy("c", -0.5, 20, 3)
-    strict = rules(wrong_leader_risk=0.05)
-    assert resolve(close, rules(), []).outcome == "confirmed"
-    assert resolve(close, rules(), [strict]).outcome == "provisional"
-    assert resolve(close, strict, [rules()]).outcome == "provisional"
+    strict = rules(margin=20)
+    assert resolve(CLEAR, rules(), [strict]).outcome == "provisional"
+    assert resolve(CLEAR, strict, [rules()]).outcome == "provisional"
 
 
 def test_an_unproven_extra_can_dilute_an_existing_average():
     known = played("a", 0, 1, **cover(0, 1.0))
     claim = played("a", 1, 1, **cover(1, None))
-    found = resolve([known, claim], rules(), []).players["synthetic-a"]
+    found = resolve([known, claim], rules()).players["synthetic-a"]
     assert found.low == merit([known, played("a", 1, 1, **cover(1, 0.0))])
     assert found.low < found.merit == found.high
 
@@ -695,7 +961,7 @@ def test_lost_denominators_with_measured_counts_allow_short_exposures():
     base = season("a", [0.0] * 4)
     lost = played("a", 5, 0, share=None)
     chosen = rules(gap_low=-0.1, gap_high=0.1)
-    found = resolve([*base, lost], chosen, []).players["synthetic-a"]
+    found = resolve([*base, lost], chosen).players["synthetic-a"]
     short = lost.model_copy(update={"share": 0.5})
     assert found.high >= merit([*base, short], chosen) > found.merit
 
@@ -703,8 +969,8 @@ def test_lost_denominators_with_measured_counts_allow_short_exposures():
 def test_multiple_lost_durations_vary_independently_with_role_and_context():
     base = season("a", [1.3] * 4)
     chosen = rules(gap_low=-0.5, gap_high=0.5, decisive_weight=5)
-    hidden = [played("a", n, 0, share=None, readings={}, importance=None) for n in (4, 5)]
-    found = resolve(base + hidden, chosen, []).players["synthetic-a"]
+    hidden = [played("a", n, 0, importance=None, **LOST) for n in (4, 5)]
+    found = resolve(base + hidden, chosen).players["synthetic-a"]
     for t in (0.01, 0.6, 1.0):
         for u in (0.01, 0.6, 1.0):
             for level in (-0.5, 0.5):
@@ -716,37 +982,19 @@ def test_multiple_lost_durations_vary_independently_with_role_and_context():
                 assert found.low - 1e-12 <= value <= found.high + 1e-12
 
 
-def test_simulated_ties_do_not_count_as_leads_by_name(monkeypatch):
-    monkeypatch.setattr(experiments, "RUNS", 1)
-    pair = noisy("0", 1, 20, 4) + noisy("1", 1, 20, 4) + noisy("2", -1, 20, 5)
-    s = experiments.simulate(lambda rng: (pair, [1, 1, -1]), rules())
-    assert s.count["leads"] == s.count["short"] == 0 and s.count["undetermined"] == 1
-
-
-def test_weakest_matches_use_the_role_weights_and_cap():
-    def game(**counts):
-        filled = dict.fromkeys(experiments.DOMAINS, 10) | counts
-        readings = {n: Reading(state="measured", value=v) for n, v in filled.items()}
-        return played("a", 0, 0, readings=readings)
-
-    chosen = experiments.rules()
-    weak = experiments.result(game(finishing=5, progression=18), chosen)
-    assert weak > experiments.result(game(finishing=5), chosen)
-    assert weak < experiments.result(game(finishing=18, progression=5), chosen)
-    assert experiments.result(game(finishing=100), chosen) == chosen.match_cap
-
-
 def test_guests_leave_regulars_unchanged():
     with_none, with_three = (
-        experiments.visited(n, 1, 24)(random.Random(1))[0][:240] for n in (0, 3)
+        experiments.invent(random.Random(1), [0.0] * (10 + n), experiments.World(line_up=line_up))
+        for n, line_up in ((0, experiments.SQUAD), (3, [*experiments.SQUAD, *["forward"] * 3]))
     )
-    assert with_none == with_three
+    assert with_none.played == with_three.played[:240]
+    assert with_none.truth == with_three.truth[:10]
 
 
 def test_reproduction_preserves_the_inputs_and_distinguishes_rules_from_research():
     chosen = rules()
     original = [a.model_dump() for a in CLEAR]
-    plain = resolve(CLEAR, chosen, [])
+    plain = resolve(CLEAR, chosen)
     repeated = resolve(
         (Appearance.model_validate_json(a.model_dump_json()) for a in reversed(CLEAR)),
         Rules.model_validate_json(chosen.model_dump_json()),
@@ -755,52 +1003,42 @@ def test_reproduction_preserves_the_inputs_and_distinguishes_rules_from_research
     assert repeated == plain
     assert [a.model_dump() for a in CLEAR] == original
     assert plain.method_version == method.METHOD_VERSION
+    # Another process orders sets differently. The fingerprint may not depend on it.
+    code = "import test_method as t; print(t.resolve(t.CLEAR, t.rules()).rules_fingerprint)"
+    here = Path(__file__).parent
+    for seed in ("1", "2"):
+        environment = os.environ | {
+            "PYTHONHASHSEED": seed,
+            "PYTHONPATH": os.pathsep.join([str(here), str(here.parent)]),
+        }
+        found = subprocess.run(
+            [sys.executable, "-c", code],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert found.stdout.strip() == plain.rules_fingerprint
     varied = resolve(CLEAR, chosen, [rules(match_cap=2)])
     assert varied.input_fingerprint == plain.input_fingerprint
     assert varied.rules_fingerprint != plain.rules_fingerprint
     tagged = CLEAR[0].model_copy(update={"other_characters": {"mistakes": 3}})
-    busy = resolve([tagged, *CLEAR[1:]], chosen, [])
+    busy = resolve([tagged, *CLEAR[1:]], chosen)
     assert busy.rules_fingerprint == plain.rules_fingerprint
     assert busy.input_fingerprint != plain.input_fingerprint
     assert busy.outcome == plain.outcome
 
 
-def test_balanced_session_error_matches_an_independent_calculation():
-    # Four matches per player, two per session. Within-session sums of squares
-    # are 4 per player. Session means are -1 and +1 relative to each person's mean.
-    from math import sqrt
-
-    rows = [
-        played(p, i, (centre + delta) / sqrt(2))
-        for p, centre in (("a", 0), ("b", 0.5))
-        for i, delta in enumerate((-2, 0, 0, 2))
-    ]
-    decision = resolve(rows, rules(spell_weight=0), [])
-    # Match variance 8/4 = 2. Session variance (8 - 2*2)/4 = 1. Their own sessions alone
-    # would show the same: ((-2)**2 + 2**2) / 4**2 * 2 / (2 - 1) = 1.
-    for found in decision.players.values():
-        assert found.error == pytest.approx(sqrt(2 / 4 + 1 / 2))
-
-
-def test_someone_less_predictable_is_never_treated_as_average():
-    calm = [a for i in range(6) for a in noisy(f"c{i}", 0, 20, i)]
-    rng = random.Random(4)
-    wild = season("w", [x for _ in range(10) for x in [rng.gauss(0, 1.2)] * 2])
-    found = resolve(calm + wild, rules(), []).players
-    assert found["synthetic-w"].error > 1.5 * found["synthetic-c0"].error
-
-
 def test_multiple_players_losing_the_same_match_keep_gaps_and_binary_zero_distinct():
     original = noisy("a", 0.5, 8, 1) + noisy("b", 0, 8, 2)
-    lost = [
-        a.model_copy(update={"share": None, "readings": {}}) if a.order == 0 else a
-        for a in original
-    ]
-    decision = resolve(lost, rules(), [])
+    lost = [a.model_copy(update=LOST) if a.order == 0 else a for a in original]
+    decision = resolve(lost, rules())
     for player in decision.players.values():
         assert player.gaps == {"time lost": 1, "component unreadable": 2}
     flag = EVEN | {"domain": "defending", "family": "flag", "expected": 0.5}
-    binary = rules(roles={"forward": {"spread": 1, "error": 0, "components": {"flag": flag}}})
+    binary = rules(
+        roles={"forward": RULES["roles"]["forward"] | {"spread": 1, "components": {"flag": flag}}}
+    )
     own = [
         played("a", i, 0, readings={"flag": Reading(state="measured", value=i % 2)})
         for i in range(6)

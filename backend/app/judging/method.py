@@ -4,28 +4,36 @@ Pure functions: no database, collector, clock, file or random numbers. Every und
 is a required setting without a default, and no setting can be marked approved. The binding
 decisions and open questions are in docs/judging-methodology.md, the choices made here and
 their weaknesses in docs/phase-3c.md.
+
+The target is what each person actually did in the window, not how good they are. Merit comes
+first and names the leader. Evidence can then only withhold the award, never pass it on.
 """
 
 import hashlib
 import json
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from math import fsum, sqrt
-from statistics import NormalDist
+from math import fsum, hypot, inf, sqrt
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 NOTICE = "Synthetic experiment. No rule or number is approved. It names no award winner."
-METHOD_VERSION = "synthetic-3c-v3"
+METHOD_VERSION = "synthetic-3c-v4"
 
 # Real identifiers never look like this, so real evidence is refused without an adapter.
 Synthetic = Annotated[str, Field(pattern=r"^synthetic-.+")]
+# One spelling per statistic, so that a second spelling cannot pass as a second statistic.
+Statistic = Annotated[str, Field(pattern=r"^[a-z]+(_[a-z]+)*$")]
 Number = Annotated[float, Field(allow_inf_nan=False)]
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Limit = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 Fraction = Annotated[float, Field(ge=0, le=1)]
+Part = Annotated[float, Field(gt=0, le=1)]
+# Who a person controlled: their own pro all match, other characters as well (ANY), or unknown.
+Controller = Literal["own", "any", "unknown"]
 
 
 class _Model(BaseModel):
@@ -46,7 +54,7 @@ Domain = Literal[
     "off_ball",
 ]
 # Decision 18b. EA's own verdicts are descriptive and can never be a component.
-NEVER_CREDITED = frozenset({"rating", "ea_rating", "man_of_the_match", "mom", "motm"})
+VERDICT = re.compile(r"rating|motm|manofthematch|^mom$")
 
 
 class Component(_Model):
@@ -59,6 +67,8 @@ class Component(_Model):
     spread: Positive  # Between full matches.
     # Decision 14. Only a validated statistic earns merit. Any other is a gap in every match.
     reliability: Literal["validated", "provisional", "disputed", "unavailable"]
+    # Who was controlled when personal attribution was confirmed. Elsewhere it is a gap too.
+    confirmed_for: frozenset[Literal["own", "any"]]
 
     @model_validator(mode="after")
     def _check(self) -> "Component":
@@ -66,19 +76,31 @@ class Component(_Model):
             raise ValueError("a component without weight credits nothing")
         return self
 
+    def credits(self, controller: Controller) -> bool:
+        if self.reliability != "validated":
+            return False
+        return controller in self.confirmed_for or (
+            controller == "unknown" and len(self.confirmed_for) == 2
+        )
+
 
 class Role(_Model):
-    """What a role is judged on. Both numbers come from the group that set the expectations."""
+    """What a role is judged on, from a reference group that contains nobody being judged."""
 
-    components: dict[str, Component] = Field(min_length=1)
+    components: dict[Statistic, Component] = Field(min_length=1)
     spread: Positive  # Of the weighted average of the components, between full matches.
-    error: Limit  # Standard error of the role's whole expectation, in role spreads.
+    # Decision 16. Standard errors of the reference: of the expectation, in role spreads, and of
+    # the spread, as a fraction of it. None if no independent reference supports the role.
+    error: Limit | None
+    spread_error: Limit
+    reference: frozenset[Synthetic]  # Club members whose earlier evidence is part of it.
 
     @model_validator(mode="after")
     def _check(self) -> "Role":
         if max(Counter(c.family for c in self.components.values()).values()) > 1:
             raise ValueError("at most one component from each family")
-        if NEVER_CREDITED.intersection(self.components):
+        named = {n for name, c in self.components.items() for n in (name, c.family)}
+        if any(VERDICT.search(re.sub("[^a-z]", "", n.lower())) for n in named):
             raise ValueError("EA's rating and man of the match earn no merit")
         return self
 
@@ -90,22 +112,31 @@ class Rules(_Model):
     status: Literal["experimental"]
     roles: dict[str, Role] = Field(min_length=1)
     match_cap: Positive  # One result per match stays within this many role spreads.
-    # Decision 19: the average shortfall of `spell_length` appearances in a row, once more.
-    spell_length: Annotated[int, Field(ge=2)]
-    spell_weight: Limit
     # Decision 20: weight of the most important match against an ordinary one, and its limit.
     decisive_weight: Annotated[float, Field(ge=1, allow_inf_nan=False)]
     context_limit: Limit
     cover_limit: Limit  # Decision 8a.
     achievement_limit: Limit  # Decision 8b.
     shared_limit: Limit  # Decision 21: for context, cover and achievement together.
-    # Decision 22: what an unreadable component might have been, in component spreads.
+    # Decision 22: what an unreadable component might have been, in component spreads. A match
+    # of which nothing is readable could have been anything up to the cap.
     gap_low: Number
     gap_high: Number
-    # Decision 15: the largest `Assessment.error` that still allows leading.
-    qualifying_error: Positive
-    # Decision 23: the accepted estimated chance that someone else is truly better.
-    wrong_leader_risk: Annotated[float, Field(gt=0, lt=1)]
+    # Decision 17: the least part of the time plausibly spent on the own pro by whoever also
+    # controlled others. It widens the range in both directions and never moves merit.
+    own_pro_low: Part
+    # How far work that nothing measures might move anyone's merit, by name. Never empty.
+    unmeasured: dict[str, Positive] = Field(min_length=1)
+    # Decision 15. The least evidence that can win: the equivalent of so many independent full
+    # matches, given how alike matches of one session are, and the least readable part of the role.
+    session_share: Fraction
+    least_information: Positive
+    least_coverage: Part
+    # Decision 23. Standard errors of one match result as a record of what was really done: its
+    # own, and one shared by a session. A lead must exceed `margin` of the combined errors.
+    match_error: Limit
+    session_error: Limit
+    margin: Positive
 
     @model_validator(mode="after")
     def _check(self) -> "Rules":
@@ -134,8 +165,12 @@ class Extra(_Model):
     """Successful cover that met a club need, or a contribution to a collective success."""
 
     kind: Literal["cover", "achievement"]
-    action: str  # What the player did. One action earns one kind of credit.
+    # The recorded action behind it, by its number in the match. One action, one person, one
+    # credit, however it is described.
+    event: Annotated[int, Field(ge=0)]
+    counted_in: Statistic | None  # The statistic that already counts this action, if any.
     quality: Fraction | None  # None if it is claimed without evidence.
+    doubt: Fraction  # How far the quality may be off, either way.
 
 
 class Appearance(_Model):
@@ -146,11 +181,9 @@ class Appearance(_Model):
     session: Synthetic  # Matches played together share more than chance.
     order: int  # Kickoff order inside the window.
     role: str | None  # The role actually played. None if unknown.
-    share: Annotated[float, Field(gt=0, le=1)] | None  # Of the match. None if time was lost.
-    # Decision 17: the least part of that time plausibly spent on the own pro. It widens the
-    # range upward. It never changes merit.
-    own_pro_low: Annotated[float, Field(gt=0, le=1)] = 1.0
-    readings: dict[str, Reading]  # The own pro only. A component left out is missing, never zero.
+    share: Part | None  # Of the match. None if time was lost.
+    controller: Controller
+    readings: dict[Statistic, Reading]  # The own pro only. One left out is missing, never zero.
     other_characters: dict[str, Number] = {}  # Decision 11: research only, never read below.
     importance: Fraction | None = None  # Stakes and opponent, from ordinary to most important.
     recorded_before_kickoff: bool = False
@@ -165,6 +198,7 @@ class Appearance(_Model):
 # Results.
 
 
+# Decision 15. Provisional has readable merit and too little behind it. The last has no merit.
 Standing = Literal["qualified", "provisional", "insufficient evidence"]
 
 
@@ -173,17 +207,22 @@ class Assessment:
     """Merit and evidence stay apart. Neither is computed from the other."""
 
     merit: float | None  # From readable evidence. None if there is none.
-    parts: dict[str, float]  # performance, spell, context, cover, achievement, limited
+    parts: dict[str, float]  # performance, context, cover, achievement, limited
     domains: dict[str, float]  # Where the performance comes from, before the match cap.
+    # Average result in the first, middle and last third of the time played. It shows whether
+    # quality was sustained and moves nothing.
+    course: tuple[float, float, float] | None
     low: float  # With every gap at its plausible worst.
     high: float  # With every gap at its plausible best.
-    # Approximate error of the average performance, however good it was. An uncertain norm is
-    # shared by a role and says nothing about one person's evidence, so it enters the risk only.
-    error: float | None
+    error: float  # Standard error of the average as a record of what was done.
     standing: Standing  # Decision 15. It adds and removes no merit.
+    shortfalls: tuple[str, ...]  # Why someone is not qualified.
+    information: float  # In independent full matches.
+    coverage: float  # Readable part of the role's weight, over all time played.
     appearances: int
     sessions: int
     equivalent_matches: float
+    by_role: dict[str, tuple[float, float]]  # Share of the time read, and of the performance.
     states: dict[str, int]  # Readings by state, with true zeros counted separately.
     gaps: dict[str, int]
     roles: dict[str, int]
@@ -191,18 +230,36 @@ class Assessment:
     other_characters: dict[str, float]  # Kept for research.
 
 
+@dataclass(frozen=True)
+class Lead:
+    """The leader against one rival."""
+
+    shown: float | None  # In observed merit. None if the rival's cannot be read.
+    worst: float  # With every gap and all unmeasured work against the leader.
+    needed: float  # The margin for errors in the record and in the role references.
+
+
 Outcome = Literal["confirmed", "provisional", "undetermined"]  # Decision 24.
 
 
 @dataclass(frozen=True)
-class Decision:
-    """An analytical outcome. Confirmed means distinguished, not awarded."""
+class Verdict:
+    """How one set of rules ends. Confirmed means distinguished, not awarded."""
 
     outcome: Outcome
-    leaders: tuple[str, ...]  # Highest merit among the qualified.
+    leaders: tuple[str, ...]  # Highest observed merit among everyone, qualified or not.
     reason: str
-    risks: dict[str, float]  # Per rival, the estimated chance of being truly better.
-    alternatives: dict[str, tuple[str, ...]]
+    leads: dict[str, Lead]
+
+
+@dataclass(frozen=True)
+class Decision(Verdict):
+    """The primary verdict after every alternative had its chance to weaken it."""
+
+    window: str
+    on_performance_alone: tuple[str, ...]  # Who would lead without any secondary influence.
+    unmeasured: dict[str, float]  # Named beside every result (decision 2).
+    alternatives: dict[str, Verdict]
     players: dict[str, Assessment]
     superseded: int  # Earlier revisions, kept by the caller.
     rules_fingerprint: str
@@ -210,32 +267,37 @@ class Decision:
     method_version: str = METHOD_VERSION
     notice: str = NOTICE
 
-    @property
-    def risk(self) -> float | None:
-        """At least the chance that anyone is truly better, if the model holds. None if the
-        analysis stopped before anyone could be compared."""
-        return min(1.0, fsum(self.risks.values())) if self.risks else None
-
 
 def resolve(
-    evidence: Iterable[Appearance], rules: Rules, alternatives: Sequence[Rules]
+    evidence: Iterable[Appearance],
+    rules: Rules,
+    alternatives: Sequence[Rules],
+    *,
+    window: str,
+    complete: bool,
 ) -> Decision:
     """One preselected synthetic window. Alternatives can only weaken the primary result.
 
+    `complete` states that every match of the window is present. A match known to be lost needs
+    an empty appearance, in its place in the order, for everyone who may have played, with any
+    cover or achievement that may have been part of it as a claim. Matches that may be missing
+    without a trace cannot be tested, so nothing is then confirmed.
+
     Callers retain source revisions, admission records and settings for reproduction.
     This experiment has no club, calendar, category, control or real-match input path.
-    A match known to be lost needs an empty appearance for everyone who may have played.
     """
     # Copies, constructed instances and edits inside frozen dictionaries bypass validation.
     rules = Rules.model_validate(rules)
     alternatives = tuple(Rules.model_validate(v) for v in alternatives)
     current, superseded = _current(Appearance.model_validate(a) for a in evidence)
-    outcome, reason, risks, lead, others, players = judge(current, rules, alternatives)
+    verdict, others, players = judge(current, rules, alternatives, complete=complete)
     return Decision(
-        outcome=outcome,
-        leaders=lead,
-        reason=reason,
-        risks=risks,
+        **vars(verdict),
+        window=window,
+        on_performance_alone=_highest(
+            {p: a.parts["performance"] for p, a in players.items() if a.merit is not None}
+        ),
+        unmeasured=dict(rules.unmeasured),
         alternatives=others,
         players=players,
         superseded=superseded,
@@ -244,30 +306,36 @@ def resolve(
     )
 
 
-def judge(current: Iterable[Appearance], rules: Rules, alternatives: Sequence[Rules] = ()):
+def judge(
+    current: Iterable[Appearance],
+    rules: Rules,
+    alternatives: Sequence[Rules] = (),
+    *,
+    complete: bool = True,
+) -> tuple[Verdict, dict[str, Verdict], dict[str, Assessment]]:
     """Steps 4 to 12 for inputs that `resolve` or a generator has already checked."""
     windows: dict[str, list[Appearance]] = defaultdict(list)
     for appearance in current:
         windows[appearance.player].append(appearance)
     for window in windows.values():
         window.sort(key=lambda a: (a.order, a.match))
-    players, spreads = _assess(windows, rules)
-    outcome, reason, risks = _outcome(players, spreads, rules)
-    lead = _leaders(players)
-    others = {}
-    for number, variant in enumerate(alternatives, 1):
-        compared, errors = _assess(windows, variant)
-        found = others[f"{number}: {variant.name}"] = _leaders(compared)
+    players = _assess(windows, rules)
+    verdict = _verdict(players, rules, complete)
+    others = {
+        f"{number}: {variant.name}": _verdict(_assess(windows, variant), variant, complete)
+        for number, variant in enumerate(alternatives, 1)
+    }
+    outcome, reason = verdict.outcome, verdict.reason
+    for other in others.values():
         if outcome == "undetermined":
-            continue
-        status, why, doubts = _outcome(compared, errors, variant)
-        if found != lead:
-            outcome, reason = "undetermined", "an alternative changes the lead"
-        elif status == "undetermined":
-            outcome, reason = status, f"under an alternative, {why}"
-        elif status == "provisional" and outcome == "confirmed":
-            outcome, reason, risks = status, "an alternative cannot confirm the lead", doubts
-    return outcome, reason, risks, lead, others, players
+            break
+        if other.leaders != verdict.leaders:
+            outcome, reason = "undetermined", "an alternative changes the leader"
+        elif other.outcome == "undetermined":
+            outcome, reason = "undetermined", f"under an alternative, {other.reason}"
+        elif other.outcome == "provisional" and outcome == "confirmed":
+            outcome, reason = "provisional", f"under an alternative, {other.reason}"
+    return Verdict(outcome, verdict.leaders, reason, verdict.leads), others, players
 
 
 class Override(_Model):
@@ -303,8 +371,8 @@ def record(analyses: Sequence[Decision], override: Override | None = None) -> Of
     """New evidence is judged by the same frozen rules. An override changes no analysis."""
     if not analyses:
         raise ValueError("an outcome needs its analysis, even if the owner overrides it")
-    if len({(d.rules_fingerprint, d.method_version) for d in analyses}) > 1:
-        raise ValueError("a re-evaluation must use the original rules")
+    if len({(d.rules_fingerprint, d.method_version, d.window) for d in analyses}) > 1:
+        raise ValueError("a re-evaluation must use the original rules and window")
     if override:
         override = Override.model_validate(override)
         if override.selected and override.selected not in analyses[-1].players:
@@ -313,7 +381,7 @@ def record(analyses: Sequence[Decision], override: Override | None = None) -> Of
 
 
 def _dump(model: BaseModel) -> str:
-    return json.dumps(model.model_dump(mode="json"), sort_keys=True)
+    return json.dumps(model.model_dump(), sort_keys=True, default=sorted)  # Sets have no order.
 
 
 def _fingerprint(models: Iterable[BaseModel]) -> str:
@@ -343,9 +411,9 @@ def _current(evidence: Iterable[Appearance]) -> tuple[list[Appearance], int]:
             raise ValueError("ambiguous match order for one player")
         if a.stakes is not None and stakes.setdefault(a.match, a.stakes) != a.stakes:
             raise ValueError("conflicting pre-match stakes")
-        actions = {extra.action for extra in a.extras}
-        if len(actions) < len(a.extras) or actions.intersection(a.readings):
-            raise ValueError("one action is credited twice")
+    events = [(a.match, extra.event) for a in latest.values() for extra in a.extras]
+    if len(events) > len(set(events)):
+        raise ValueError("one action is credited twice")
     return list(latest.values()), len(revisions) - len(latest)
 
 
@@ -357,33 +425,32 @@ def _clip(value: float, limit: float) -> float:
 
 
 def _terms(
-    a: Appearance, role: Role, gap: float | None, share: float | None
+    a: Appearance, role: Role, gap: float | None = None, own: float = 1.0, pick=max
 ) -> list[tuple[str, float, float]]:
     """Domain, credit and weight of each component, against expectations for the time played.
 
     `gap` stands in for unreadable components. Without it they are left out, which keeps the
-    level of the others.
+    level of the others. `own` is the least part of the time spent on the own pro. Each count
+    may come from all of the time or from that part, whichever `pick` prefers.
     """
     found = []
+    times = [] if a.share is None else [a.share] if own == 1 else [a.share, a.share * own]
     for name, c in role.components.items():
         reading = a.readings.get(name) or Reading(state="missing")
         if reading.state == "not_applicable":
             continue
-        if reading.value is not None and share is not None and c.reliability == "validated":
+        if times and reading.value is not None and c.credits(a.controller):
             # Compare with expected production over the same exposure. The window
             # weights the standardized rate by actual time, including for early exits.
-            residual = reading.value - c.expected * share
-            found.append((c.domain, c.weight * residual / (c.spread * share), abs(c.weight)))
+            credits = [c.weight * (reading.value - c.expected * t) / (c.spread * t) for t in times]
+            found.append((c.domain, pick(credits), abs(c.weight)))
         elif gap is not None:
             found.append((c.domain, abs(c.weight) * gap, abs(c.weight)))
     return found
 
 
-def _match_result(
-    a: Appearance, role: Role, cap: float, gap: float | None, share: float | None = None
-) -> float | None:
+def _match_result(terms: list[tuple[str, float, float]], role: Role, cap: float) -> float | None:
     """One capped result, never projected to more time. None if nothing could be judged."""
-    terms = _terms(a, role, gap, share or a.share)
     if not terms:
         return None
     return _clip(fsum(t for _, t, _ in terms) / fsum(w for *_, w in terms) / role.spread, cap)
@@ -391,18 +458,18 @@ def _match_result(
 
 def _bound(a: Appearance, rules: Rules, gap: float, pick) -> float | None:
     """The plausible worst or best match. An unknown role could have been any of them."""
-    if a.share is None and any(r.value is not None for r in a.readings.values()):
-        # With a count but no denominator even a tiny exposure can reach the cap.
+    roles = [r for name, r in rules.roles.items() if a.role in (None, name)]
+    if roles and not any(r.components.keys() - _inapplicable(a) for r in roles):
+        return None  # Nothing in this match was there to be judged.
+    if not any(_terms(a, r) for r in roles):
         return pick(-rules.match_cap, rules.match_cap)
-    if a.role is not None and a.role not in rules.roles:
-        # The rules cannot judge this role, so nothing about the performance is known.
-        return _clip(gap / min(r.spread for r in rules.roles.values()), rules.match_cap)
-    roles = rules.roles.values() if a.role is None else [rules.roles[a.role]]
-    shares = [a.share]
-    if a.share is not None and a.own_pro_low < 1 and pick is max:
-        shares.append(a.share * a.own_pro_low)  # The same actions in less time.
-    found = [_match_result(a, r, rules.match_cap, gap, share) for r in roles for share in shares]
-    return pick([x for x in found if x is not None], default=None)
+    own = 1.0 if a.controller == "own" else rules.own_pro_low
+    found = [_match_result(_terms(a, r, gap, own, pick), r, rules.match_cap) for r in roles]
+    return pick(x for x in found if x is not None)
+
+
+def _inapplicable(a: Appearance) -> set[str]:
+    return {name for name, r in a.readings.items() if r.state == "not_applicable"}
 
 
 # Steps 7 to 9: one merit per window.
@@ -424,29 +491,11 @@ def _mean(values: Iterable[float], weights: Iterable[float]) -> float:
     return fsum(v * w for v, w in pairs) / fsum(w for _, w in pairs)
 
 
-def _shortfall(contributions: Sequence[float], length: int) -> float:
-    """How far whole spells fell below what the role expects, on average over all spells.
-
-    Longer records do not raise it, breaks are ignored, and good spells earn nothing here.
-    """
-    spells = len(contributions) - length + 1
-    if spells < 1:
-        return 0.0
-    totals = (fsum(contributions[i : i + length]) for i in range(spells))
-    return fsum(max(0.0, -total) for total in totals) / (length * spells)
-
-
 def _merit(
-    results: list[_Result],
-    extras: dict[str, float],
-    rules: Rules,
-    weighted: float,
-    plain: float,
+    extras: dict[str, float], rules: Rules, weighted: float, plain: float
 ) -> tuple[float, dict[str, float]]:
     parts = {
         "performance": plain,
-        "spell": -rules.spell_weight
-        * _shortfall([r.value * r.time for r in results], rules.spell_length),
         "context": _clip(weighted - plain, rules.context_limit),
         "cover": rules.cover_limit * extras["cover"],
         "achievement": rules.achievement_limit * extras["achievement"],
@@ -481,15 +530,28 @@ def _extreme_mean(results: list[_Result], rules: Rules, pick, *, context: bool) 
     return pick(found)
 
 
-def _extras(window: list[Appearance], unproven: float | None) -> dict[str, float]:
-    """Average quality, so more occasions alone earn nothing. Claims earn nothing either."""
+def _extras(window: list[Appearance], rules: Rules, pick=None) -> dict[str, float]:
+    """Average quality, so more occasions alone earn nothing. Claims earn nothing either.
+
+    An action that a credited statistic already counts is not credited again.
+    """
     found = {}
     for kind in ("cover", "achievement"):
-        quality = [e.quality for a in window for e in a.extras if e.kind == kind]
-        proven = [q for q in quality if q is not None]
-        if unproven is not None:
-            proven += [unproven] * (len(quality) - len(proven))
-        found[kind] = fsum(proven) / len(proven) if proven else 0.0
+        quality = []
+        for a in window:
+            credited = rules.roles[a.role].components if a.role in rules.roles else {}
+            for e in a.extras:
+                if e.kind != kind or e.counted_in in credited:
+                    continue
+                if pick is None:
+                    quality += [] if e.quality is None else [e.quality]
+                elif e.quality is None:
+                    quality.append(pick(0.0, 1.0))
+                else:
+                    quality.append(
+                        min(1.0, max(0.0, pick(e.quality - e.doubt, e.quality + e.doubt)))
+                    )
+        found[kind] = fsum(quality) / len(quality) if quality else 0.0
     return found
 
 
@@ -497,7 +559,8 @@ def _readable(window: list[Appearance], rules: Rules) -> list[_Result]:
     results = []
     for a in window:
         if a.role in rules.roles and a.share is not None:
-            value = _match_result(a, rules.roles[a.role], rules.match_cap, None)
+            role = rules.roles[a.role]
+            value = _match_result(_terms(a, role), role, rules.match_cap)
             if value is not None:
                 results.append(_Result(a, value, a.share))
     return results
@@ -507,154 +570,130 @@ def _range(window: list[Appearance], rules: Rules) -> tuple[float, float]:
     """Conservative bounds. Merit is monotone in the plain and weighted means, even
     with both limits. Their extrema may occur at different lost durations."""
     ends = []
-    for gap, pick, unproven in ((rules.gap_low, min, 0.0), (rules.gap_high, max, 1.0)):
+    for gap, pick in ((rules.gap_low, min), (rules.gap_high, max)):
         results = [
-            # Lost time counts fully where that is the extreme, and otherwise not at all.
-            _Result(a, value, a.share or float((value < 0) == (pick is min)))
+            _Result(a, value, a.share or 1.0)
             for a in window
             if (value := _bound(a, rules, gap, pick)) is not None
         ]
         if not results:
-            return 0.0, 0.0
+            return -rules.match_cap, rules.match_cap
         plain = _extreme_mean(results, rules, pick, context=False)
         extreme = _extreme_mean(results, rules, pick, context=True)
-        ends.append(_merit(results, _extras(window, unproven), rules, extreme, plain)[0])
+        ends.append(_merit(_extras(window, rules, pick), rules, extreme, plain)[0])
     return ends[0], ends[1]
 
 
-# Step 10: how certain the evidence is.
+# Step 10: what the evidence can carry. A lost match never makes any of this look better.
 
 
-@dataclass(frozen=True)
-class _Spread:
-    chance: float  # Variance of a merit from matches and sessions.
-    roles: dict[str, float]  # Share of the merit that rests on each role's norms.
-
-    def norms(self, rules: Rules, other: "_Spread") -> float:
-        """Variance from the norms. A wrong one cancels between people in the same role."""
-        return fsum(
-            (self.roles.get(r, 0.0) - other.roles.get(r, 0.0)) ** 2 * rules.roles[r].error ** 2
-            for r in self.roles.keys() | other.roles.keys()
-            if r in rules.roles
-        )
+def _error(window: list[Appearance], rules: Rules) -> float:
+    """Of the average, as a record of what was done. How much form varied is no error."""
+    known = fsum(a.share or 0.0 for a in window)
+    if not known:
+        return inf
+    sessions = defaultdict(float)
+    for a in window:
+        sessions[a.session] += a.share or 1.0
+    own = rules.match_error**2 * fsum(sessions.values())
+    return sqrt(own + rules.session_error**2 * fsum(t * t for t in sessions.values())) / known
 
 
-def _noise(results: dict[str, list[_Result]]) -> tuple[float, float] | None:
-    """Variance between full matches in a session, and between sessions, pooled over people.
+def _information(results: list[_Result], rules: Rules) -> float:
+    """Matches of one session are alike, so a long evening says less than it seems to.
 
-    Return None if between-session variation cannot be estimated or the pool is constant.
+    It uses this person's own time only. How steady the others were lends nobody certainty.
     """
-    inside, between, scale = [], [], []
-    rows = groups = people = 0
-    for own in results.values():
-        sessions = defaultdict(list)
-        for r in own:
-            sessions[r.source.session].append(r)
-        totals = {s: fsum(r.time for r in rs) for s, rs in sessions.items()}
-        means = {
-            s: _mean((r.value for r in rs), (r.time for r in rs)) for s, rs in sessions.items()
-        }
-        time = fsum(totals.values())
-        centre = _mean(means.values(), totals.values())
-        inside.append(
-            fsum(r.time * (r.value - means[s]) ** 2 for s, rs in sessions.items() for r in rs)
-        )
-        between.append(fsum(totals[s] * (means[s] - centre) ** 2 for s in sessions))
-        scale.append(time - fsum(t * t for t in totals.values()) / time)
-        rows, groups, people = rows + len(own), groups + len(sessions), people + 1
-    if not any(any(r.value != own[0].value for r in own) for own in results.values()):
-        return None
-    if groups <= people or fsum(scale) <= 0:
-        return None
-    match = fsum(inside) / (rows - groups) if rows > groups else 0.0
-    session = max(0.0, (fsum(between) - (groups - people) * match) / fsum(scale))
-    return (match, session) if match or session else None
+    sessions = defaultdict(float)
+    for r in results:
+        own = 1.0 if r.source.controller == "own" else rules.own_pro_low
+        sessions[r.source.session] += r.time * own
+    alike = rules.session_share
+    return fsum(1 / (alike + (1 - alike) / t) for t in sessions.values())
 
 
-def _spell_influence(own: list[_Result], rules: Rules) -> list[float]:
-    """How much a match also moves merit through the poor spells it is part of."""
-    length, spells = rules.spell_length, len(own) - rules.spell_length + 1
-    poor = [fsum(r.value * r.time for r in own[i : i + length]) < 0 for i in range(spells)]
-    return [
-        rules.spell_weight * r.time * sum(poor[max(0, i - length + 1) : i + 1]) / (length * spells)
-        if poor
-        else 0.0
-        for i, r in enumerate(own)
-    ]
+def _coverage(window: list[Appearance], rules: Rules) -> float:
+    read = total = 0.0
+    for a in window:
+        role, time = rules.roles.get(a.role), a.share or 1.0
+        weights = {}
+        if role:
+            skip = _inapplicable(a)
+            weights = {n: abs(c.weight) for n, c in role.components.items() if n not in skip}
+            if not weights:
+                continue
+        total += time
+        if weights and a.share is not None:
+            read += time * fsum(w for *_, w in _terms(a, role)) / fsum(weights.values())
+    return read / total if total else 0.0
 
 
-def _spread(
-    own: list[_Result], noise: tuple[float, float], rules: Rules, *, spells: bool = True
-) -> _Spread:
-    """Everyone varies at least as much as the group. Someone visibly less predictable varies
-    as much as their own sessions show, so pooling cannot lend them false certainty.
-
-    `spells` includes the consistency part of merit, which repeats the noise of poor spells.
-    """
-    match, session = noise
-    total = fsum(r.weight(rules) for r in own)
-    extra = _spell_influence(own, rules) if spells else [0.0] * len(own)
-    weights = [r.weight(rules) / total + e for r, e in zip(own, extra, strict=True)]
-    sessions, roles = defaultdict(list), defaultdict(float)
-    for r, w in zip(own, weights, strict=True):
-        sessions[r.source.session].append((r.value, w))
-        roles[r.source.role or "unknown"] += w
-    chance = match * fsum(w * w / r.time for r, w in zip(own, weights, strict=True))
-    chance += session * fsum(fsum(w for _, w in s) ** 2 for s in sessions.values())
-    if len(sessions) > 1:
-        centre = _mean((r.value for r in own), weights)
-        shown = fsum(fsum((v - centre) * w for v, w in s) ** 2 for s in sessions.values())
-        chance = max(chance, shown * len(sessions) / (len(sessions) - 1))
-    return _Spread(chance, dict(roles))
+def _course(results: list[_Result]) -> tuple[float, float, float]:
+    third, at, found = fsum(r.time for r in results) / 3, 0.0, [0.0] * 3
+    for r in results:
+        for i in range(3):
+            shared = min(at + r.time, (i + 1) * third) - max(at, i * third)
+            found[i] += max(0.0, shared) * r.value / third
+        at += r.time
+    return found[0], found[1], found[2]
 
 
-def _assess(
-    windows: dict[str, list[Appearance]], rules: Rules
-) -> tuple[dict[str, Assessment], dict[str, _Spread]]:
-    readable = {p: r for p, w in windows.items() if (r := _readable(w, rules))}
-    noise = _noise(readable)
-    spreads, players = {}, {}
+def _by_role(results: list[_Result]) -> dict[str, tuple[float, float]]:
+    time, found = fsum(r.time for r in results), defaultdict(lambda: (0.0, 0.0))
+    for r in results:
+        share, credit = found[r.source.role]
+        found[r.source.role] = share + r.time / time, credit + r.value * r.time / time
+    return dict(found)
+
+
+def _assess(windows: dict[str, list[Appearance]], rules: Rules) -> dict[str, Assessment]:
+    players = {}
     for player, window in sorted(windows.items()):
-        results = readable.get(player, [])
+        results = _readable(window, rules)
         merit, parts = None, {}
+        low, high = _range(window, rules)
         if results:
             plain = _mean((r.value for r in results), (r.time for r in results))
             weighted = _mean((r.value for r in results), (r.weight(rules) for r in results))
-            merit, parts = _merit(results, _extras(window, None), rules, weighted, plain)
-        low, high = _range(window, rules)
-        if merit is not None:  # Playing as usual is always plausible, however good or poor.
+            merit, parts = _merit(_extras(window, rules), rules, weighted, plain)
+            # Playing as usual is always plausible, however good or poor.
             low, high = min(low, merit), max(high, merit)
-        error = None
-        if noise:
-            # Someone unreadable is as uncertain as their appearances would have left them.
-            unread = [_Result(a, high, a.share or 1.0) for a in window]
-            spreads[player] = _spread(results or unread, noise, rules)
-            if results:
-                error = sqrt(_spread(results, noise, rules, spells=False).chance)
-        standing = "insufficient evidence"
-        if error is not None:
-            standing = "qualified" if error <= rules.qualifying_error else "provisional"
+        information, coverage = _information(results, rules), _coverage(window, rules)
+        shortfalls = []
+        if information < rules.least_information:
+            shortfalls.append("too little independent playing time")
+        if coverage < rules.least_coverage:
+            shortfalls.append("too much of the role unread")
         players[player] = Assessment(
             merit=merit,
             parts=parts,
             domains=_domains(results, rules),
+            course=_course(results) if results else None,
             low=low,
             high=high,
-            error=error,
-            standing=standing,
+            error=_error(window, rules),
+            standing="insufficient evidence"
+            if merit is None
+            else "provisional"
+            if shortfalls
+            else "qualified",
+            shortfalls=tuple(shortfalls),
+            information=information,
+            coverage=coverage,
             appearances=len(window),
             sessions=len({a.session for a in window}),
             equivalent_matches=fsum(r.time for r in results),
+            by_role=_by_role(results),
             **_describe(window, rules),
         )
-    return players, spreads
+    return players
 
 
 def _domains(results: list[_Result], rules: Rules) -> dict[str, float]:
     found, time = defaultdict(list), fsum(r.time for r in results)
     for r in results:
         role = rules.roles[r.source.role]
-        terms = _terms(r.source, role, None, r.source.share)
+        terms = _terms(r.source, role)
         used = fsum(w for *_, w in terms) * role.spread * time
         for domain, credit, _ in terms:
             found[domain].append(credit * r.time / used)
@@ -669,7 +708,9 @@ def _describe(window: list[Appearance], rules: Rules) -> dict[str, dict]:
         gaps["role cannot be judged"] += a.role is not None and a.role not in rules.roles
         gaps["time lost"] += a.share is None
         gaps["stakes unknown"] += a.stakes is None
+        gaps["controller unknown"] += a.controller == "unknown"
         gaps["unproven claim"] += sum(extra.quality is None for extra in a.extras)
+        gaps["already counted"] += sum(extra.counted_in in components for extra in a.extras)
         for name in components.keys() | a.readings.keys():
             reading = a.readings.get(name) or Reading(state="missing")
             if name not in components:
@@ -677,7 +718,11 @@ def _describe(window: list[Appearance], rules: Rules) -> dict[str, dict]:
                 continue
             states["true zero" if reading.value == 0 else reading.state] += 1
             gaps["component unreadable"] += reading.state in ("missing", "invalid", "disputed")
-            gaps["not validated"] += components[name].reliability != "validated"
+            component = components[name]
+            gaps["not validated"] += component.reliability != "validated"
+            gaps["not confirmed for this controller"] += (
+                component.reliability == "validated" and not component.credits(a.controller)
+            )
         for name, value in a.other_characters.items():
             research[name].append(value)
     return {
@@ -692,81 +737,76 @@ def _describe(window: list[Appearance], rules: Rules) -> dict[str, dict]:
 # Steps 11 and 12: the first outcome that applies.
 
 
-def _leaders(players: Mapping[str, Assessment]) -> tuple[str, ...]:
-    """A thin record cannot lead, however good it looks. It can still prevent a winner."""
-    known = {p: a.merit for p, a in players.items() if a.standing == "qualified"}
-    top = max(known.values(), default=None)
-    return tuple(sorted(p for p, m in known.items() if m == top))
+def _highest(merits: Mapping[str, float]) -> tuple[str, ...]:
+    top = max(merits.values(), default=None)
+    return tuple(sorted(p for p, m in merits.items() if m == top))
 
 
-def _outcome(
-    players: dict[str, Assessment], spreads: dict[str, _Spread], rules: Rules
-) -> tuple[Outcome, str, dict[str, float]]:
-    qualified = [p for p, a in players.items() if a.standing == "qualified"]
-    if len(qualified) < 2:
-        return "undetermined", "fewer than two people have sufficient evidence", {}
-    lead = _leaders(players)
-    if len(lead) > 1:
-        return "undetermined", "exact tie", {}
-    (leader,) = lead
-    risks = _risks(leader, players, spreads, rules)
-    if any(players[p].high >= players[leader].low for p in qualified if p != leader):
-        return "undetermined", "plausible values for the gaps could change the leader", risks
-    if fsum(risks.values()) > rules.wrong_leader_risk:
-        return "provisional", "someone else may truly be better", risks
-    return "confirmed", "the estimated risk against everyone together is accepted", risks
+def _reference_error(a: Assessment, b: Assessment, rules: Rules) -> float:
+    """From the references, which rest on other people in each role, so they err independently.
+    A wrong one cancels between people in the same role."""
+    parts = []
+    if not b.by_role:  # Someone unread may have played any role.
+        parts.append(max(inf if r.error is None else r.error for r in rules.roles.values()))
+    for name in sorted(a.by_role.keys() | b.by_role.keys()):
+        (share, credit), (other, theirs) = (x.by_role.get(name, (0.0, 0.0)) for x in (a, b))
+        role = rules.roles[name]
+        if abs(share - other) > 1e-9:
+            parts.append(inf if role.error is None else (share - other) * role.error)
+        parts.append((credit - theirs) * role.spread_error)
+    return hypot(*parts)
 
 
-def _population(merits: Sequence[float], chances: Sequence[float]) -> tuple[float, float]:
-    """Average level and variance of true levels in this group (Paule and Mandel, 1982)."""
-
-    def fit(between: float) -> tuple[float, float]:
-        weights = [1 / (c + between) for c in chances]
-        centre = _mean(merits, weights)
-        return centre, fsum(w * (m - centre) ** 2 for m, w in zip(merits, weights, strict=True))
-
-    low, high = 0.0, (max(merits) - min(merits)) ** 2
-    if fit(low)[1] <= len(merits) - 1:
-        return fit(low)[0], 0.0
-    for _ in range(40):
-        middle = (low + high) / 2
-        low, high = (middle, high) if fit(middle)[1] > len(merits) - 1 else (low, middle)
-    return fit(high)[0], high
-
-
-def _risks(
-    leader: str, players: dict[str, Assessment], spreads: dict[str, _Spread], rules: Rules
-) -> dict[str, float]:
-    """For each rival, the chance of a higher true level, with all gaps against the leader.
-
-    The less is known of someone, the closer to the group they are assumed to be. This serves
-    confidence alone. Merit is never adjusted. Adding the chances up covers all rivals at once.
-    """
-    known = [p for p, a in players.items() if a.merit is not None]
-    centre, between = _population(
-        [players[p].merit for p in known], [spreads[p].chance for p in known]
+def _lead(a: Assessment, b: Assessment, rules: Rules) -> Lead:
+    """Two people's errors are added. What one is wrongly given a teammate may lose, and then
+    the lead is off by both. The margin so holds however their errors are related."""
+    unmeasured = 2 * fsum(rules.unmeasured.values())
+    return Lead(
+        shown=None if b.merit is None else a.merit - b.merit,
+        worst=a.low - b.high - unmeasured,
+        needed=rules.margin * hypot(a.error + b.error, _reference_error(a, b, rules)),
     )
-    if not between:  # Nothing shows that anyone truly differs.
-        return {p: 1.0 for p in players if p != leader}
 
-    def level(player: str, merit: float) -> tuple[float, float]:
-        trust = between / (between + spreads[player].chance)
-        return centre + trust * (merit - centre), between * (1 - trust)
 
-    best, doubt = level(leader, players[leader].low)
-    risks = {}
-    for rival in players.keys() - {leader}:
-        theirs, more = level(rival, players[rival].high)
-        norms = spreads[leader].norms(rules, spreads[rival])
-        risks[rival] = NormalDist(best - theirs, sqrt(doubt + more + norms)).cdf(0)
-    return dict(sorted(risks.items()))
+def _verdict(players: Mapping[str, Assessment], rules: Rules, complete: bool) -> Verdict:
+    """Merit names the leader before anyone asks who has enough evidence. A leader who cannot
+    be confirmed is never replaced by the next in line."""
+    leaders = _highest({p: a.merit for p, a in players.items() if a.merit is not None})
+    leads = {}
+    if len(leaders) == 1:
+        own = players[leaders[0]]
+        leads = {p: _lead(own, a, rules) for p, a in sorted(players.items()) if p != leaders[0]}
+
+    def end(outcome: Outcome, reason: str) -> Verdict:
+        return Verdict(outcome, leaders, reason, leads)
+
+    if judged := sorted({p for r in rules.roles.values() for p in r.reference if p in players}):
+        return end("undetermined", f"{', '.join(judged)} would be judged against themselves")
+    if not complete:
+        return end("undetermined", "matches may be missing without a trace")
+    if not leaders:
+        return end("undetermined", "nobody has readable evidence")
+    if len(leaders) > 1:
+        return end("undetermined", "exact tie")
+    if sum(a.standing == "qualified" for a in players.values()) < 2:
+        return end("undetermined", "fewer than two people have sufficient evidence")
+    if any(lead.worst <= 0 for lead in leads.values()):
+        return end("undetermined", "gaps or unmeasured work could change the leader")
+    if any(lead.needed == inf for lead in leads.values()):
+        return end("undetermined", "a role has no independent reference")
+    if own.standing != "qualified":
+        return end("provisional", f"the leader has {' and '.join(own.shortfalls)}")
+    if any(lead.worst <= lead.needed for lead in leads.values()):
+        return end("provisional", "the lead is within the margin for error")
+    return end("confirmed", "the lead over everyone exceeds the margin for error")
 
 
 def benchmark(estimates: Iterable[tuple[float, float]]) -> tuple[float, float]:
-    """Decision 16: one expectation from the club and from others, and its standard error.
+    """Decision 16: one expectation from several independent sources, and its standard error.
 
-    Each estimate comes with its own error, so whoever is known better counts for more. The
-    club's error must include that its few players in a role may all be good, or all poor.
+    Each source comes with its own error, so whoever is known better counts for more. Outside
+    players need an error that includes how far this club's style may differ. Club evidence may
+    come only from people who are not being compared.
     """
     pairs = [(value, 1 / error**2) for value, error in estimates]
     return _mean(*zip(*pairs, strict=True)), 1 / sqrt(fsum(w for _, w in pairs))
