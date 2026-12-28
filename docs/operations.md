@@ -179,16 +179,18 @@ empty list is not proof of a complete history.
 ### An outside monitor
 
 `status` cannot report a scheduler that never starts, so something outside the host has to notice
-silence. Any free monitor that alerts when an expected request does not arrive will do. Create two.
+silence. Any free monitor that alerts when an expected request does not arrive will do. Create one
+for each address.
 Their addresses are secrets and belong in the scheduler's settings only.
 
 | Setting | Requested after | Alerts when |
 |---|---|---|
 | `HEARTBEAT_URL` | Every unattended run that synced all match categories | Collection stopped, was refused or fails |
 | `JOB_HEARTBEAT_URL` | Every run that was complete and also classified its matches | Matches arrive but part of the job does not |
+| `BACKUP_HEARTBEAT_URL` | Every `backup-check` without a problem | A copy is old, damaged or missing, or nobody checks |
 
-Set each period to the interval and the grace to 25 minutes, so that one missed run alerts. Hosts can
-start a run late, and the grace covers that. Send alerts to someone who reads them.
+For the first two set the period to the interval and the grace to 25 minutes, so that one missed run
+alerts. Hosts can start a run late, and the grace covers that. Send alerts to someone who reads them.
 
 Before relying on one, test it with a monitor of its own and no collection. Request its address once,
 let it expire, confirm the alert arrived, then request it again and confirm the recovery message.
@@ -225,8 +227,57 @@ RESTORE_DATABASE_URL=postgresql://localhost/clubmetrics_restore \
 To recover, restore into a new database, run `alembic upgrade head`, change `DATABASE_URL` and,
 only if authorized, start one manual `collect`. Keep the damaged database until `status` looks right.
 
-Backups contain player names and are not encrypted. Keep them on an encrypted disk and never in this
-repository. Nothing deletes old ones.
+These files contain player names and are not encrypted. Keep them on an encrypted disk and never in
+this repository. Nothing deletes old ones.
+
+### Encrypted copies outside the host
+
+**Prepared and tested on synthetic data. Not set up for the real archive, which needs the owner's
+approval of a place, a login and a frequency.** The host's own history covers a few hours at most, so
+a mistake found the next day can only be undone from a separate copy.
+
+A copy is one [age](https://age-encryption.org) file with the dump and its manifest inside. The
+computer that makes copies holds only the public half of the key and cannot read them back.
+
+```sh
+uv sync --extra backup
+uv run --extra backup club-metrics backup-key FILE      # once, on the owner's own computer
+uv run --extra backup club-metrics backup FOLDER --receipts OTHER_FOLDER
+uv run --extra backup club-metrics backup-check FOLDER --receipts OTHER_FOLDER
+uv run --extra backup club-metrics restore FOLDER/NAME.tar.age --identity FILE --sha256 DIGEST
+```
+
+| Rule | Reason |
+|---|---|
+| Use the [backup login](../scripts/backup_role.sql) | Neither the collector nor the application may read every table. This one may, and it writes nothing. |
+| Set `BACKUP_RECIPIENT` | With it, `backup` leaves only an encrypted file. Readable parts exist briefly in a private temporary folder. A killed run can leave them there, so use an encrypted disk. |
+| Keep the key file in two places, neither with the copies nor on the host | Without it every copy is lost. With it anyone can read them. |
+| Keep receipts apart from the copies | Anyone with the public key can make a file that opens. Only the receipt's digest shows that it is ours. |
+| Run `backup-check` on the place the copies end up | It finds a copy that is old, missing, altered or never delivered. It needs no key and no database. Success requests `BACKUP_HEARTBEAT_URL`, so a [monitor](#an-outside-monitor) also notices when the check itself stops. |
+| Keep at least two generations, better seven daily and four weekly | Damage may be copied before it is noticed. Nothing here deletes one. |
+
+The frequency is the loss accepted. Daily copies risk about a day of changes, though EA's window of
+ten matches in each category can return some. Weekly copies risk a week, most of it for good.
+
+### Recovery drill
+
+Do this before relying on the copies, then every three months and after each migration. Never use the
+archive's own database as the target.
+
+1. Fetch a copy and its receipt without using the primary host. Note the time.
+2. Restore it into a new empty database with `--identity` and `--sha256`. The command compares every
+   table, checks that new rows cannot reuse an ID, and reports the schema version and seconds taken.
+3. Run `alembic upgrade head` and `alembic check`.
+4. Run the three role scripts and set new passwords. A dump holds no privileges.
+5. Start the application against the copy, on `127.0.0.1` and with the **same** `APP_HIDDEN_PLAYERS`
+   and `APP_HOLD_AFTER`. Confirm that everyone who withdrew is absent and held values are still held.
+6. Do not collect from EA. The [drill's test](../backend/tests/test_backup.py) continues collection
+   against synthetic responses instead.
+7. Record the date, the copy's age, the total time and any problem. Drop the drill's database.
+
+**The database does not contain the settings that hide people.** Keep the current values of
+`APP_HIDDEN_PLAYERS` and `APP_HOLD_AFTER` with the key, and update them whenever they change. An
+archive restored without them would publish someone who withdrew.
 
 ## Before activation
 

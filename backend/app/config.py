@@ -16,6 +16,15 @@ from sqlalchemy import make_url
 from sqlalchemy.exc import ArgumentError
 
 
+class BackupSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    # The public half of the key from `backup-key`. With it, `backup` writes encrypted copies only.
+    backup_recipient: str = ""
+    # Requested after each successful `backup-check`. The monitor alerts when it stops hearing.
+    backup_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
+
+
 class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 

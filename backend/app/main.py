@@ -6,7 +6,7 @@ import logging
 import signal
 import sys
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 
@@ -14,14 +14,15 @@ from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from app.api.access import new_key, parse_entry
-from app.config import AppSettings, DatabaseSettings, Settings
+from app.config import AppSettings, BackupSettings, DatabaseSettings, Settings
 from app.db.backup import BackupError, create_backup, restore_backup
+from app.db.offsite import SUFFIX, check_copies, create_sealed_backup, new_identity, opened
 from app.db.roles import require_collector
 from app.db.session import make_engine
 from app.ea.client import EAClient, EAError
 from app.ingestion.collector import Collector, record_baseline
 from app.ingestion.status import collection_status
-from app.ingestion.worker import run_worker, unattended_cycle, wait_for_stop
+from app.ingestion.worker import beat, run_worker, unattended_cycle, wait_for_stop
 from app.judging.classification import classify_club
 from app.judging.evidence import configured_club, evidence_report
 from app.judging.observations import check_observation
@@ -66,10 +67,24 @@ def main(argv: list[str] | None = None) -> int:
     key.add_argument("--role", choices=["owner", "member"], default="member")
     backup = commands.add_parser("backup", help="write a verified copy of the database")
     backup.add_argument("folder", type=Path)
+    backup.add_argument(
+        "--receipts", type=Path, metavar="FOLDER", help="keep an encrypted copy's receipt apart"
+    )
+    backup_key = commands.add_parser("backup-key", help="create the key that opens backups")
+    backup_key.add_argument("file", type=Path, help="new file for the private half")
+    check = commands.add_parser(
+        "backup-check", help="verify encrypted copies where they are kept; exits 1 on a problem"
+    )
+    check.add_argument("folder", type=Path)
+    check.add_argument("--receipts", type=Path, metavar="FOLDER", help="default: with the copies")
+    check.add_argument("--max-age-hours", type=float, default=26, metavar="HOURS")
+    check.add_argument("--keep", type=int, default=2, metavar="COPIES", help="fewest acceptable")
     restore = commands.add_parser(
         "restore", help="fill the empty RESTORE_DATABASE_URL and compare it with the original"
     )
-    restore.add_argument("manifest", type=Path, help="the .json file next to the dump")
+    restore.add_argument("manifest", type=Path, help="the .json file next to the dump, or a .age")
+    restore.add_argument("--identity", type=Path, metavar="FILE", help="the key, for a .age file")
+    restore.add_argument("--sha256", metavar="DIGEST", help="from the copy's receipt")
     baseline = commands.add_parser("baseline", help="record an in-game observation")
     baseline.add_argument("file", type=Path, help="JSON file; its contents are stored as given")
     commands.add_parser("classify", help="classify stored matches from the collected evidence")
@@ -93,6 +108,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "validate" and (args.match or args.statistics) and not args.template:
         parser.error("--match and --statistics require --template")
+    sealed = args.command == "restore" and args.manifest.name.endswith(SUFFIX)
+    if args.command == "restore" and sealed != bool(args.identity):
+        parser.error(f"--identity belongs to a {SUFFIX} file, which needs it")
+    if args.command == "restore" and args.sha256 and not sealed:
+        parser.error(f"--sha256 belongs to a {SUFFIX} file")
     if args.command == "collect" and args.classify and not args.unattended:
         parser.error("--classify requires --unattended")
 
@@ -103,19 +123,24 @@ def main(argv: list[str] | None = None) -> int:
         return _search(args.name, args.platform)
     if args.command == "key":
         return _new_key(args.name, args.role)
+    if args.command == "backup-key":
+        return _new_backup_key(args.file)
 
     try:
+        if args.command == "backup-check":
+            return _check_copies(args, BackupSettings())
         # A copy must be possible without knowing which club it holds.
         copying = args.command in ("backup", "restore")
         kinds = {"backup": DatabaseSettings, "restore": DatabaseSettings, "app": AppSettings}
         settings = kinds.get(args.command, Settings)()
+        recipient = BackupSettings().backup_recipient if args.command == "backup" else ""
     except ValidationError as exc:
         for error in exc.errors():
             name = ".".join(str(part) for part in error["loc"]).upper()
             print(f"configuration error: {name}: {error['msg']}", file=sys.stderr)
         return 2
     if copying:
-        return _copy_database(args, settings)
+        return _copy_database(args, settings, recipient)
     logging.basicConfig(
         level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
@@ -246,15 +271,46 @@ def _serve(settings: AppSettings, port: int) -> int:
     return 0
 
 
-def _copy_database(args: argparse.Namespace, settings: DatabaseSettings) -> int:
+def _new_backup_key(file: Path) -> int:
+    try:
+        recipient = new_identity(file)
+    except (BackupError, OSError) as exc:
+        print(f"backup-key failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"{file} opens every copy made for it. Without it they are lost. Move it off this")
+    print(f"computer and keep a second one elsewhere.\n\nBACKUP_RECIPIENT={recipient}")
+    return 0
+
+
+def _check_copies(args: argparse.Namespace, settings: BackupSettings) -> int:
+    age = timedelta(hours=args.max_age_hours)
+    try:
+        report = check_copies(args.folder, args.receipts, datetime.now(UTC), age, args.keep)
+    except OSError as exc:
+        print(f"backup-check failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2))
+    if report["problems"]:
+        return 1
+    beat(str(settings.backup_heartbeat_url) if settings.backup_heartbeat_url else None)
+    return 0
+
+
+def _copy_database(args: argparse.Namespace, settings: DatabaseSettings, recipient: str) -> int:
     url = settings.database_url if args.command == "backup" else settings.restore_database_url
     if url is None:
         print("RESTORE_DATABASE_URL is not set", file=sys.stderr)
         return 2
     engine = make_engine(url.get_secret_value())
     try:
-        if args.command == "backup":
-            report = {"written": str(create_backup(engine, args.folder, datetime.now(UTC)))}
+        now = datetime.now(UTC)
+        if args.command == "backup" and recipient:
+            report = create_sealed_backup(engine, args.folder, recipient, now, args.receipts)
+        elif args.command == "backup":
+            report = {"written": str(create_backup(engine, args.folder, now))}
+        elif args.identity:
+            with opened(args.manifest, args.identity, args.sha256) as manifest:
+                report = restore_backup(engine, manifest)
         else:
             report = restore_backup(engine, args.manifest)
     except (BackupError, OSError, SQLAlchemyError) as exc:

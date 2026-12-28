@@ -29,6 +29,7 @@ project of its own, and the application's project never holds a login that can w
 | Owner | Migrate, create logins | A private file of whoever migrates. Never at Vercel. |
 | [`clubmetrics_collector`](../scripts/collector_role.sql) | Read and add records, and correct the columns the script names. Not delete, not change tables, not touch replaced payloads, conclusions or in-game observations. | The collector's project |
 | [`clubmetrics_reader`](../scripts/reader_role.sql) | Read the twelve reviewed tables | The application's project |
+| [`clubmetrics_backup`](../scripts/backup_role.sql) | Read every table and sequence | Wherever [copies](operations.md#encrypted-copies-outside-the-host) are made. Never at Vercel. |
 
 The collector and the application each check their own login's grants before using it and refuse one
 that can do more or less. Observations made in the game share a table with EA's answers, so a trigger

@@ -66,6 +66,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `app [--port N]` | Serve the [private application](docs/private-app.md) at `127.0.0.1`. Needs `uv sync --extra app` and a read-only database role. |
 | `key NAME [--role owner]` | Create one person's key for the [hosted application](docs/deployment.md#who-can-open-it). Prints it once and stores nothing. |
 | `backup FOLDER` / `restore MANIFEST` | Copy the database, and prove the copy by [restoring it](docs/operations.md#backup-and-restore) into the empty `RESTORE_DATABASE_URL`. |
+| `backup-key FILE` / `backup-check FOLDER` | Create the key for [encrypted copies](docs/operations.md#encrypted-copies-outside-the-host), and check those copies where they are kept. |
 | `status [--strict]` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps, league matches missing from the archive, unresolved rejections and [what needs attention](docs/operations.md#knowing-when-something-is-wrong). |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. Needs the database owner's login. See [in-game observations](#in-game-observations). |
 | `classify` | Classify stored matches offline after collection or baseline changes. The hosted schedule does this in the same run. Appends changes to conclusions, evidence or rule version. |
@@ -126,6 +127,7 @@ Environment variables override `.env`. See [the example](.env.example) for all d
 | `UNATTENDED_UNTIL` / `UNATTENDED_CLUB` | Unset. `worker` and `collect --unattended` refuse to run unless this time, with an offset, is in the future and the approved club, as `edition/platform/ID`, is the configured one. |
 | `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. See [monitoring](docs/operations.md#an-outside-monitor). |
 | `JOB_HEARTBEAT_URL` | Unset. Requested only when the run was complete and its matches were classified. |
+| `BACKUP_RECIPIENT` / `BACKUP_HEARTBEAT_URL` | Unset. With the first, `backup` writes [encrypted copies](docs/operations.md#encrypted-copies-outside-the-host) only. The second is requested after each clean `backup-check`. |
 | `RESTORE_DATABASE_URL` / `PG_BIN` | Empty target for `restore`, and the folder of PostgreSQL's client programs if not on the path. |
 | `APP_DATABASE_URL` / `APP_HOLD_AFTER` / `APP_HIDDEN_PLAYERS` | The application's [settings](docs/private-app.md#run-it). |
 | `APP_PEOPLE` / `APP_SESSION_SECRET` / `APP_PRIVATE_APPROVED` | Read only by the [hosted application](docs/deployment.md#settings). |
