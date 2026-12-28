@@ -121,7 +121,7 @@ def sign_in(client, key):
 def test_every_address_with_data_needs_a_login(hosted):
     client = hosted()
     paths = [path.format(match_id="1", player_id="1") for path in client.app.openapi()["paths"]]
-    assert len(paths) == 8
+    assert len(paths) == 9
     for path in paths:
         response = client.get(path)
         if path == "/api/session":
@@ -139,7 +139,13 @@ def test_a_member_sees_the_club_and_only_an_owner_sees_individuals(hosted):
     session = client.get("/api/session").json()
     assert (session["role"], session["individuals"]) == ("member", False)
     assert client.get("/api/statistics").status_code == 200
-    for path in ("/api/players", "/api/squad", "/api/players/501", "/api/matches/9000001"):
+    for path in (
+        "/api/players",
+        "/api/roster",
+        "/api/squad",
+        "/api/players/501",
+        "/api/matches/9000001",
+    ):
         assert client.get(path).status_code == 403
     sign_in(client, OWNER_KEY)
     assert client.get("/api/session").json()["individuals"] is True
@@ -352,7 +358,13 @@ def test_answers_that_name_people_are_never_kept(hosted_public):
     client = hosted_public()
     for path in ("/api/overview", "/api/matches", "/api/statistics", "/api/session"):
         assert client.get(path).headers["cache-control"] == SHARED, path
-    people = "/api/players", "/api/squad", "/api/players/501", "/api/matches/9000001"
+    people = (
+        "/api/players",
+        "/api/players/501",
+        "/api/matches/9000001",
+        "/api/roster",
+        "/api/squad",
+    )
     for path in people:
         response = client.get(path)
         assert (response.status_code, response.headers["cache-control"]) == (200, "no-store")
@@ -382,12 +394,22 @@ def test_a_public_site_must_say_who_withdrew_and_who_was_told(environment):
         "APP_PRIVATE_APPROVED": "2026-12-27",
     }
     told = {"APP_INFORMED_AT": "2026-12-27T12:00:00Z"}
-    with pytest.raises(ValidationError, match="APP_HIDDEN_PLAYERS, or the word none"):
-        environment(**real, **told)
+    for blank in (None, "", "  ", ",", " , ", ",,\u3000,", "none,"):
+        with pytest.raises(ValidationError, match="APP_HIDDEN_PLAYERS, or the word none"):
+            environment(**real, **told, APP_HIDDEN_PLAYERS=blank)
+    for wrong in ("501 502", "501;502", "501\uff0c502", '""', '"501"', "\u200b", "-"):
+        with pytest.raises(ValidationError, match=r"commas|without quotes"):
+            environment(**real, **told, APP_HIDDEN_PLAYERS=wrong)
     with pytest.raises(ValidationError, match="APP_INFORMED_AT"):
         environment(**real, APP_HIDDEN_PLAYERS="none", APP_INFORMED_AT=None)
-    assert environment(**real, **told, APP_HIDDEN_PLAYERS="none").app_hidden_players == ""
-    assert environment(**real, **told, APP_HIDDEN_PLAYERS="501").app_hidden_players == "501"
+    for entered, people in (
+        ("none", []),
+        (" None ", []),
+        ("501", ["501"]),
+        ("501, Some Name,", ["501", "Some Name"]),
+        ("none, 501", ["none", "501"]),
+    ):
+        assert environment(**real, **told, APP_HIDDEN_PLAYERS=entered).withdrawn == people
     # Nobody but the owner looks at the others, and invented people need no notice.
     environment(**real | {"APP_LOGIN": "vercel"}, APP_HIDDEN_PLAYERS=None, APP_INFORMED_AT=None)
     environment(**real | {"EA_GAME_EDITION": SYNTHETIC})
