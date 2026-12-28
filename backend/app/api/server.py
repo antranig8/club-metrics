@@ -1,13 +1,16 @@
-"""The private application's web server. It listens on this computer and only reads."""
+"""The private application's web server. It only reads the database.
+
+`serve` listens on this computer without a login. `hosted` adds one for the internet.
+"""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
 import uvicorn
-from fastapi import FastAPI, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine, text
@@ -15,8 +18,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import schemas
+from app.api.access import COOKIE, SESSION, Access, Person
 from app.api.archive import Archive, NotFoundError, catalogue
-from app.config import AppSettings
+from app.config import SYNTHETIC, AppSettings
 from app.db.session import make_engine
 
 log = logging.getLogger(__name__)
@@ -43,27 +47,41 @@ def create_app(
     *,
     client: Path | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    access: Access | None = None,
+    hosts: Sequence[str] = (HOST, "localhost"),
+    check_database: Callable[[Engine], None] | None = None,
 ) -> FastAPI:
+    """Without `access` there is no login, which is only right for this computer's own address."""
     archive = Archive(engine, settings)
+    scheme = "https" if access else "http"
+    unchecked = check_database is not None
     # The interactive documentation would load scripts from another host.
     app = FastAPI(title="ClubMetrics", docs_url=None, redoc_url=None, openapi_url=None)
 
+    def is_foreign(request: Request) -> bool:
+        origin = request.headers.get("origin")
+        if origin:
+            return origin != f"{scheme}://{request.headers.get('host')}"
+        if access and request.method not in ("GET", "HEAD"):
+            return True  # Browsers always name the origin of a change.
+        if request.headers.get("sec-fetch-site") not in ("cross-site", "same-site"):
+            return False
+        # Following a link, or returning from the host's own login, opens the page. It holds no
+        # data, and what it then requests comes from the same origin.
+        opens_page = request.method == "GET" and request.headers.get("sec-fetch-mode") == "navigate"
+        return not (access and opens_page and not request.url.path.startswith("/api"))
+
     @app.middleware("http")
     async def protect(request: Request, call_next):
-        origin = request.headers.get("origin")
-        site = request.headers.get("sec-fetch-site")
-        if (origin and origin != f"http://{request.headers.get('host')}") or site in (
-            "cross-site",
-            "same-site",
-        ):
-            response = JSONResponse({"detail": "local requests only"}, status_code=403)
+        if is_foreign(request):
+            response = JSONResponse({"detail": "same-origin requests only"}, status_code=403)
         else:
             response = await call_next(request)
         response.headers.update(HEADERS)
         return response
 
     # Without this check, any website could point its own name at this server and read it.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[HOST, "localhost"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts), www_redirect=False)
 
     @app.exception_handler(NotFoundError)
     def not_found(_request: Request, exc: NotFoundError) -> JSONResponse:
@@ -74,11 +92,37 @@ def create_app(
         log.error("database error: %s", type(exc).__name__)  # Messages can quote rows.
         return JSONResponse({"detail": "the database is unavailable"}, status_code=503)
 
-    @app.get("/api/overview")
+    @app.exception_handler(PermissionError)
+    def unsafe_database(_request: Request, exc: PermissionError) -> JSONResponse:
+        log.error("%s", exc)
+        return JSONResponse({"detail": "the application is not configured safely"}, status_code=503)
+
+    def who(request: Request) -> Person | None:
+        return access.person(request.cookies.get(COOKIE), clock()) if access else None
+
+    Who = Annotated[Person | None, Depends(who)]
+
+    def signed_in(person: Who) -> None:
+        nonlocal unchecked
+        if access and person is None:
+            raise HTTPException(401, "sign in first")
+        if unchecked:
+            check_database(engine)
+            unchecked = False
+
+    def owner(person: Who) -> None:
+        if access and (person is None or person.role != "owner"):
+            raise HTTPException(403, "only the owner can see individual players")
+
+    # Every page's data belongs to one of these two, so none is reachable without a login.
+    club = APIRouter(prefix="/api", dependencies=[Depends(signed_in)])
+    individuals = APIRouter(prefix="/api", dependencies=[Depends(signed_in), Depends(owner)])
+
+    @club.get("/overview")
     def overview() -> schemas.Overview:
         return archive.overview(clock())
 
-    @app.get("/api/matches")
+    @club.get("/matches")
     def matches(
         offset: Offset = 0,
         limit: Limit = 25,
@@ -86,21 +130,47 @@ def create_app(
     ) -> schemas.MatchPage:
         return archive.matches(offset, limit, category)
 
-    @app.get("/api/matches/{match_id}")
+    @club.get("/statistics")
+    def statistics() -> schemas.Catalogue:
+        return catalogue()
+
+    @individuals.get("/matches/{match_id}")
     def match(match_id: str) -> schemas.MatchDetail:
         return archive.match(match_id)
 
-    @app.get("/api/players")
+    @individuals.get("/players")
     def players() -> list[schemas.PlayerSummary]:
         return archive.players()
 
-    @app.get("/api/players/{player_id}")
+    @individuals.get("/players/{player_id}")
     def player(player_id: str, offset: Offset = 0, limit: Limit = 25) -> schemas.PlayerProfile:
         return archive.player(player_id, offset, limit)
 
-    @app.get("/api/statistics")
-    def statistics() -> schemas.Catalogue:
-        return catalogue()
+    app.include_router(club)
+    app.include_router(individuals)
+
+    @app.get("/api/session")
+    def session(person: Who) -> schemas.Session:
+        return schemas.Session(
+            login=access is not None,
+            name=person.name if person else None,
+            role="owner" if access is None else person.role if person else None,
+            synthetic=settings.ea_game_edition == SYNTHETIC,
+        )
+
+    if access is not None:
+        cookie = {"secure": True, "httponly": True, "samesite": "strict"}
+
+        @app.post("/api/session", status_code=204)
+        def sign_in(body: schemas.SignIn, response: Response) -> None:
+            value = access.sign_in(body.key.strip(), clock())
+            if value is None:
+                raise HTTPException(401, "this key is not valid")
+            response.set_cookie(COOKIE, value, max_age=int(SESSION.total_seconds()), **cookie)
+
+        @app.delete("/api/session", status_code=204)
+        def sign_out(response: Response) -> None:
+            response.delete_cookie(COOKIE, **cookie)
 
     if client is not None and client.is_dir():
         app.mount("/", StaticFiles(directory=client, html=True))

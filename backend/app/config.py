@@ -1,8 +1,16 @@
 """Runtime configuration, read from environment variables or a local .env file."""
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal, Self
 
-from pydantic import AwareDatetime, Field, HttpUrl, SecretStr, field_validator
+from pydantic import (
+    AwareDatetime,
+    Field,
+    HttpUrl,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 from sqlalchemy.exc import ArgumentError
@@ -80,3 +88,43 @@ class AppSettings(Settings):
     app_hidden_players: str = Field(
         default="", pattern=r"^\s*([\w-]{1,32}(\s*,\s*[\w-]{1,32})*)?\s*$"
     )
+
+
+SYNTHETIC = "synthetic"  # The edition of invented data, so real and invented records never mix.
+
+
+class HostedSettings(AppSettings):
+    """The application on the internet. Anything missing or unsafe keeps it from starting."""
+
+    model_config = SettingsConfigDict(env_file=None)
+
+    # One name:role:digest per person, as `club-metrics key` prints them.
+    app_people: SecretStr
+    app_session_secret: SecretStr = Field(min_length=32)
+    # The day the owner approved hosting private data. Unset allows synthetic data only.
+    app_private_approved: date | None = None
+    # Set by Vercel. Requests for any other host are refused.
+    vercel_env: Literal["production", "preview"]
+    vercel_url: str = Field(min_length=1)
+    vercel_branch_url: str = ""
+    vercel_project_production_url: str = ""
+
+    @property
+    def hosts(self) -> list[str]:
+        hosts = [self.vercel_url, self.vercel_branch_url]
+        if self.vercel_env == "production":
+            hosts.append(self.vercel_project_production_url)
+        return [host for host in hosts if host]
+
+    @model_validator(mode="after")
+    def _is_safe_to_host(self) -> Self:
+        approved = self.app_private_approved and self.vercel_env == "production"
+        if self.ea_game_edition != SYNTHETIC and not approved:
+            raise ValueError("private data needs APP_PRIVATE_APPROVED, in production only")
+        query = make_url(self.database_url.get_secret_value()).query
+        # Encryption alone would accept any server. Either of these proves which one answers.
+        if query.get("sslmode") != "verify-full" and not (
+            query.get("sslmode") == "require" and query.get("channel_binding") == "require"
+        ):
+            raise ValueError("APP_DATABASE_URL needs sslmode and channel_binding set to require")
+        return self

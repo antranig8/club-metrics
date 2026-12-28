@@ -42,10 +42,12 @@ const overview: Schema["Overview"] = {
   },
 };
 
+const LOCAL: Schema["Session"] = { login: false, name: null, role: "owner", synthetic: false };
+
 let answers: Record<string, unknown>;
 
 beforeEach(() => {
-  answers = {};
+  answers = { "/api/session": LOCAL };
   vi.stubGlobal("scrollTo", vi.fn());
   vi.stubGlobal("fetch", async (path: string) => {
     const found = answers[path.split("?")[0]!];
@@ -131,4 +133,40 @@ test("a held profile makes no claim of zero time", async () => {
   open("#/players/2");
   expect(await screen.findByText(/No playing time available/)).toBeTruthy();
   expect(screen.getByText(/EA's opinion/)).toBeTruthy();
+});
+
+test("nothing is requested or shown before signing in", async () => {
+  answers["/api/session"] = { ...LOCAL, login: true, role: null, synthetic: true };
+  const asked: [string, RequestInit?][] = [];
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    asked.push([path, options]);
+    if (options?.method !== "POST") return answer(path, options);
+    if (!String(options.body).includes("cm_right")) return new Response("{}", { status: 401 });
+    answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "member" };
+    return new Response(null, { status: 204 });
+  });
+  open("#/players");
+  const field = await screen.findByLabelText("Your key");
+  expect(screen.getByText(/Synthetic data/)).toBeTruthy();
+  await userEvent.type(field, "cm_wrong{Enter}");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/not valid/);
+  expect(asked.every(([path]) => path === "/api/session")).toBe(true);
+  await userEvent.clear(field);
+  await userEvent.type(field, "cm_right{Enter}");
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+  // Individual players are for the owner. The server enforces it.
+  expect(screen.queryByRole("link", { name: "Players" })).toBeNull();
+});
+
+test("an ended session returns to the sign-in page", async () => {
+  answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "owner" };
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === "/api/session") return answer(path);
+    answers["/api/session"] = { ...LOCAL, login: true, role: null };
+    return new Response('{"detail":"sign in first"}', { status: 401 });
+  });
+  open("");
+  expect(await screen.findByLabelText("Your key")).toBeTruthy();
 });

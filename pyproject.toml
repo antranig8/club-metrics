@@ -40,6 +40,14 @@ cache-keys = [
     { file = "backend/app/**/*.toml" },
 ]
 
+# The application on Vercel. vercel.json holds the rest, and docs/deployment.md explains both.
+[tool.vercel]
+entrypoint = "backend.app.api.hosted:app"
+
+[tool.vercel.fastapi.static]
+# The function serves the client too, so that every response passes its checks and headers.
+cdn = false
+
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 addopts = "-ra"

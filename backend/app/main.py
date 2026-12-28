@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.access import new_key, parse_entry
 from app.config import AppSettings, DatabaseSettings, Settings
 from app.db.backup import BackupError, create_backup, restore_backup
 from app.db.session import make_engine
@@ -54,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     app = commands.add_parser("app", help="serve the private application on this computer only")
     app.add_argument("--port", type=int, default=8000)
+    key = commands.add_parser("key", help="create one person's key for the hosted application")
+    key.add_argument("name", help="lowercase letters, digits and hyphens; not a gamertag")
+    key.add_argument("--role", choices=["owner", "member"], default="member")
     backup = commands.add_parser("backup", help="write a verified copy of the database")
     backup.add_argument("folder", type=Path)
     restore = commands.add_parser(
@@ -89,6 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "search":
         logging.basicConfig(level="WARNING")
         return _search(args.name, args.platform)
+    if args.command == "key":
+        return _new_key(args.name, args.role)
 
     try:
         # A copy must be possible without knowing which club it holds.
@@ -181,6 +187,19 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         client.close()
         engine.dispose()
+
+
+def _new_key(name: str, role: str) -> int:
+    key, digest = new_key()
+    entry = f"{name}:{role}:{digest}"
+    try:
+        parse_entry(entry)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    print(f"Give this to the person. It is not stored and cannot be shown again:\n{key}\n")
+    print(f"Add this to APP_PEOPLE:\n{entry}")
+    return 0
 
 
 def _serve(settings: AppSettings, port: int) -> int:

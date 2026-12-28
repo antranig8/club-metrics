@@ -3,11 +3,24 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class _View(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class SignIn(_View):
+    key: str = Field(max_length=100)
+
+
+class Session(_View):
+    """Who is asking. The role is null until they sign in."""
+
+    login: bool  # False on the owner's own computer.
+    name: str | None
+    role: Literal["owner", "member"] | None
+    synthetic: bool
 
 
 class Conclusion(_View):

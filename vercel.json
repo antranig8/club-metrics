@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "installCommand": "uv sync --active --frozen --no-dev --no-editable --extra app",
+  "buildCommand": "npm --prefix frontend ci && npm --prefix frontend run build",
+  "regions": ["iad1"],
+  "functions": {
+    "backend/app/api/hosted.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{backend/migrations/**,deploy/**,frontend/src/**,frontend/public/**}"
+    }
+  },
+  "git": { "deploymentEnabled": false }
+}

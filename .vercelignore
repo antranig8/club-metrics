@@ -1,0 +1,17 @@
+# Only these leave the computer. Private files, captures, backups and .env files are not listed.
+/*
+!/backend
+!/deploy
+!/frontend
+!/.dockerignore
+!/Dockerfile
+!/README.md
+!/alembic.ini
+!/pyproject.toml
+!/uv.lock
+!/vercel.json
+/backend/tests
+/frontend/dist
+node_modules
+__pycache__
+.env*
