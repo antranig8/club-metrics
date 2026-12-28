@@ -113,6 +113,8 @@ time limits.
 
 ## Owner decisions still open
 
+A [draft of scoring rules](scoring-rules-draft.md) proposes an answer to several of these. It is not approved.
+
 | Decision | Why it matters | Proposed |
 |---|---|---|
 | **Time zone and annual dates** | Best fixed before 1 January, so nobody chooses knowing the results. Under UTC a late evening match can fall in the next month. | One named zone for all windows, the squad's own. Annual start at the first reliable match. Cutoff announced ahead. |
