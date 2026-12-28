@@ -275,7 +275,11 @@ def test_the_client_gets_the_same_protective_headers_as_the_data():
 def test_a_schedule_without_authorization_never_contacts_ea(monkeypatch, capsys):
     config = json.loads((ROOT / "deploy/collector/vercel.json").read_text(encoding="utf-8"))
     [schedule] = config["schedules"].values()
-    program, *arguments = schedule["run"]
+    *shell, script = schedule["run"]
+    # `&&` stops at the first refusal, so nothing runs after an unauthorized collection.
+    collect, classify = (step.split() for step in script.split(" && "))
+    assert shell == ["sh", "-c"] and classify == ["club-metrics", "classify"]
+    program, *arguments = collect
     assert program == "club-metrics"
     settings = Settings(_env_file=None, database_url="postgresql://x@db.test/x", ea_club_id="1")
     monkeypatch.setattr(cli, "Settings", lambda: settings)
