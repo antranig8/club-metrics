@@ -414,6 +414,26 @@ def test_a_shared_name_a_withdrawal_and_a_contradiction_give_no_number(browse, a
         assert "elda" not in str(error.value)
 
 
+def test_a_number_given_to_a_name_waits_until_the_name_means_one_person(
+    browse, archive, play, clock
+):
+    numbers = "adam:9, Quill:7, 501:1"
+    play(members=["Zelda", "adam", "Quill"])
+    client = browse(app_informed_at=clock.now, app_shirt_numbers=numbers)
+    assert shirts(client) == {"501": 1, "502": 9}
+    # A newcomer takes a told name that has a number. Neither the number nor they appear.
+    play(later(5, clock, {"777": player("Guest")}))
+    play(later(6, clock, {"777": player("Quill")}))
+    assert_unseen(client, "777", "Quill")
+    assert shirts(client) == {"501": 1, "502": 9}
+    # Two members were called adam for a while. The number may have been meant for either.
+    play(members=["Zelda", "adam", "ADAM"])
+    play(members=["Zelda", "adam"])
+    assert shirts(client) == {"501": 1}
+    told = browse(app_informed_at=clock.now, app_shirt_numbers=numbers)
+    assert shirts(told) == {"501": 1, "502": 9, "777": 7}
+
+
 def test_an_outdated_list_does_not_link_an_abandoned_name(browse, archive, play):
     play(members=["Zelda", "adam"])
     play(match(4, players={"502": player("Fresh")}))

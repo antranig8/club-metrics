@@ -139,6 +139,8 @@ class People:
             owners = self._owners.get(name, set())
             if name in self._people or len(owners) != 1:
                 continue
+            if self._notice and self._notice.ambiguous(name):
+                continue
             [ea_id] = owners
             # After a rename the old name still belongs to them, unless someone on the list has it.
             is_current = same(self._people[ea_id].name or "") == name
