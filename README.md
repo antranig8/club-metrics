@@ -19,7 +19,7 @@ locally. It is not hosted or activated.
 | Statistics evidence, readiness for judging | [Phase 2B notes](docs/phase-2b.md) |
 | Simulations behind the methodology | [Phase 3A research](docs/phase-3a.md) |
 | Evidence still needed, how to collect it | [Phase 3B plan](docs/phase-3b.md) |
-| Proposed private application, awaiting approval | [Proposal](docs/private-app.md) |
+| Private descriptive application, setup and limits | [Application](docs/private-app.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup
@@ -60,6 +60,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `backfill` | Poll all categories and force all snapshots. EA only exposes a recent window. |
 | `collect [--unattended]` | Poll once, including aggregates when due. Schedulers add the option, which requires `UNATTENDED_UNTIL`. |
 | `worker` | Repeat cycles, with backoff on refusals or rate limits. Requires `UNATTENDED_UNTIL`. |
+| `app [--port N]` | Serve the [private application](docs/private-app.md) at `127.0.0.1`. Needs `uv sync --extra app` and a read-only database role. |
 | `backup FOLDER` / `restore MANIFEST` | Copy the database, and prove the copy by [restoring it](docs/operations.md#backup-and-restore) into the empty `RESTORE_DATABASE_URL`. |
 | `status [--strict]` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps, league matches missing from the archive, unresolved rejections and [what needs attention](docs/operations.md#knowing-when-something-is-wrong). |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
@@ -120,6 +121,7 @@ Environment variables override `.env`. See [the example](.env.example) for all d
 | `UNATTENDED_UNTIL` | Unset. `worker` and `collect --unattended` refuse to run unless this time, with an offset, is in the future. |
 | `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. |
 | `RESTORE_DATABASE_URL` / `PG_BIN` | Empty target for `restore`, and the folder of PostgreSQL's client programs if not on the path. |
+| `APP_DATABASE_URL` / `APP_HOLD_AFTER` / `APP_HIDDEN_PLAYERS` | The application's [settings](docs/private-app.md#run-it). |
 | `LOG_LEVEL` | `INFO` |
 
 Stop the worker before an edition rollover. EA's URL omits the edition, so collection could
@@ -139,6 +141,9 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 ```
+
+`uv sync --all-extras` adds the application's tests. For its client, run `npm ci`, `npm test` and
+`npm run build` in `frontend/`. After changing the API, run `npm run types` and commit the result.
 
 Backup tests also need `pg_dump` and a user allowed to create databases. They remove only the
 databases they create.

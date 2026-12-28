@@ -4,8 +4,8 @@ ClubMetrics preserves a club's match history beyond EA's recent window. The long
 goal is private, explainable annual and monthly awards that account for different positions.
 Ordinary collection must run independently of any player's console, presence or account.
 
-**Implemented scope** · One Python package, a synchronous polling worker, a CLI and
-PostgreSQL. See [commands](README.md), [operations](docs/operations.md), [verification and open decisions](docs/phase-1.md),
+**Implemented scope** · One Python package, a synchronous polling worker, a CLI, PostgreSQL
+and a private application for one computer. See [commands](README.md), [operations](docs/operations.md), [verification and open decisions](docs/phase-1.md),
 [the statistical inventory](docs/data-inventory.md),
 [classification findings](docs/phase-2.md) and [statistics findings](docs/phase-2b.md).
 
@@ -21,6 +21,7 @@ flowchart LR
     DB --> Classify["Classification"] --> DB
     DB --> Evidence["Evidence report"]
     DB --> Validate["Statistics validation"]
+    DB -- "read-only" --> App["Private application"]
 ```
 
 | Boundary | Responsibility |
@@ -29,6 +30,7 @@ flowchart LR
 | [EA adapter](backend/app/ea/) | Identify the client, fetch JSON, normalize strings and UTC timestamps, and preserve unknown fields. |
 | [Ingestion](backend/app/ingestion/) | Run bounded, repeatable cycles, isolate endpoint failures, coordinate transactions and report coverage and probable losses. |
 | [Judging](backend/app/judging/) | Classify stored matches, assess participation, define and test statistics, and report coverage under a versioned policy. Runs on demand, never calls EA and never changes source records. |
+| [Application](backend/app/api/) and [client](frontend/) | Describe the stored evidence with its uncertainty, read-only and on this computer. See [limits](docs/private-app.md). |
 | [Models](backend/app/db/models.py), [migrations](backend/migrations/) and [backup](backend/app/db/backup.py) | Define the relational schema, constraints, indexes and JSONB evidence. Copy it and prove the copy. |
 | [Tests](backend/tests/) | Synthetic HTTP responses, real PostgreSQL integration and a separate opt-in live contract check. |
 
@@ -91,8 +93,8 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 | 3B · Evidence | [Validation plan](docs/phase-3b.md) for attribution, roles, norms and lost evidence, within manual collection for the intended club. |
 | 3C · Synthetic method | [Experiments on invented appearances](docs/phase-3c.md). No real-data adapter. Qualification, calibration and evidence gates remain open. |
 | 3D–3E · Judging | Blind trial and release, in the order of the [prerequisites](docs/judging-methodology.md#prerequisites-for-scoring). |
-| 4 · Read API | Add typed, paginated FastAPI endpoints for matches, players, coverage and later awards. |
-| 5 · Dashboard | Add a private web client for profiles, comparisons, match history and awards. |
+| 4 · Read API | [First version](docs/private-app.md) for coverage, matches and players, on synthetic data. Awards later. |
+| 5 · Dashboard | First private client for the same views. Comparisons and awards need separate approval. |
 | 6 · Operations | Extend deployment monitoring, access controls, recovery checks and feedback as usage grows. |
 
 Classifications belong to a club's view of a match. Each append-only
@@ -114,6 +116,5 @@ Measure runtime and memory on longer archives before using it for interactive re
 
 Capture private in-game observations across regular league, promotion, relegation,
 transitions, failed attempts and resets to confirm the inferred rules. Approved policy does not
-open scoring, which stays behind its prerequisites. API and dashboard work needs separate
-approval by the owner. A [proposal](docs/private-app.md) would start a private descriptive
-version earlier, alongside Phase 3B.
+open scoring, which stays behind its prerequisites. The private application describes evidence
+only. Real data, hosting and sharing each need the owner's approval.
