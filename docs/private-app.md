@@ -74,7 +74,7 @@ Open `http://127.0.0.1:8000`. For synthetic development only, run `npm run dev` 
 | `APP_HOLD_AFTER` | Hide player statistics from this instant inclusive. Can start earlier than the [catalogue](data-inventory.md) declaration, never later. |
 | `APP_HIDDEN_PLAYERS` | People who appear nowhere, separated by commas: an EA player ID, or any gamertag they use or used. See [withdrawal](#withdrawal-and-notice). |
 | `APP_INFORMED_AT` | Everyone in the club until this moment has been told about the archive. Whoever appears later is hidden until it is moved forward. Unset hides nobody. See [notice](#withdrawal-and-notice). |
-| `APP_SHIRT_NUMBERS` | `ID:number` or `gamertag:number` for each known shirt, separated by commas. EA does not supply numbers, so other shirts stay blank. Prefer the EA player ID, which is the end of the address of their page. A gamertag gives no number while it could mean two people or before their first stored match. |
+| `APP_SHIRT_NUMBERS` | `ID:number` or `gamertag:number` for each known shirt, separated by commas. EA does not supply numbers, so other shirts stay blank. Prefer the EA player ID, which is the end of the address of their page. A gamertag gives no number while it could mean two people, after it [returned](#withdrawal-and-notice), or before their first stored match. |
 | `APP_SQUAD_LAST` | Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order. Everyone else is alphabetical, and the page says that some were placed last. Never use it to express merit. |
 | `APP_SHOW_EA_RATING` | `true` once decision 4 approves EA's rating and man of the match. Synthetic data always shows them. |
 
@@ -131,16 +131,21 @@ uses it.
   the name in place.
 - **When unsure, less is shown.** A name on EA's member list stays off if anyone hidden ever used it,
   even if someone else uses it too. Two people with one name get no link, because the list has no IDs.
+- **A returning name is nobody yet.** If a name leaves the list and returns, or two members shared it
+  and one is left, the list cannot tell who that is. The squad then links it to nobody, and the
+  earlier player's page says that their membership is unknown. Their next match under the name
+  settles it. A new notice does not. The page and its matches stay available by ID.
 - **Notice first.** With `APP_INFORMED_AT`, someone who joins later is counted as "not shown" until
   the owner has told them and moved the time forward. A new gamertag of someone without a match
   counts as a new person.
 - **What proves notice.** Playing before that moment, or a first match under a name that was on the
   list then and has meant one member ever since. A name taken later proves nothing. If two members
-  share a name at the notice or afterwards, or it leaves the list and returns, that name is withheld
-  until the time is moved. Two members who still share it then stay off the squad, and each is
+  share a name at the notice or afterwards, that name is withheld until the time is moved. So is one
+  that leaves the list and returns, unless a match since then shows who it is. Two members who still share it then stay off the squad, and each is
   shown by ID once they have played.
-- **Limits.** If a gamertag changes hands between two collections, nothing in EA's data shows it. Someone who withdrew by name and was renamed before their first match can only be caught
-  by `APP_INFORMED_AT`. Original rows, backups, browser history, copies and other people's
+- **Limits.** If a gamertag changes hands between two collections, nothing in EA's data shows it.
+  Someone who withdrew by name and was renamed before their first match can only be caught by
+  `APP_INFORMED_AT`. Original rows, backups, browser history, copies and other people's
   recollection remain.
 
 To withdraw someone: add the entry, restart or deploy, and check as a visitor that their profile

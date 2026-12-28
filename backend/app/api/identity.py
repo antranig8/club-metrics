@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import dropwhile, groupby, pairwise
 
 from sqlalchemy import cast, func, select
 from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
@@ -37,6 +38,7 @@ class _Person:
     first_match: datetime
     names: set[str] = field(default_factory=set)  # Every one ever stored, compared by `same`.
     entered_as: set[str] = field(default_factory=set)  # Those in their first match.
+    last_as: dict[str, datetime] = field(default_factory=dict)  # Their last match under each.
 
 
 class People:
@@ -48,7 +50,13 @@ class People:
         self._people: dict[str, _Person] = {}
         used_name = PlayerMatchStats.raw["playername"].astext
         rows = session.execute(
-            select(Player.ea_player_id, Player.gamertag, used_name, func.min(Match.played_at))
+            select(
+                Player.ea_player_id,
+                Player.gamertag,
+                used_name,
+                func.min(Match.played_at),
+                func.max(Match.played_at),
+            )
             .join(PlayerMatchStats, PlayerMatchStats.player_id == Player.id)
             .join(ClubMatch, ClubMatch.id == PlayerMatchStats.club_match_id)
             .join(Match, Match.id == ClubMatch.match_id)
@@ -56,11 +64,12 @@ class People:
             .group_by(Player.ea_player_id, Player.gamertag, used_name)
         )
         used_at: list[tuple[str, str, datetime]] = []
-        for ea_id, latest, used, first in rows:
+        for ea_id, latest, used, first, last in rows:
             person = self._people.setdefault(ea_id, _Person(latest, first))
             person.first_match = min(person.first_match, first)
             person.names |= {same(name) for name in (latest, used) if name}
             used_at.append((ea_id, same(used or ""), first))
+            person.last_as[same(used or "")] = max(last, person.last_as.get(same(used or ""), last))
         # A corrected match keeps its new names only. The replaced payload has the old ones.
         for squad, played_at in session.execute(
             select(MatchRevision.raw["players"][club.ea_club_id], Match.played_at)
@@ -91,10 +100,12 @@ class People:
         self.unmatched_withdrawals = len(
             listed - {same(ea_id) for ea_id in self._people} - self._owners.keys()
         )
-        self._roster = _member_names(session, club)
+        lists = _member_lists(session, club)
+        self._roster = lists[-1][1] if lists else []
+        self._lists = [(at, Counter(map(same, names))) for at, names in lists]
         self._notice = None
         if informed_at is not None:
-            self._notice = _Notice(session, club, informed_at)
+            self._notice = _Notice(self._lists, informed_at)
             self.hidden |= {
                 ea_id
                 for ea_id, person in self._people.items()
@@ -102,32 +113,52 @@ class People:
             }
         # A name someone hidden ever used stays off the list, even if others use it as well.
         self._withheld = listed | {n for ea_id in self.hidden for n in self._people[ea_id].names}
+        self._listed_ids = {ea_id for _, ea_id in self.squad()}
 
     @property
     def has_roster(self) -> bool:
         return bool(self._roster)
 
-    def shared(self, ea_id: str) -> bool:
-        """Whether someone else is or was called what this person is called now."""
-        name = self._people[ea_id].name
-        return name is not None and (
-            len(self._owners[same(name)]) > 1
-            or sum(same(member) == same(name) for member in self._roster) > 1
+    def unclear(self, ea_id: str) -> bool:
+        """Whether the member list leaves open if this person is in the club: their name may mean
+        somebody else, or it is listed and the list does not link it to them."""
+        name = same(self._people[ea_id].name or "")
+        return not self._means(name, ea_id) or (
+            name in map(same, self._roster) and ea_id not in self._listed_ids
         )
+
+    def _means(self, name: str, ea_id: str) -> bool:
+        """Whether `name` can only be this person, on the latest list or gone from it."""
+        return self._owners[name] == {ea_id} and self._still_theirs(name, ea_id)
+
+    def _still_theirs(self, name: str, ea_id: str) -> bool:
+        """Whether this is their name and no member list since their last match puts it in doubt."""
+        person = self._people[ea_id]
+        is_current = same(person.name or "") == name and name in person.last_as
+        return is_current and not self._doubted(name, ea_id)
+
+    def _doubted(self, name: str, ea_id: str) -> bool:
+        """Whether two members shared this name, or it left the list and returned, since this person
+        last played under it. Who returned, or who of the two stayed, is unknown until they play."""
+        person = self._people[ea_id]
+        played = person.last_as.get(name, person.first_match)
+        before = [used[name] for at, used in self._lists if at <= played]
+        since = [used[name] for at, used in self._lists if at > played]
+        if max(before[-1:] + since, default=0) > 1:
+            return True
+        if not any(before):  # The list may take a while to show a name for the first time.
+            since = list(dropwhile(lambda times: times == 0, since))
+        return any(times == 0 and later for times, later in pairwise(since))
 
     def squad(self) -> list[tuple[str, str | None]]:
         """The latest member list as (name, ID). An ID only where the name can mean nobody else."""
-        used = Counter(same(name) for name in self._roster)
         members = []
         for name in self._roster:
             key = same(name)
             owners = self._owners.get(key, set())
             if key in self._withheld or not self._was_told(key, owners):
                 continue
-            [ea_id] = owners if len(owners) == 1 else [None]
-            current = ea_id and self._people[ea_id].name
-            certain = used[key] == 1 and current is not None and same(current) == key
-            members.append((name, ea_id if certain else None))
+            members.append((name, next((o for o in owners if self._means(key, o)), None)))
         return members
 
     def shirts(self, numbers: Mapping[str, int]) -> dict[str, int]:
@@ -144,7 +175,7 @@ class People:
             [ea_id] = owners
             # After a rename the old name still belongs to them, unless someone on the list has it.
             is_current = same(self._people[ea_id].name or "") == name
-            if used[name] <= (1 if is_current else 0):
+            if used[name] <= (1 if is_current else 0) and not self._doubted(name, ea_id):
                 by_name[ea_id].add(number)
         found = {ea_id: min(given) for ea_id, given in by_name.items() if len(given) == 1}
         found |= {ea_id: numbers[ea_id] for ea_id in self._people.keys() & numbers.keys()}
@@ -165,42 +196,22 @@ class People:
             return True
         if self._notice.ambiguous(key):
             return False
-        current = {same(self._people[ea_id].name or "") for ea_id in owners}
-        if key in current:
+        if any(self._still_theirs(key, ea_id) for ea_id in owners):
             return True
-        # No match yet, or a name its owner gave up. The owner may be listed under the new one,
-        # and then this entry is somebody else.
-        listed = {same(name) for name in self._roster}
-        return not current & listed and self._notice.covers(key)
+        # Nobody is known to be meant, so the name itself must have been told. If its owner is
+        # listed under a new one, this entry is somebody else.
+        current = {same(self._people[ea_id].name or "") for ea_id in owners} - {key}
+        return current.isdisjoint(map(same, self._roster)) and self._notice.covers(key)
 
 
 class _Notice:
     """The member list that was told about the archive, and every list since."""
 
-    def __init__(self, session: Session, club: Club, informed_at: datetime) -> None:
-        lists = (
-            PlayerStatSnapshot.club_id == club.id,
-            PlayerStatSnapshot.source_endpoint == "members/stats",
-        )
-        told = select(func.max(PlayerStatSnapshot.observed_at)).where(
-            *lists, PlayerStatSnapshot.observed_at <= informed_at
-        )
-        # The names alone. The totals next to them change with every match.
-        names = func.jsonb_path_query_array(
-            PlayerStatSnapshot.raw, cast("$.members[*].name", JSONPATH), type_=JSONB
-        )
-        rows = session.execute(
-            select(PlayerStatSnapshot.observed_at, names)
-            .where(
-                *lists,
-                PlayerStatSnapshot.observed_at
-                >= func.coalesce(told.scalar_subquery(), informed_at),
-            )
-            .order_by(PlayerStatSnapshot.observed_at, PlayerStatSnapshot.id)
-        )
-        self._lists = [(at, Counter(same(name) for name in found)) for at, found in rows]
+    def __init__(self, lists: list[tuple[datetime, Counter[str]]], informed_at: datetime) -> None:
+        older = sum(at <= informed_at for at, _ in lists)
         # Without a list as old as the notice, no name can be shown to have been told.
-        self._known = bool(self._lists) and self._lists[0][0] <= informed_at
+        self._known = older > 0
+        self._lists = lists[max(older - 1, 0) :]
 
     def ambiguous(self, name: str) -> bool:
         """Whether two members shared this name at the notice or later."""
@@ -217,15 +228,18 @@ class _Notice:
         )
 
 
-def _member_names(session: Session, club: Club) -> list[str]:
-    """The names in EA's latest member list."""
-    latest = (
-        select(PlayerStatSnapshot.raw)
+def _member_lists(session: Session, club: Club) -> list[tuple[datetime, list[str]]]:
+    """The names in EA's member lists, oldest first, each time they changed. The totals next to
+    them change with every match and are not read."""
+    names = func.jsonb_path_query_array(
+        PlayerStatSnapshot.raw, cast("$.members[*].name", JSONPATH), type_=JSONB
+    )
+    rows = session.execute(
+        select(PlayerStatSnapshot.observed_at, names)
         .where(
             PlayerStatSnapshot.club_id == club.id,
             PlayerStatSnapshot.source_endpoint == "members/stats",
         )
-        .order_by(PlayerStatSnapshot.observed_at.desc(), PlayerStatSnapshot.id.desc())
+        .order_by(PlayerStatSnapshot.observed_at, PlayerStatSnapshot.id)
     )
-    roster = session.scalars(latest.limit(1)).first()
-    return [member["name"] for member in roster["members"]] if roster else []
+    return [tuple(next(unchanged)) for _, unchanged in groupby(rows, lambda row: row[1])]

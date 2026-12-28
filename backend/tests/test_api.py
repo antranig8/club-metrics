@@ -401,6 +401,44 @@ def test_a_shirt_number_stays_with_the_person_and_never_with_a_reused_name(brows
         assert squad == {"adam": None, "Fresh": expected.get("502"), "Zelda": None}
 
 
+@pytest.mark.parametrize("between", [["Zelda"], ["Zelda", "adam", "ADAM"]])
+def test_a_returning_name_has_no_number_until_its_player_plays(
+    browse, archive, play, clock, between
+):
+    play(members=["Zelda", "adam"])
+    by_name = {"app_shirt_numbers": "adam:9, Zelda:1"}
+    told, private = browse(app_informed_at=clock.now, **by_name), browse(**by_name)
+    by_id = browse(app_informed_at=clock.now, app_shirt_numbers="502:9, 501:1")
+    everyone = {"501": 1, "502": 9}
+    assert shirts(told) == shirts(private) == shirts(by_id) == everyone
+    play(members=between)
+    play(members=["Zelda", "adam"])
+    again = browse(app_informed_at=clock.now, **by_name)
+    for client in (told, private, again):
+        assert shirts(client) == {"501": 1}
+        assert get(client, "/api/players/502")["player"]["shirt"] is None
+    # Given to the ID it stays with their earlier matches, and does not reach the squad.
+    assert shirts(by_id) == everyone
+    for client in (told, private, again, by_id):
+        squad = {p["name"]: p["shirt"] for p in get(client, "/api/roster")["members"]}
+        assert squad == ({"Zelda": 1} if client in (told, by_id) else {"adam": None, "Zelda": 1})
+    play(later(5, clock, {"502": player("adam")}), members=["Zelda", "adam"])
+    assert shirts(private) == shirts(again) == everyone
+
+
+def test_a_number_given_to_an_old_name_survives_only_while_nobody_else_had_it(
+    browse, archive, play, clock
+):
+    client = browse(app_shirt_numbers="adam:9")
+    play(members=["Zelda", "adam"])
+    play(later(5, clock, {"502": player("Fresh")}), members=["Zelda", "Fresh"])
+    assert shirts(client) == {"502": 9}
+    # Someone had the old name for one list. Nobody can say whom the number was meant for.
+    play(members=["Zelda", "Fresh", "adam"])
+    play(members=["Zelda", "Fresh"])
+    assert shirts(client) == {}
+
+
 def test_a_shared_name_a_withdrawal_and_a_contradiction_give_no_number(browse, archive, play):
     play(match(4, players={"888": player("ADAM")}), members=["adam", "Zelda", "Mia", "mia"])
     assert shirts(browse(app_shirt_numbers="adam:9, Mia:7, Zelda:1")) == {"501": 1}
@@ -430,7 +468,10 @@ def test_a_number_given_to_a_name_waits_until_the_name_means_one_person(
     play(members=["Zelda", "adam", "ADAM"])
     play(members=["Zelda", "adam"])
     assert shirts(client) == {"501": 1}
+    # Telling everyone shows the newcomer. Which adam stayed is known once they play.
     told = browse(app_informed_at=clock.now, app_shirt_numbers=numbers)
+    assert shirts(told) == {"501": 1, "777": 7}
+    play(later(7, clock, {"502": player("adam")}))
     assert shirts(told) == {"501": 1, "502": 9, "777": 7}
 
 
@@ -548,6 +589,79 @@ def test_a_name_that_was_given_up_or_left_the_list_is_not_covered(browse, archiv
     # Quill left meanwhile. Someone of that name may be another person.
     play(later(6, clock, {"777": player("Quill")}), members=["Zelda", "Fresh", "Quill"])
     assert_unseen(client, "777", "Quill")
+
+
+def linked(client):
+    """IDs on the squad, the same at both of its addresses."""
+    members = get(client, "/api/roster")["members"]
+    assert get(client, "/api/squad") == members
+    return {p["name"]: p["id"] for p in members}
+
+
+def membership(client, ea_id):
+    """What the player list and the profile say, which must not differ."""
+    [listed] = [p for p in get(client, "/api/players") if p["id"] == ea_id]
+    assert get(client, f"/api/players/{ea_id}")["player"] == listed
+    return listed["current_member"]
+
+
+@pytest.mark.parametrize("between", [["Zelda"], ["Zelda", "adam", "ADAM"]])
+def test_whoever_returns_under_a_known_name_is_nobody_until_they_play(
+    browse, archive, play, clock, between
+):
+    play(members=["Zelda", "adam"])
+    before = clock.now
+    told, private = browse(app_informed_at=before), browse()
+    assert linked(told) == linked(private) == {"adam": "502", "Zelda": "501"}
+    assert membership(told, "502") is membership(private, "502") is True
+    play(members=between)
+    # The name is gone, or two members have it.
+    assert membership(told, "502") is (None if "adam" in between else False)
+    for listed in ("adam", "\uff21DAM"):
+        play(members=["Zelda", listed])
+        assert linked(told) == {"Zelda": "501"}
+        assert linked(private) == {listed: None, "Zelda": "501"}
+        assert membership(told, "502") is membership(private, "502") is None
+        assert membership(told, "501") is True
+    # What they played is still theirs, by ID.
+    assert get(told, "/api/players/502")["player"]["appearances"] == 2
+    assert any(a["player_id"] == "502" for a in get(told, "/api/matches/9000002")["appearances"])
+    # Having told everyone shows the name again. It does not say whose it is.
+    again = browse(app_informed_at=clock.now)
+    assert linked(again) == {listed: None, "Zelda": "501"} and membership(again, "502") is None
+    # A match under that name does.
+    play(later(5, clock, {"502": player("adam")}), members=["Zelda", "adam"])
+    for client in (private, again):
+        assert linked(client) == {"adam": "502", "Zelda": "501"}
+        assert membership(client, "502") is True
+    # Two members shared it after the first notice, which only a new notice settles.
+    shared = "adam" in between
+    assert linked(told) == ({} if shared else {"adam": "502"}) | {"Zelda": "501"}
+    assert membership(told, "502") is (None if shared else True)
+
+
+def test_a_rename_that_a_match_confirms_keeps_the_link(browse, archive, play, clock):
+    play(members=["Zelda", "adam"])
+    client = browse(app_informed_at=clock.now)
+    # The match has the new name first, then the list, with another list in between.
+    play(later(5, clock, {"502": player("Fresh")}))
+    play(members=["Zelda", "adam", "Mia"])
+    assert linked(client)["adam"] is None
+    play(members=["Zelda", "Fresh"])
+    assert linked(client) == {"Fresh": "502", "Zelda": "501"}
+    assert membership(client, "502") is True
+    # Someone else who was told takes the old name and plays. Both stay, and it links to neither.
+    play(later(6, clock, {"502": player("Fresh"), "888": player("adam")}))
+    play(members=["Zelda", "Fresh", "adam"])
+    both = browse(app_informed_at=clock.now)
+    assert linked(both) == {"adam": None, "Fresh": "502", "Zelda": "501"}
+    assert (membership(both, "502"), membership(both, "888")) == (True, None)
+    # Someone who was told, listed once and then plays for the first time.
+    play(members=["Zelda", "Fresh", "Quill"])
+    client = browse(app_informed_at=clock.now)
+    play(later(7, clock, {"777": player("Quill")}))
+    assert linked(client) == {"Fresh": "502", "Quill": "777", "Zelda": "501"}
+    assert membership(client, "777") is True
 
 
 def test_a_withdrawal_that_matches_nobody_is_logged_without_the_name(browse, archive, caplog):
