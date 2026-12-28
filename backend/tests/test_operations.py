@@ -2,6 +2,7 @@
 
 import time
 from datetime import UTC, datetime, timedelta
+from random import Random
 
 import httpx
 import pytest
@@ -330,3 +331,51 @@ def test_strict_status_fails_on_anything_that_needs_attention(monkeypatch, capsy
     report = {"healthy": True, "attention": ["rejected_matches"]}
     monkeypatch.setattr(cli, "collection_status", lambda *_: report)
     assert (cli.main(["status"]), cli.main(["status", "--strict"])) == (0, 1)
+
+
+# --- Rehearsal ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("outage_hours", [0, 5])
+def test_three_unreliable_days_of_scheduled_runs(engine, ea, settings, clock, outage_hours):
+    """Every 30 minutes, up to 15 late, a tenth never started and a tenth failed by EA. Each
+    evening has twelve matches in a row, more than EA's window holds. Whatever is not stored
+    must be reported."""
+    random = Random(7)
+    start = datetime.fromtimestamp(BASE_TIME, UTC)
+    played = {}
+    for day in range(3):
+        for number in range(12):
+            minute = day * 1440 + 960 + number * 20
+            key = 1 + day * 12 + number
+            played[key] = match(key) | {"timestamp": BASE_TIME + minute * 60}
+    outage = (start + timedelta(hours=40), start + timedelta(hours=40 + outage_hours))
+
+    def finished():
+        return [m for m in played.values() if m["timestamp"] + 60 <= clock.now.timestamp()]
+
+    def window(_request):
+        return httpx.Response(200, json=finished()[:-11:-1])
+
+    def season(_request):
+        entry = {"clubId": settings.ea_club_id, "gamesPlayed": str(40 + len(finished()))}
+        return httpx.Response(200, json=[entry])
+
+    ea.responses[SEASON] = season
+    settings = settings.model_copy(update={"poll_interval_seconds": 1800})
+    for slot in range(3 * 48 + 4):
+        clock.now = start + timedelta(minutes=30 * slot + random.uniform(0, 15))
+        if random.random() < 0.1 or outage[0] <= clock.now < outage[1]:
+            continue
+        ea.responses[LEAGUE] = httpx.Response(503) if random.random() < 0.1 else window
+        fresh_process(engine, ea, settings, clock).run(unattended=True)
+
+    with Session(engine) as session:
+        stored = set(session.scalars(select(Match.ea_match_id)))
+    missing = {m["matchId"] for m in played.values()} - stored
+    report = collection_status(engine, settings, clock.now)
+    reported = sum(
+        loss["missing"] for loss in report["league_matches_counted_by_ea_but_not_stored"]
+    )
+    assert reported == len(missing)
+    assert bool(missing) == bool(outage_hours)
