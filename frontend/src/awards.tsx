@@ -40,7 +40,7 @@ export function BallonDor() {
       </section>
       <div className="band pale">
         <div className="wrap stack">
-          <Section title="How it will be judged" note="The principles are approved. The numbers behind them are not.">
+          <Section title="How it will be judged">
             <Points of={PRINCIPLES} />
           </Section>
           <Section title="Before the first standings">
