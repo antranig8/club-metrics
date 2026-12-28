@@ -238,6 +238,42 @@ def test_removing_a_match_can_also_move_the_role_norm():
     assert passing(rows)["estimate"] < 0.5
 
 
+def test_a_controller_who_plays_less_with_their_own_pro_shows():
+    """The likely controller has the largest surplus. A small difference is not a surplus."""
+    rows = []
+    for number in range(1, 5):
+        squad = {"1": row("P1", 10, surplus=40), "2": row("P2", 20), "3": row("P3", 20, surplus=1)}
+        rows += appearances(number, squad)
+    found = evidence.own_pro_opportunity(rows, CLUB_ID)
+    assert found == {"matches": 4, "ratio": 0.5, "without_one_match": [0.5, 0.5]}
+    nobody = [r for r in rows if r.player_id != "1"]
+    assert evidence.own_pro_opportunity(nobody, CLUB_ID)["matches"] == 0
+
+
+def test_possession_codes_are_compared_across_sides_and_can_be_unknown():
+    rows = []
+    for number, lost in enumerate((3, 6, 9), 1):
+        squads = match(
+            number,
+            players={"1": player("P1", match_event_aggregate_0=f"105:{lost},216:4,108:1")},
+        )
+        ours, theirs = squads["players"][CLUB_ID], squads["players"][OPPONENT_ID]
+        theirs.update(
+            {k: v | {"match_event_aggregate_0": f"108:{lost},105:1"} for k, v in ours.items()}
+        )
+        stored = Match(
+            ea_match_id=str(number), raw=squads, played_at=datetime(2026, 12, 1, tzinfo=UTC)
+        )
+        rows += [r for side in _sides(stored).values() for r in side]
+    found = evidence.possession_codes(rows)
+    assert found["lost_by_a_side_and_won_by_the_other"]["pairs"] == 6
+    assert found["lost_by_a_side_and_won_by_the_other"]["correlation"] > 0.8
+    assert evidence.possession_codes(rows[:1])["lost_and_failed_passes_by_a_player"] == {
+        "pairs": 1,
+        "correlation": None,
+    }
+
+
 def test_the_stored_report_repeats_and_names_nobody(collector, engine, settings):
     collector.run()
     first = json.dumps(evidence.report(engine, settings), default=str)
