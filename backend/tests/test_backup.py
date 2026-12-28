@@ -4,7 +4,10 @@ import json
 import os
 import shutil
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from secrets import token_hex
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -16,8 +19,9 @@ from app.db import backup, offsite
 from app.db.backup import BackupError, create_backup, restore_backup
 from app.db.offsite import check_copies, create_sealed_backup, new_identity, opened
 from app.db.roles import require_collector
+from app.db.session import make_engine
 from app.ea.client import EAClient
-from app.ingestion.collector import Collector
+from app.ingestion.collector import Collector, record_baseline
 from app.judging.classification import classify_club
 from app.judging.evidence import configured_club
 from conftest import ROOT, plain_url
@@ -396,3 +400,98 @@ def test_recovery_drill(source, databases, ea, settings, clock, tmp_path, key):
         assert client.get("/api/players/502").status_code == 404
         appearances = client.get("/api/players/501").json()["appearances"]
         assert appearances and all(a["appearance"]["held"] for a in appearances)
+
+
+def test_upgrade_drill(databases, ea, settings, clock, tmp_path, key):
+    """The hosted archive's way from 0003: an owner without superuser rights, a collector with
+    the old broad grants, a sealed copy that is restored first, and no row changed by any step."""
+
+    def migrate(engine, revision="head"):
+        config = Config(ROOT / "alembic.ini")
+        config.attributes["engine"] = engine
+        command.upgrade(config, revision)
+
+    def contents(engine):
+        with engine.connect() as connection:
+            tables = backup._fingerprints(connection)
+        return {name: table for name, table in tables.items() if name != "alembic_version"}
+
+    def cycle(engine, *matches):
+        ea.responses[LEAGUE] = list(matches)
+        clock.advance(5400)
+        result = collect(engine, ea, settings, clock)
+        classify_club(engine, configured_club(engine, settings), clock.now)
+        return result
+
+    admin = databases()
+    owner_role, old_role = (f"{name}_{uuid4().hex[:8]}" for name in ("owner", "collector"))
+    password = f"Aa1-{token_hex(16)}"
+    with admin.begin() as connection:
+        connection.exec_driver_sql(
+            f"create role {owner_role} login createrole nosuperuser password '{password}'"
+        )
+        connection.exec_driver_sql(
+            f'alter database "{admin.url.database}" owner to {owner_role};'
+            f"grant all on schema public to {owner_role}"
+        )
+    owner = make_engine(plain_url(admin.url.set(username=owner_role, password=password)))
+    writer = make_engine(plain_url(admin.url.set(username=old_role, password=password)))
+    try:
+        migrate(owner, "0003")
+        with owner.begin() as connection:
+            connection.exec_driver_sql(
+                f"create role {old_role} login noinherit password '{password}'"
+            )
+            connection.exec_driver_sql(
+                "grant select, insert, update on all tables in schema public to " + old_role
+            )
+            connection.exec_driver_sql(
+                "grant usage on all sequences in schema public to " + old_role
+            )
+        assert cycle(writer, match(2), match(1)).matches_inserted == 2
+        record_baseline(owner, settings, {"season": 1}, clock.now)
+        with owner.begin() as connection:  # Rows of the time when opponents were looked up.
+            connection.exec_driver_sql(
+                "insert into opponent_snapshots (club_match_id, observed_at, raw) "
+                "select min(id), now(), '{}' from club_matches"
+            )
+        assert cycle(writer, match(2, goals=(6, 2)), match(1)).matches_updated == 1
+        before = contents(owner)
+        for table in ("match_revisions", "opponent_snapshots", "match_classifications"):
+            assert before[table]["rows"], table
+
+        with login(owner, "backup") as reader:
+            report = create_sealed_backup(
+                reader, tmp_path / "copies", key[1], clock.now, tmp_path / "receipts"
+            )
+        restored = databases()
+        with opened(Path(report["written"]), key[0], report["sha256"]) as manifest:
+            assert restore_backup(restored, manifest)["schema_version"] == "0003"
+        for engine in (restored, owner):
+            assert contents(engine) == before
+            migrate(engine)
+            assert contents(engine) == before
+
+        with pytest.raises(PermissionError):
+            require_collector(writer)
+        script = (ROOT / "scripts/collector_role.sql").read_text(encoding="utf-8")
+        for _ in range(2):  # Repeating it changes nothing.
+            with owner.begin() as connection:
+                connection.exec_driver_sql(script.replace("clubmetrics_collector", old_role))
+            require_collector(writer)
+        assert contents(owner) == before
+        with pytest.raises(DBAPIError):
+            record_baseline(writer, settings, {"season": 2}, clock.now)
+        with login(owner, "reader") as reader:
+            require_reader(reader)
+        assert cycle(writer, match(3), match(2, goals=(6, 2)), match(1)).matches_inserted == 1
+        assert contents(owner)["opponent_snapshots"] == before["opponent_snapshots"]
+    finally:
+        for engine in (writer, owner):
+            engine.dispose()
+        with admin.begin() as connection:
+            for role in (old_role, owner_role):
+                if connection.scalar(text("select to_regrole(:r) is not null"), {"r": role}):
+                    connection.exec_driver_sql(f"reassign owned by {role} to current_user")
+                    connection.exec_driver_sql(f"drop owned by {role}")
+                    connection.exec_driver_sql(f"drop role {role}")
