@@ -30,8 +30,8 @@ needs a connection for the right lettering.
 | Player of the Month | `#player-of-the-month` | Claret and silver, one player or none each month |
 | Design system | `#design` | Colors, type, plates, shirts, missing-data states, what the data supports |
 
-[data.js](mockup/data.js) invents one season of 99 matches from a fixed seed. Every total is added
-up from those matches, so the pages agree with each other. [approved.js](mockup/approved.js)
+[data.js](mockup/data.js) invents one season of 99 matches from a fixed seed. Current season totals use
+those rows. Earlier seasons, standings and award choices are invented. [approved.js](mockup/approved.js)
 fetches the approved page into an isolated part of the document. A change to the approved file
 shows up here without copying it.
 
@@ -51,7 +51,7 @@ shows up here without copying it.
 - A pointed plate means a ranked person or a result. Charts sit on square panels.
 - Chart gold and chart blue always mean our club and the opponent, or first and second player.
 - Results and movement always carry a letter or an arrow as well as a color.
-- Every total says how many appearances it rests on. Counted, disputed and withheld rows look different.
+- Show the appearance coverage behind totals. Counted, disputed and withheld rows look different.
 - EA's rating appears per match, labelled as EA's. It is never averaged.
 
 The stadium and the silver pentagon were drawn in code for this project, in [art/](art/). No
@@ -78,9 +78,10 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 
 | Feature | Status | Why |
 |---|---|---|
-| Results, goals, form, latest matches, possible gaps | Supported | The application keeps league, playoff and friendly matches apart. The concept adds them together. |
+| Results, goals, form, latest matches, possible gaps | Supported | The application keeps league, playoff and friendly matches apart. The concept combines them for history only. |
 | Clean sheets for the club | Supported | Follows from stored scores. Not built. |
 | Season leaders | Waits for a decision | Player totals, [decision 3](../private-app.md#decisions-needed). |
+| Tackles won | Waits for data | No reliable cross-check. |
 | Award plates | Waits for a decision | [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. |
 | Who appears in the header | Waits for a decision | No rule for choosing people. Minutes are only the concept's choice. |
 
@@ -91,10 +92,11 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 | Score, opponent, date, competition | Supported | Results can be uncertain or missing. The concept always knows them. |
 | Month, competition and result filters | Supported | Not built in the application. |
 | Goals, assists, shots and passes for each player | Supported | EA's two sources can be compared. Whose actions they were is unverified. |
-| Minutes, EA's rating and man of the match | Supported | The last two rest on [decision 4](../private-app.md#decisions-needed). Never averaged. |
+| Recorded time | Supported | Where available. The mockup assumes known minutes. |
+| EA's rating and man of the match | Waits for a decision | Already displayed on synthetic data. Real use awaits [decision 4](../private-app.md#decisions-needed). Never average ratings or infer the award from them. |
 | Tackles and saves | Waits for data | Tackles have no working cross-check. The evidence on saves conflicts. |
 | Team numbers for both sides | Waits for data | Teammates controlled by the game have no rows, so sums of players miss their actions. |
-| AI teammate goals and goals not credited | Waits for data | A gap between the score and the players' goals has several possible causes. |
+| AI teammate goals and unattributed goals | Waits for data | A gap between the score and the players' goals has several possible causes. |
 | Line-up and "Played as" | Waits for data | EA gives a broad role, not a place on the pitch. |
 | Headline and written match report | Illustration only | Sentences made from invented numbers. No rules exist for what a report may claim. |
 | Opponent crests | Illustration only | Drawn for the concept. |
@@ -107,6 +109,7 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 | Share of appearances by broad role | Supported | The concept draws exact positions, which wait for data. |
 | Exact position, shirt number, separate in-game name | Waits for data | Need a squad list kept by the owner. |
 | Season totals, rates, monthly trend, squad comparison | Waits for a decision | Player totals, [decision 3](../private-app.md#decisions-needed). Tackles and saves also wait for data. |
+| Tackles, tackle success and saves | Waits for data | As on the match page. |
 | Award history | Waits for a decision | [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. |
 | Earlier seasons in the career table | Illustration only | Made by scaling this season. Collection began in December 2026. |
 
@@ -132,28 +135,35 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 
 | Feature | Status | Why |
 |---|---|---|
-| The chosen player, or no award | Waits for a decision | [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. Release date and how long a deferral stays open are undecided. |
-| Figures, comparison with other months | Waits for a decision | Player totals, [decision 3](../private-app.md#decisions-needed). The concept counts friendlies, which awards may not use. |
+| The chosen player, or no award | Waits for a decision | [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. Sharing, release date and the length of a deferral are open. |
+| Figures, comparison with other months | Waits for a decision | Player totals, [decision 3](../private-app.md#decisions-needed). Only league and playoff matches appear here. Figures do not determine merit. |
 | Tackles and saves | Waits for data | As on the match page. |
-| "Also considered" and the reason given | Illustration only | No rule says which contenders or reasons may be shown. |
+| "Also considered" and selection narrative | Illustration only | No rule says which contenders or reasons may be shown. |
 
 **Whole application**
 
 | Feature | Status | Why |
 |---|---|---|
-| Evidence marks | Supported | The application has more states than the three drawn here. |
+| Evidence marks | Supported | Real evidence has more states. Counted only marks inclusion in mock totals. |
 | Loading, empty and error states | Supported | Drawn as examples. The application has its own. |
 | Shot maps, heat maps, passing networks | Waits for data | EA does not supply them. Left out on purpose. |
 | Sign-in and hosted use | Waits for a decision | Not designed and not approved. |
 
-### Where the wording is ahead of the evidence
+### Reading the examples
 
-- **"Counted" means less than it says.** The mockup says both EA sources agree on every counted number.
-  That check exists for goals, assists, shots and passes only. Agreement never proves who did it.
-- **Totals and leaderboards could mislead.** Disputed rows affect some players far more than others,
-  which is why decision 3 currently recommends waiting.
-- **Award pages explain a choice with statistics.** The method has not been chosen, and volume alone
-  cannot raise merit. Do not copy those sentences or the figures under them.
+- **Counted** marks a fictional subset for action totals and rates. Appearance counts, minutes
+  and results include all appearances in scope. Only goals, assists, shots and passes have
+  tested internal checks. Agreement cannot verify personal credit. Tackles are named fields
+  without a reliable check and saves have conflicting evidence. Uneven coverage can distort
+  comparisons. Decision 3 recommends waiting.
+- **Player of the Month** uses league and playoff rows for the month, other months and the
+  shortlist. Archive pages include friendlies. Choices are scripted before the figures are
+  generated. Neither totals, per-90 projections nor attendance determine merit.
+- **Real awards** require reliable participation and attribution to the player's own pro,
+  actual time played, the [pilot exclusion and award windows](../judging-methodology.md#award-windows)
+  and all scoring and release gates. The mockup does not implement them. Annual standings
+  are cumulative examples independent of monthly prizes. March illustrates no award without
+  deciding a permanent closure rule.
 
 ### In the private application, but not drawn here
 

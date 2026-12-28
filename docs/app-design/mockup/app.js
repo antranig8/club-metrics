@@ -17,6 +17,7 @@ function route() {
 }
 function render() {
   const r = route(), fresh = r.h !== hash, main = $('main'), y = scrollY, focus = document.activeElement?.id;
+  if (fresh && r.h === 'player-of-the-month') S.potm = MONTHLY.length - 1;
   hash = r.h; hideTip();
   document.body.classList.toggle('potm', r.h === 'player-of-the-month');
   document.body.classList.toggle('approved', r.h === 'ballon-dor');

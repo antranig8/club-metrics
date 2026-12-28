@@ -151,7 +151,7 @@ function totals(id, keep = () => true) {
   return t;
 }
 const value = (key, t, per90) => {
-  const q = METRICS[key]; if (!t.counted) return null;
+  const q = METRICS[key]; if (!t.counted || (q.only && !q.only(P[t.id]))) return null;
   const v = q.of(t); return v === null || q.rate || !per90 ? v : v / t.min * 90;
 };
 const record = (list) => list.reduce((a, m) => { a[m.res]++; a.gf += m.gf; a.ga += m.ga; if (!m.ga) a.clean++; return a; }, { W: 0, D: 0, L: 0, gf: 0, ga: 0, clean: 0, n: list.length });
