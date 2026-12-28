@@ -226,8 +226,8 @@ class PlayerStatSnapshot(Base):
 
 
 class OpponentSnapshot(Base):
-    """An opponent's club totals soon after a match. EA only serves the current values, so
-    they cannot be recovered later. They may already reflect the match itself."""
+    """An opponent's club totals soon after a match, which may already reflect the match itself.
+    Nothing adds rows since 2026-12-28, because collection covers the intended club only."""
 
     __tablename__ = "opponent_snapshots"
 

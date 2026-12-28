@@ -17,7 +17,6 @@ from app.db.models import (
     RejectedMatch,
 )
 from app.ea.client import MATCH_TYPES, MAX_MATCHES
-from app.ingestion.collector import club_key
 from app.ingestion.continuity import interruptions, league_shortfalls
 
 STALE_AFTER_INTERVALS = 3
@@ -30,12 +29,12 @@ def collection_status(
     engine: Engine | Connection, settings: Settings, now: datetime
 ) -> dict[str, Any]:
     with Session(engine) as session:
-        runs = select(IngestionRun).where(IngestionRun.club_key == club_key(settings))
+        runs = select(IngestionRun).where(IngestionRun.club_key == settings.club_key)
         newest_first = runs.order_by(IngestionRun.id.desc())
         last_run = session.scalars(newest_first.limit(1)).first()
         synced = select(
             func.min(IngestionRun.finished_at), func.max(IngestionRun.finished_at)
-        ).where(IngestionRun.club_key == club_key(settings), IngestionRun.matches_synced)
+        ).where(IngestionRun.club_key == settings.club_key, IngestionRun.matches_synced)
         first_sync, last_sync = session.execute(synced).one()
         gap_runs = session.scalars(
             newest_first.where(func.jsonb_array_length(IngestionRun.suspected_gaps) > 0).limit(20)
@@ -111,7 +110,7 @@ def _continuity(
     session: Session, settings: Settings, club_id: int | None, now: datetime, max_age: timedelta
 ) -> dict[str, Any]:
     recent = (
-        IngestionRun.club_key == club_key(settings),
+        IngestionRun.club_key == settings.club_key,
         IngestionRun.matches_synced,
         IngestionRun.finished_at >= now - RECENT,
     )

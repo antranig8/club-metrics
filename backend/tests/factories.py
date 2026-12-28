@@ -147,6 +147,7 @@ class FakeEA:
             "club/playoffAchievements": [],
         }
         self.requests: list[str] = []
+        self.asked: list[dict[str, str]] = []  # Their parameters, including those of retries.
         self.transport = httpx.MockTransport(self._handle)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
@@ -154,6 +155,7 @@ class FakeEA:
         if endpoint == "clubs/matches":
             endpoint += ":" + request.url.params["matchType"]
         self.requests.append(endpoint)
+        self.asked.append(dict(request.url.params))
         response = self.responses[endpoint]
         if callable(response):
             response = response(request)

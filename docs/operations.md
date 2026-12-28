@@ -46,7 +46,7 @@ endpoints, and no term that names them. Other trackers using them prove nothing 
 A request to EA can be this short:
 
 > I run a private, non-commercial history of my own Pro Clubs team's matches. May I read my
-> club's results and opponent context from the endpoints behind your public Clubs page with
+> club's results and member totals from the endpoints behind your public Clubs page with
 > a fixed User-Agent every hour? A cycle typically needs 5 to 19 requests and could
 > make up to 57 attempts with retries. I would stop on request and follow any limits.
 
@@ -138,7 +138,8 @@ schedule's interval, because freshness and backoff are measured against it.
 
 | Situation | Response |
 |---|---|
-| `UNATTENDED_UNTIL` unset or past | Exits 3 without contacting EA. This also applies to `worker`. Use it to end a trial and to stop before EA changes the game edition. |
+| `UNATTENDED_UNTIL` unset or past, or `UNATTENDED_CLUB` is not the configured club | Exits 3 without contacting EA. This also applies to `worker`. Use it to end a trial and to stop before EA changes the game edition. |
+| EA's name for the club is not `EA_CLUB_NAME` | The run fails after that one request and stores nothing. After a real renaming, change the setting. |
 | Delivered twice, or two runs overlap | One collects, the other exits 0 |
 | EA refuses or rate limits | The pause applies to this club's collection, including backfill, doubling to an hour or longer if EA asks. Later runs exit 1 without contacting EA. Standalone search is independent. |
 | EA is slow | No request starts after `CYCLE_BUDGET_SECONDS`. The run is partial and the next one continues. |

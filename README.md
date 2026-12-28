@@ -48,7 +48,7 @@ uv run club-metrics backfill
 uv run club-metrics status
 ```
 
-Collection without a person starting it needs approval and `UNATTENDED_UNTIL`. See
+Collection without a person starting it needs approval, `UNATTENDED_UNTIL` and `UNATTENDED_CLUB`. See
 [operations](docs/operations.md). The optional worker container migrates on startup and uses
 the Compose database regardless of the host URL in `.env`. The named volume persists across
 restarts. The example credentials are for local development only.
@@ -117,12 +117,12 @@ Environment variables override `.env`. See [the example](.env.example) for all d
 | Variable | Default or meaning |
 |---|---|
 | `DATABASE_URL` | Required PostgreSQL URL. Accepts `postgres://`, `postgresql://` or `postgresql+psycopg://`. |
-| `EA_CLUB_ID` / `EA_CLUB_NAME` | Required numeric ID and optional name check. A mismatch only warns. |
+| `EA_CLUB_ID` / `EA_CLUB_NAME` | Required numeric ID and optional name check. Collection stops at a mismatch, before anything but the name is requested. |
 | `EA_PLATFORM` / `EA_GAME_EDITION` | `common-gen5` / `fc27`. Edition is a local label. |
 | `POLL_INTERVAL_SECONDS` | 300, minimum 60. EA responses can be cached. |
 | `AGGREGATE_INTERVAL_SECONDS` | 3600, minimum 300. Controls club verification, member totals and playoff history. |
 | `CYCLE_BUDGET_SECONDS` | 240. No request starts later than this into a cycle. |
-| `UNATTENDED_UNTIL` | Unset. `worker` and `collect --unattended` refuse to run unless this time, with an offset, is in the future. |
+| `UNATTENDED_UNTIL` / `UNATTENDED_CLUB` | Unset. `worker` and `collect --unattended` refuse to run unless this time, with an offset, is in the future and the approved club, as `edition/platform/ID`, is the configured one. |
 | `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. |
 | `RESTORE_DATABASE_URL` / `PG_BIN` | Empty target for `restore`, and the folder of PostgreSQL's client programs if not on the path. |
 | `APP_DATABASE_URL` / `APP_HOLD_AFTER` / `APP_HIDDEN_PLAYERS` | The application's [settings](docs/private-app.md#run-it). |

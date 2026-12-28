@@ -159,7 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     unattended = args.command == "worker" or (args.command == "collect" and args.unattended)
     if unattended and not settings.allows_unattended(now):
         print(
-            "unattended collection is not authorized: UNATTENDED_UNTIL is unset or has passed",
+            "unattended collection is not authorized: UNATTENDED_UNTIL is unset or has passed, "
+            f"or UNATTENDED_CLUB is not {settings.club_key}",
             file=sys.stderr,
         )
         return 3

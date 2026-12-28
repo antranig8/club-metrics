@@ -68,13 +68,24 @@ class Settings(DatabaseSettings):
     # Collection without a person starting it is refused unless this lies in the future. It
     # records the owner's approval, ends a trial and stops before EA moves to a new edition.
     unattended_until: AwareDatetime | None = None
+    # The club that approval covers, as edition/platform/ID. Anything else is refused before the
+    # first request, so a changed EA_CLUB_ID cannot carry the approval to another club.
+    unattended_club: str = ""
     # No request starts after this. Hosts stop a run without warning, commonly after 300 seconds.
     cycle_budget_seconds: int = Field(default=240, ge=60, le=900)
     # Requested after each successful unattended sync. The monitor alerts when it stops hearing.
     heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
 
+    @property
+    def club_key(self) -> str:
+        return f"{self.ea_game_edition}/{self.ea_platform}/{self.ea_club_id}"
+
     def allows_unattended(self, now: datetime) -> bool:
-        return self.unattended_until is not None and now < self.unattended_until
+        return (
+            self.unattended_until is not None
+            and now < self.unattended_until
+            and self.unattended_club == self.club_key
+        )
 
 
 SYNTHETIC = "synthetic"  # The edition of invented data, so real and invented records never mix.

@@ -14,7 +14,6 @@ from app.db.models import (
     ClubSnapshot,
     Match,
     MatchRevision,
-    OpponentSnapshot,
     Player,
     PlayerMatchStats,
     PlayerStatSnapshot,
@@ -335,34 +334,4 @@ def unresolved_rejections(session: Session, club_id: int) -> list[RejectedMatch]
                 RejectedMatch.resolved_at.is_(None),
             )
         )
-    )
-
-
-def opponents_to_observe(
-    session: Session, club_id: int, *, since: datetime, until: datetime, limit: int
-) -> list[tuple[int, str]]:
-    """Recent matches whose opponent has not been observed yet, newest first."""
-    rows = session.execute(
-        select(ClubMatch.id, ClubMatch.opponent_ea_club_id)
-        .join(Match, Match.id == ClubMatch.match_id)
-        .outerjoin(OpponentSnapshot, OpponentSnapshot.club_match_id == ClubMatch.id)
-        .where(
-            ClubMatch.club_id == club_id,
-            ClubMatch.opponent_ea_club_id.is_not(None),
-            Match.played_at.between(since, until),
-            OpponentSnapshot.id.is_(None),
-        )
-        .order_by(Match.played_at.desc())
-        .limit(limit)
-    )
-    return [(club_match_id, opponent_id) for club_match_id, opponent_id in rows]
-
-
-def store_opponent(
-    session: Session, club_match_id: int, raw: Any, skill_rating: int | None, now: datetime
-) -> None:
-    session.execute(
-        insert(OpponentSnapshot)
-        .values(club_match_id=club_match_id, observed_at=now, skill_rating=skill_rating, raw=raw)
-        .on_conflict_do_nothing(index_elements=["club_match_id"])
     )

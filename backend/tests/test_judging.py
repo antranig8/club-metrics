@@ -6,9 +6,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import app.main as cli
-import httpx
 import pytest
-from app.db.models import ClubSnapshot, MatchClassification, OpponentSnapshot
+from app.db.models import ClubMatch, ClubSnapshot, MatchClassification, OpponentSnapshot
 from app.ingestion.collector import record_baseline
 from app.judging.classification import category, classify_club, completion, current_classifications
 from app.judging.evidence import configured_club, evidence_report
@@ -165,48 +164,24 @@ def test_report_period_excludes_later_names_and_flags(collector, ea, engine, set
     assert report["players"][0]["possible_early_exits"] == 0
 
 
-def test_repeat_opponent_is_post_match_only_and_future_fixtures_are_skipped(
+def test_opponent_totals_kept_from_earlier_are_described_as_post_match(
     collector, ea, engine, settings, clock
 ):
     clock.now = datetime.fromtimestamp(match(2)["timestamp"], UTC)
-    ea.responses[LEAGUE].append(match(3))
-    ea.responses["clubs/overallStats"].append({"clubId": OPPONENT_ID, "skillRating": "1500"})
     collector.run()
-    assert ea.requests.count("clubs/overallStats") == 2
+    raw = {"clubId": OPPONENT_ID, "skillRating": "1500"}
+    with Session(engine) as session, session.begin():
+        for view in session.scalars(select(ClubMatch)):
+            session.add(
+                OpponentSnapshot(
+                    club_match_id=view.id, observed_at=clock.now, skill_rating=1500, raw=raw
+                )
+            )
     club = configured_club(engine, settings)
     classify_club(engine, club, NOW)
     report = evidence_report(engine, club, PROPOSAL)
     assert report["coverage"]["with_post_match_rating"] == 2
     assert all(m["opponent_strength"] is None for m in report["matches"])
-
-
-def test_opponents_are_observed_once_and_only_while_recent(collector, ea, engine, clock):
-    own = ea.responses["clubs/overallStats"]
-    broken = {"3001"}
-
-    def totals(request):
-        club_id = request.url.params["clubIds"]
-        if club_id in broken:
-            return httpx.Response(200, json=[])
-        return httpx.Response(200, json=[own[0] | {"clubId": club_id, "skillRating": "1234"}])
-
-    ea.responses["clubs/overallStats"] = totals
-    clock.now = datetime.fromtimestamp(match(2)["timestamp"], UTC) + timedelta(minutes=5)
-    old, unreadable = match(-40), match(1)
-    for section in ("clubs", "players", "aggregate"):
-        unreadable[section]["3001"] = unreadable[section].pop(OPPONENT_ID)
-    ea.responses[LEAGUE] = [match(2), unreadable, old]
-
-    result = collector.run()
-    assert result.status == "success"
-    assert result.endpoint_results["clubs/overallStats:opponents"]["fetched"] == 1
-    broken.clear()
-    collector.run()
-    requests = len(ea.requests)
-    collector.run()
-    assert ea.requests[requests:].count("clubs/overallStats") == 1  # Only its own totals.
-    with Session(engine) as session:
-        assert session.scalars(select(OpponentSnapshot.skill_rating)).all() == [1234, 1234]
 
 
 def test_evidence_report_counts_without_ranking(promoted, engine):

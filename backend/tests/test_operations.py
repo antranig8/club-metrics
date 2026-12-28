@@ -35,9 +35,15 @@ def runs(engine):
         return session.scalars(select(IngestionRun).order_by(IngestionRun.id)).all()
 
 
+def authorized(settings, until):
+    return settings.model_copy(
+        update={"unattended_until": until, "unattended_club": settings.club_key}
+    )
+
+
 def fresh_process(engine, ea, settings, clock, **options):
     if settings.unattended_until is None:
-        settings = settings.model_copy(update={"unattended_until": clock.now + timedelta(days=1)})
+        settings = authorized(settings, clock.now + timedelta(days=1))
     client = EAClient("common-gen5", transport=ea.transport, sleep=lambda _: None, **options)
     return Collector(engine, client, settings, clock=clock)
 
@@ -190,9 +196,15 @@ def test_authorization_ends_by_itself():
         database_url="postgresql://u@h/d",
         ea_club_id="1",
         unattended_until="2027-01-31T00:00:00Z",
+        unattended_club="fc27/common-gen5/1",
     )
     assert settings.allows_unattended(datetime(2027, 1, 30, tzinfo=UTC))
     assert not settings.allows_unattended(datetime(2027, 1, 31, tzinfo=UTC))
+    # The approval names one club in one edition on one platform.
+    now = datetime(2027, 1, 1, tzinfo=UTC)
+    for other in ({"ea_club_id": "2"}, {"ea_platform": "x"}, {"ea_game_edition": "fc28"}):
+        assert not settings.model_copy(update=other).allows_unattended(now)
+    assert not settings.model_copy(update={"unattended_club": ""}).allows_unattended(now)
     with pytest.raises(ValueError):  # Without an offset, the end would be ambiguous.
         Settings(
             _env_file=None,
@@ -387,7 +399,7 @@ def test_three_unreliable_days_of_scheduled_runs(engine, ea, settings, clock, ou
 
 
 def test_expiry_between_requests_stops_the_cycle(engine, ea, settings, clock):
-    settings = settings.model_copy(update={"unattended_until": clock.now + timedelta(seconds=1)})
+    settings = authorized(settings, clock.now + timedelta(seconds=1))
 
     def late(_):
         clock.advance(2)
