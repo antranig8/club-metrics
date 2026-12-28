@@ -10,11 +10,25 @@ const LINKS = [
   ["statistics", "What the numbers mean", "Numbers"],
 ] as const;
 
-function page(section: string, id: string | undefined, query: URLSearchParams) {
+/** Nothing if the address was cut off or mistyped, such as `#/players/%`. */
+function decoded(id: string | undefined): string | undefined | null {
+  try {
+    return id && decodeURIComponent(id);
+  } catch {
+    return null;
+  }
+}
+
+function page(section: string, id: string | undefined | null, query: URLSearchParams) {
+  if (id === null) return <Missing />;
   if (section === "") return <Overview />;
   if (section === "matches") return id ? <Match id={id} /> : <Matches query={query} />;
   if (section === "players") return id ? <Player id={id} query={query} /> : <Players />;
   if (section === "statistics") return <Statistics />;
+  return <Missing />;
+}
+
+function Missing() {
   return (
     <div className="wrap blank">
       <h1 tabIndex={-1}>There is no such page</h1>
@@ -34,7 +48,9 @@ export function App() {
       {(who) => (
         <>
           {who.synthetic && (
-            <p className="synthetic">Synthetic data. Every club, player and number is invented.</p>
+            <aside className="synthetic" aria-label="About this data">
+              Synthetic data. Every club, player and number is invented.
+            </aside>
           )}
           {who.role ? <Pages who={who} onSignOut={retry} /> : <SignIn onSignedIn={retry} />}
         </>
@@ -126,7 +142,7 @@ function Pages({ who, onSignOut }: { who: Schema["Session"]; onSignOut: () => vo
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
-        {page(section, id && decodeURIComponent(id), new URLSearchParams(query))}
+        {page(section, decoded(id), new URLSearchParams(query))}
       </main>
       <footer className="foot">
         <div className="wrap">Private archive. It describes and does not rate anyone. Numbers come from EA.</div>

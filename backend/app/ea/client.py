@@ -61,6 +61,10 @@ class EAInterruptedError(EAError):
     """The worker requested shutdown during a retry wait."""
 
 
+class EAScopeError(Exception):
+    """A request about another club. A programming error, so nothing records it and goes on."""
+
+
 class EABudgetError(EAError):
     """The cycle ran out of time. What is missing waits for the next one."""
 
@@ -83,6 +87,7 @@ class EAClient:
         self._deadline: float | None = None
         self._check: Callable[[], None] | None = None
         self._pause: Callable[[float | None], None] | None = None
+        self._club_id: str | None = None
         self._max_attempts = max_attempts
         self._base_delay = base_delay
         self._max_delay = max_delay
@@ -99,9 +104,11 @@ class EAClient:
         *,
         check: Callable[[], None] | None = None,
         pause: Callable[[float | None], None] | None = None,
+        club_id: str | None = None,
     ) -> None:
-        """Start no request later than this. Replaces any earlier budget."""
-        self._check, self._pause = check, pause
+        """Start no request later than this, or for a club other than `club_id`. Replaces any
+        earlier budget."""
+        self._check, self._pause, self._club_id = check, pause, club_id
         self._deadline = self._monotonic() + seconds
 
     def _seconds_left(self) -> float:
@@ -177,6 +184,9 @@ class EAClient:
     def _get(self, endpoint: str, **params: Any) -> Any:
         """GET and decode JSON, retrying transient failures with exponential backoff."""
         params = {"platform": self._platform, **params}
+        asked = {params[key] for key in ("clubId", "clubIds") if key in params}
+        if self._club_id and asked - {self._club_id}:
+            raise EAScopeError(f"{endpoint}: only the configured club may be requested")
         for attempt in range(1, self._max_attempts + 1):
             if self._check:
                 self._check()

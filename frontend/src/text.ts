@@ -31,7 +31,12 @@ export const EVIDENCE: Record<string, [label: string, meaning: string]> = {
 
 export const ATTENTION: Record<string, string> = {
   no_recent_sync: "No complete sync recently. Recent matches may be missing.",
+  incomplete_run: "The last update was incomplete.",
   refused_by_ea: "EA refused a request. Collection is paused.",
+  repeatedly_refused_by_ea: "EA refused several updates in a row.",
+  low_window_overlap: "Matches came close to dropping out of EA’s list before they were stored.",
+  classification_behind: "Some stored matches are not classified yet.",
+  authorization_ends_soon: "The approval for scheduled updates ends soon.",
   new_window_gap: "A recent window had no overlap. Matches may be missing.",
   new_league_shortfall: "EA’s counter suggests a recent league shortfall.",
   rejected_matches: "Some matches could not be read. They are kept and retried.",
