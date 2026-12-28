@@ -305,8 +305,8 @@ class Archive:
                 appearances=count,
                 first=first,
                 last=last,
-                # The member list has names only. A shared name says nothing about this person.
-                current_member=None if people.shared(player.ea_player_id) else active,
+                # The member list has names only, and a name can be shared or change hands.
+                current_member=None if people.unclear(player.ea_player_id) else active,
             )
             for player, active, count, first, last in rows
         }
