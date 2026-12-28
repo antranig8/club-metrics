@@ -129,7 +129,7 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 
 | Feature | Status | Why |
 |---|---|---|
-| The page, without standings | Supported | Built. It says why nobody is ranked, what was approved and what is missing. |
+| The page, without standings | Supported | Built. It shows the current squad on equal plates in alphabetical order, and says why nobody is ranked, what was approved and what is missing. |
 | Standings, movement, history | Waits for a decision | The look is approved. The placings are invented. [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. |
 | Share graphics | Waits for a decision | Sharing names outside the application needs its own decision. Export is not designed. |
 | A season from January to December | Illustration only | The start and cutoff of the annual window are open. |

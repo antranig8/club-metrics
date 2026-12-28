@@ -217,14 +217,23 @@ test("an ended session returns to the sign-in page", async () => {
   expect(await screen.findByLabelText("Your key")).toBeTruthy();
 });
 
-test("the Ballon d'Or page ranks and names nobody", async () => {
+test("the Ballon d'Or page shows the current squad and ranks nobody", async () => {
   const asked: string[] = [];
   const answer = fetch;
   vi.stubGlobal("fetch", (path: string) => (asked.push(path), answer(path)));
   answers["/api/overview"] = overview;
+  const person = { appearances: 9, first: at, last: at, current_member: true };
+  answers["/api/players"] = [
+    { ...person, id: "7", name: "Ada" },
+    { ...person, id: "8", name: "Bo", appearances: 40, current_member: null },
+    { ...person, id: "9", name: "Cy", current_member: false },
+  ] satisfies Schema["PlayerSummary"][];
   open("#/ballon-dor");
   expect(await screen.findByRole("heading", { name: "No standings yet" })).toBeTruthy();
   await screen.findByText("Playoff");
-  expect(asked).toEqual(["/api/session", "/api/overview"]);
+  expect(asked).toEqual(["/api/session", "/api/overview", "/api/players"]);
+  // The order given, a name and nothing else on each plate.
+  expect([...document.querySelectorAll(".person")].map((p) => p.textContent)).toEqual(["AdaAda", "BoBo"]);
+  expect(document.querySelector("ol")).toBeNull();
   expect(screen.queryByText(/Rank 1|winner/i)).toBeNull();
 });

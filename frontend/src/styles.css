@@ -225,7 +225,7 @@ section + section > .day { margin-top: 2.1rem; }
 .zones li:last-child { border: 0; }
 .zones b { display: block; font: 400 2.5rem/1.1 var(--serif); font-variation-settings: "opsz" 15; }
 
-/* Ballon d'Or. The ball leaves room for the standings, docs/awards-center. */
+/* Ballon d'Or, docs/awards-center. Plates are equal until there are standings. */
 .award {
   position: relative; overflow: clip; isolation: isolate;
   background:
@@ -238,7 +238,17 @@ section + section > .day { margin-top: 2.1rem; }
 .award h1 { font-size: 1.75rem; line-height: 1.15; }
 .award .big { font-size: 5.75rem; line-height: 1.12; }
 .award .wrap > p { color: #d5dce7; }
-.reason { --pt: 44px; --edge: linear-gradient(90deg, #ecd2a0, rgba(160, 185, 215, 0.3)); --fill: linear-gradient(90deg, #1e3c66, #11233f); margin-top: 2.25rem; padding: 3.25rem 2rem 3.25rem 4rem; }
+.award .rock { position: absolute; z-index: -1; width: 520px; bottom: -30px; left: max(-150px, calc(50% - 860px)); transform: scaleX(-1); mask-image: linear-gradient(180deg, #000 66%, transparent 96%); }
+.lineup { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; margin: 3rem 0 0 -268px; }
+.lineup h2 { font-size: 2.375rem; }
+.lineup p { margin-top: 0.4rem; color: #d5dce7; }
+.vert { align-self: start; writing-mode: vertical-rl; rotate: 180deg; margin-left: -14px; padding: 10px 0; font: 400 11rem/0.9 var(--serif); font-variation-settings: "opsz" 15; font-style: normal; letter-spacing: -0.01em; white-space: nowrap; }
+.plates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; margin-top: 2.25rem; }
+a.person { --pt: 44px; display: grid; grid-template-columns: 166px minmax(0, 1fr); gap: 1rem; align-items: center; height: 176px; padding-right: 1.5rem; }
+.person .cut { position: relative; align-self: end; height: 194px; margin-left: 12px; overflow: hidden; }
+.fit { container-type: inline-size; }
+.person .nm { font-size: min(1.75rem, var(--size)); overflow-wrap: anywhere; }
+.reason { --pt: 44px; --edge: linear-gradient(90deg, #ecd2a0, rgba(160, 185, 215, 0.3)); --fill: linear-gradient(90deg, #1e3c66, #11233f); margin-top: 2.25rem; padding: 2.25rem 2rem 2.4rem 4rem; }
 .reason h2 { font-size: 2.25rem; }
 .reason p { max-width: 38rem; margin-top: 0.9rem; font-size: 1.0625rem; color: #d5dce7; }
 .points { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.5rem 2.5rem; }
@@ -275,6 +285,12 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
   .fixture .kind { display: none; }
   .award .ball { width: 340px; top: -140px; left: -182px; }
   .award .wrap { padding-left: 180px; }
+  .award .rock { width: 330px; }
+  .lineup { grid-template-columns: 120px minmax(0, 1fr); margin-left: -148px; }
+  .vert { font-size: 7rem; }
+  .plates { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  a.person { grid-template-columns: 160px minmax(0, 1fr); height: 136px; }
+  .person .cut { height: 154px; }
 }
 /* The full menu no longer fits, so the tabs take over. */
 @media (max-width: 900px) {
@@ -328,6 +344,14 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
   .award .wrap { padding: 150px 1rem 180px; }
   .award h1 { font-size: 1.4375rem; }
   .award .big { font-size: 3.375rem; }
+  .award .rock { width: 150px; left: -74px; bottom: 0; }
+  .lineup { grid-template-columns: 50px minmax(0, 1fr); gap: 10px; margin: 2.25rem 0 0; }
+  .lineup h2 { font-size: 1.75rem; }
+  .vert { margin-left: -4px; font-size: 4.125rem; }
+  .plates { gap: 18px; margin-top: 1.5rem; }
+  a.person { --pt: 26px; grid-template-columns: 94px minmax(0, 1fr); gap: 0.6rem; height: 92px; padding-right: 1rem; }
+  .person .cut { height: 104px; margin-left: 10px; }
+  .person .nm { font-size: clamp(0.8125rem, var(--size), 1.25rem); }
   .reason { --pt: 26px; padding: 1.75rem 1rem 1.9rem 2.4rem; }
   .reason h2 { font-size: 1.75rem; }
   a.gold { --pt: 26px; padding: 1.4rem 1rem 1.5rem 2.4rem; }
