@@ -18,10 +18,10 @@ from dataclasses import dataclass
 from math import fsum, hypot, inf, sqrt
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 NOTICE = "Synthetic experiment. No rule or number is approved. It names no award winner."
-METHOD_VERSION = "synthetic-3c-v4"
+METHOD_VERSION = "synthetic-3c-v5"
 
 # Real identifiers never look like this, so real evidence is refused without an adapter.
 Synthetic = Annotated[str, Field(pattern=r"^synthetic-.+")]
@@ -195,7 +195,22 @@ class Appearance(_Model):
         return self.importance if self.recorded_before_kickoff else None
 
 
+class _Declaration(_Model):
+    """What the caller vouches for. It is part of the input and of its fingerprint."""
+
+    window: Annotated[str, Field(min_length=1)]
+    complete: StrictBool  # Text such as "false" would otherwise count as a yes.
+
+
 # Results.
+
+
+@dataclass(frozen=True)
+class Exposure:
+    """Least and most that one role may make up of someone's window, however gaps are filled."""
+
+    share: tuple[float, float]  # Of the average.
+    credit: tuple[float, float]  # Of the performance.
 
 
 # Decision 15. Provisional has readable merit and too little behind it. The last has no merit.
@@ -223,6 +238,8 @@ class Assessment:
     sessions: int
     equivalent_matches: float
     by_role: dict[str, tuple[float, float]]  # Share of the time read, and of the performance.
+    exposure: dict[str, Exposure]  # Every role played or possibly played, read or not.
+    unread_roles: tuple[str, ...]  # Played, and nothing in them can be read. Coverage may hide it.
     states: dict[str, int]  # Readings by state, with true zeros counted separately.
     gaps: dict[str, int]
     roles: dict[str, int]
@@ -257,6 +274,7 @@ class Decision(Verdict):
     """The primary verdict after every alternative had its chance to weaken it."""
 
     window: str
+    complete: bool  # As declared. Nobody here has checked it.
     on_performance_alone: tuple[str, ...]  # Who would lead without any secondary influence.
     unmeasured: dict[str, float]  # Named beside every result (decision 2).
     alternatives: dict[str, Verdict]
@@ -286,14 +304,16 @@ def resolve(
     Callers retain source revisions, admission records and settings for reproduction.
     This experiment has no club, calendar, category, control or real-match input path.
     """
+    declared = _Declaration(window=window, complete=complete)
     # Copies, constructed instances and edits inside frozen dictionaries bypass validation.
     rules = Rules.model_validate(rules)
     alternatives = tuple(Rules.model_validate(v) for v in alternatives)
     current, superseded = _current(Appearance.model_validate(a) for a in evidence)
-    verdict, others, players = judge(current, rules, alternatives, complete=complete)
+    verdict, others, players = judge(current, rules, alternatives, complete=declared.complete)
     return Decision(
         **vars(verdict),
-        window=window,
+        window=declared.window,
+        complete=declared.complete,
         on_performance_alone=_highest(
             {p: a.parts["performance"] for p, a in players.items() if a.merit is not None}
         ),
@@ -302,7 +322,9 @@ def resolve(
         players=players,
         superseded=superseded,
         rules_fingerprint=_fingerprint([rules, *alternatives]),
-        input_fingerprint=_fingerprint(sorted(current, key=lambda a: (a.player, a.match))),
+        input_fingerprint=_fingerprint(
+            [declared, *sorted(current, key=lambda a: (a.player, a.match))]
+        ),
     )
 
 
@@ -505,6 +527,13 @@ def _merit(
     return fsum(parts.values()), parts
 
 
+def _contexts(rules: Rules) -> tuple[bool, ...]:
+    """Whether merit can follow the plain average, or also the one weighted by stakes. Limits
+    decide which, person by person, so errors are taken for both and the larger one counts."""
+    weighted = rules.decisive_weight > 1 and rules.context_limit and rules.shared_limit
+    return (False, True) if weighted else (False,)
+
+
 def _extreme_mean(results: list[_Result], rules: Rules, pick, *, context: bool) -> float:
     """Bound a mean over unknown time and stakes, allowing each lost duration to vary.
 
@@ -588,15 +617,27 @@ def _range(window: list[Appearance], rules: Rules) -> tuple[float, float]:
 
 
 def _error(window: list[Appearance], rules: Rules) -> float:
-    """Of the average, as a record of what was done. How much form varied is no error."""
-    known = fsum(a.share or 0.0 for a in window)
-    if not known:
-        return inf
-    sessions = defaultdict(float)
-    for a in window:
-        sessions[a.session] += a.share or 1.0
-    own = rules.match_error**2 * fsum(sessions.values())
-    return sqrt(own + rules.session_error**2 * fsum(t * t for t in sessions.values())) / known
+    """Of the average, as a record of what was done. How much form varied is no error.
+
+    What is unknown weighs its most in the errors and its least in the total: lost time, and
+    stakes nobody recorded before kickoff.
+    """
+    found = []
+    for context in _contexts(rules):
+        own = known = 0.0
+        sessions = defaultdict(float)
+        for a in window:
+            r = _Result(a, 0.0, a.share or 1.0)
+            most = r.weight(rules, 1.0) if context else r.time
+            own += most**2 / r.time
+            sessions[a.session] += most
+            if a.share is not None:
+                known += r.weight(rules) if context else r.time
+        if not known:
+            return inf
+        shared = fsum(t * t for t in sessions.values())
+        found.append(sqrt(rules.match_error**2 * own + rules.session_error**2 * shared) / known)
+    return max(found)
 
 
 def _information(results: list[_Result], rules: Rules) -> float:
@@ -646,6 +687,37 @@ def _by_role(results: list[_Result]) -> dict[str, tuple[float, float]]:
     return dict(found)
 
 
+def _exposure(
+    window: list[Appearance], results: list[_Result], rules: Rules
+) -> dict[str, Exposure]:
+    """How much may rest on each role's reference. A lost match still counts in its role, and
+    one in an unknown role may count in any. Losing evidence can only widen this."""
+    names = {a.role for a in window}
+    if None in names:
+        names = (names | rules.roles.keys()) - {None}
+    usual = {r.source.match: r.value for r in results}
+
+    def reach(name: str, gap: float, pick, credit: bool) -> float:
+        parts = []
+        for a in window:
+            value = _bound(a, rules, gap, pick)
+            if value is None:
+                continue
+            value = pick(value, usual.get(a.match, value)) if credit else 1.0
+            if a.role != name:
+                value = pick(0.0, value) if a.role is None else 0.0
+            parts.append(_Result(a, value, a.share or 1.0))
+        if not parts:
+            return 0.0
+        return pick(_extreme_mean(parts, rules, pick, context=c) for c in _contexts(rules))
+
+    ends = ((rules.gap_low, min), (rules.gap_high, max))
+    return {
+        name: Exposure(*(tuple(reach(name, *end, credit) for end in ends) for credit in (0, 1)))
+        for name in sorted(names)
+    }
+
+
 def _assess(windows: dict[str, list[Appearance]], rules: Rules) -> dict[str, Assessment]:
     players = {}
     for player, window in sorted(windows.items()):
@@ -684,6 +756,10 @@ def _assess(windows: dict[str, list[Appearance]], rules: Rules) -> dict[str, Ass
             sessions=len({a.session for a in window}),
             equivalent_matches=fsum(r.time for r in results),
             by_role=_by_role(results),
+            exposure=_exposure(window, results, rules),
+            unread_roles=tuple(
+                sorted({a.role for a in window if a.role} - {r.source.role for r in results})
+            ),
             **_describe(window, rules),
         )
     return players
@@ -742,18 +818,22 @@ def _highest(merits: Mapping[str, float]) -> tuple[str, ...]:
     return tuple(sorted(p for p, m in merits.items() if m == top))
 
 
+def _apart(one: tuple[float, float], other: tuple[float, float]) -> float:
+    return max(one[1] - other[0], other[1] - one[0])
+
+
 def _reference_error(a: Assessment, b: Assessment, rules: Rules) -> float:
     """From the references, which rest on other people in each role, so they err independently.
-    A wrong one cancels between people in the same role."""
-    parts = []
-    if not b.by_role:  # Someone unread may have played any role.
-        parts.append(max(inf if r.error is None else r.error for r in rules.roles.values()))
-    for name in sorted(a.by_role.keys() | b.by_role.keys()):
-        (share, credit), (other, theirs) = (x.by_role.get(name, (0.0, 0.0)) for x in (a, b))
-        role = rules.roles[name]
-        if abs(share - other) > 1e-9:
-            parts.append(inf if role.error is None else (share - other) * role.error)
-        parts.append((credit - theirs) * role.spread_error)
+    A wrong one cancels between people in the same role. Where gaps leave open how much someone
+    played a role, the two are as far apart as the gaps allow."""
+    parts, none = [], Exposure((0.0, 0.0), (0.0, 0.0))
+    for name in sorted(a.exposure.keys() | b.exposure.keys()):
+        one, other = (x.exposure.get(name, none) for x in (a, b))
+        role, share = rules.roles.get(name), _apart(one.share, other.share)
+        if share > 1e-9:
+            parts.append(inf if role is None or role.error is None else share * role.error)
+        if role:
+            parts.append(_apart(one.credit, other.credit) * role.spread_error)
     return hypot(*parts)
 
 
@@ -793,7 +873,9 @@ def _verdict(players: Mapping[str, Assessment], rules: Rules, complete: bool) ->
     if any(lead.worst <= 0 for lead in leads.values()):
         return end("undetermined", "gaps or unmeasured work could change the leader")
     if any(lead.needed == inf for lead in leads.values()):
-        return end("undetermined", "a role has no independent reference")
+        return end(
+            "undetermined", "a role someone played, or may have, has no independent reference"
+        )
     if own.standing != "qualified":
         return end("provisional", f"the leader has {' and '.join(own.shortfalls)}")
     if any(lead.worst <= lead.needed for lead in leads.values()):

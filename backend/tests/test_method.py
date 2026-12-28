@@ -842,6 +842,152 @@ def test_a_known_loss_hides_no_more_than_the_range_allows():
             assert found.coverage <= full.coverage
 
 
+# Counterexamples from the re-review of version 4.
+
+
+def level(player: int, n: int, by: float, role: str = "forward", **changes) -> Appearance:
+    """One full match at exactly `by` spreads above the role, in sessions of four."""
+    weights = experiments.WEIGHTS[role]
+    readings = {
+        name: Reading(state="measured", value=10 + 5 * experiments.composite(weights) * by)
+        for name, w in zip(experiments.DOMAINS, weights, strict=True)
+        if w
+    }
+    found = experiments.appearance(player, n, role, 1.0, 4, readings)
+    return found.model_copy(update=changes)
+
+
+def referenced(**errors) -> Rules:
+    known = experiments.outside(10) | errors
+    return experiments.rules(roles=experiments.roles(error=known))
+
+
+def lose(evidence, role: str, /, **changes) -> list[Appearance]:
+    return [a.model_copy(update=LOST | changes) if a.role == role else a for a in evidence]
+
+
+@pytest.mark.parametrize("forgotten", [{}, {"role": None}])
+def test_rereview_1_losing_a_rivals_second_role_keeps_its_uncertainty(forgotten):
+    evidence = [level(0, n, 1.51) for n in range(24)] + [
+        level(1, n, 0) if n < 18 else level(1, n, 2.95, "goalkeeper") for n in range(24)
+    ]
+    whole = resolve(evidence, referenced())
+    left = resolve(lose(evidence, "goalkeeper", **forgotten), referenced())
+    before, after = (d.leads["synthetic-1"] for d in (whole, left))
+    assert (round(before.worst, 4), round(before.needed, 4)) == (0.6725, 0.6913)  # As reviewed.
+    assert round(after.worst, 4) == 0.56 and after.needed > before.needed
+    assert whole.outcome == left.outcome == "provisional"
+    rival = left.players["synthetic-1"]
+    assert rival.by_role.keys() == {"forward"} and rival.exposure["goalkeeper"].share[1] >= 0.25
+    assert rival.unread_roles == (() if forgotten else ("goalkeeper",))
+
+
+@pytest.mark.parametrize("forgotten", [{}, {"role": None}])
+def test_rereview_1_a_lost_role_without_a_reference_still_defers(forgotten):
+    evidence = [
+        level(0, n, 1.5) if n < 20 else level(0, n, 0.2, "goalkeeper") for n in range(24)
+    ] + [level(1, n, 0) for n in range(24)]
+    chosen = referenced(goalkeeper=None)
+    for found in (evidence, lose(evidence, "goalkeeper", **forgotten)):
+        decision = resolve(found, chosen)
+        assert decision.outcome == "undetermined"
+        assert "no independent reference" in decision.reason
+
+
+def test_rereview_1_losses_in_one_shared_role_still_cancel_its_reference():
+    """Everyone played forward, so a wrong expectation moves all of them alike."""
+    evidence = [level(p, n, 1.5 - 1.5 * p) for p in (0, 1) for n in range(24)]
+    lost = [
+        a.model_copy(update=LOST) if a.player[-1] == "1" and a.order < 2 else a for a in evidence
+    ]
+    decision = resolve(lost, referenced(forward=None))
+    assert decision.outcome == "confirmed"
+    assert decision.players["synthetic-1"].exposure["forward"].share == (1.0, 1.0)
+
+
+def test_rereview_1_mixed_roles_losses_and_stakes_never_create_a_confirmation():
+    """Whole known matches, with the role kept or forgotten, for one person or everyone."""
+    rng, confirmed = random.Random(12), 0
+    errors = {"forward": 0.1, "midfielder": 0.2, "defender": 0.3, "goalkeeper": 0.6}
+    chosen = experiments.rules(
+        margin=0.4, roles=experiments.roles(error=errors, spread_error=0.1), least_coverage=0.5
+    )
+    for _ in range(60):
+        stakes = [rng.choice([0.0, 0.0, 1.0]) for _ in range(16)]
+        evidence = []
+        for p, by in enumerate((rng.uniform(0.8, 2), 0.0, -0.5)):
+            usual, other = rng.sample(list(errors), 2)
+            evidence += [
+                level(p, n, by + rng.gauss(0, 0.8), role, importance=stakes[n])
+                for n in range(16)
+                for role in [other if rng.random() < 0.3 else usual]
+            ]
+        whole = resolve(evidence, chosen)
+        for player in ("synthetic-0", "synthetic-1", None):
+            gone = set(rng.sample(range(16), rng.choice([1, 2, 4])))
+            for forgotten in ({}, {"role": None}, {"importance": None}):
+                kept = [
+                    a.model_copy(update=forgotten) if a.share is None else a
+                    for a in without(evidence, player, gone)
+                ]
+                left = resolve(kept, chosen)
+                for rival, lead in left.leads.items():
+                    if left.leaders == whole.leaders:
+                        assert lead.needed >= whole.leads[rival].needed - 1e-9
+                if left.outcome == "confirmed":
+                    confirmed += 1
+                    assert (whole.outcome, whole.leaders) == ("confirmed", left.leaders)
+    assert confirmed > 20  # Otherwise this shows nothing.
+
+
+def test_rereview_2_the_margin_weighs_matches_as_merit_does():
+    """One decisive session counts for more, so an error shared by it reaches further."""
+
+    def pair(**first):
+        return [
+            level(p, n, 0.577 * (p == 0), **(first if n < 4 else {}))
+            for p in (0, 1)
+            for n in range(24)
+        ]
+
+    plain, decisive, unknown = (
+        resolve(pair(**first), experiments.rules())
+        for first in ({}, {"importance": 1.0}, {"importance": None})
+    )
+    needed = [round(d.leads["synthetic-1"].needed, 5) for d in (plain, decisive)]
+    assert needed == [0.47487, 0.48184]  # As in the review.
+    assert [plain.outcome, decisive.outcome] == ["confirmed", "provisional"]
+    assert unknown.leads["synthetic-1"].needed >= decisive.leads["synthetic-1"].needed
+    # Merit that cannot follow the stakes keeps the plain margin.
+    level_ = resolve(pair(importance=1.0), experiments.rules(context_limit=0))
+    assert round(level_.leads["synthetic-1"].needed, 5) == 0.47487
+
+
+def test_rereview_3_completeness_and_window_are_declared_and_kept():
+    yes, no = (resolve(CLEAR, rules(), complete=c) for c in (True, False))
+    assert (yes.outcome, yes.complete) == ("confirmed", True)
+    assert (no.outcome, no.complete) == ("undetermined", False)
+    other = resolve(CLEAR, rules(), window="February")
+    assert len({d.input_fingerprint for d in (yes, no, other)}) == 3
+    for wrong in ("false", "true", 0, 1, None):
+        with pytest.raises(ValueError, match="complete"):
+            resolve(CLEAR, rules(), complete=wrong)
+    for wrong in ("", None):
+        with pytest.raises(ValueError, match="window"):
+            resolve(CLEAR, rules(), window=wrong)
+
+
+def test_rereview_3_the_reference_experiment_counts_the_methods_own_verdict(monkeypatch):
+    monkeypatch.setattr(experiments, "RUNS", 4)
+    verdict = method.Verdict("confirmed", ("synthetic-9",), "", {})
+    monkeypatch.setattr(method, "judge", lambda *_: (verdict, {}, {}))
+    _, _, rows = experiments.references()
+    for i in (0, 1, 2, 3):
+        _, _, *others, keeper, equals, anyone, _ = rows[i]()
+        assert others == ["0.0%, 0.0%"] * 3 and keeper == equals == "100.0%, 100.0%"
+        assert anyone == 1
+
+
 # The experiments in scripts/synthetic_method.py.
 
 

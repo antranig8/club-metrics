@@ -827,10 +827,9 @@ def references() -> Experiment:
                         shift[p] = style - method.benchmark(sources + rest)[0]
             if kind == "known":
                 shift, error = {r: (0.0, 0.0) for r in ROLES}, dict.fromkeys(ROLES, 0.0)
-            merits = {p: shown[p] + shift.get(p, shift[SQUAD[p]][0]) for p in range(10)}
-            leader = max(merits, key=merits.get)
             if kind == "left out":  # One standard per person cannot be stated as one per role.
-                return leader, window, "not built"
+                merits = {p: shown[p] + shift[p] for p in range(10)}
+                return max(merits, key=merits.get), window, "not built"
             moved = [
                 a.model_copy(
                     update={
@@ -847,23 +846,26 @@ def references() -> Experiment:
                 for a in window.played
             ]
             verdict, _, _ = method.judge(moved, rules(roles=roles(error=error)))
+            leader = number(verdict.leaders[0]) if len(verdict.leaders) == 1 else None
             return leader, window, verdict.outcome
 
-        stars, confirmed, wrong = [], 0, 0
+        def cell(player, found):
+            """How often they lead and are confirmed, both by the method's own verdict."""
+            leads = [outcome for leader, _, outcome in found if leader == player]
+            if kind == "left out":
+                return pct(len(leads) / len(found))
+            return f"{pct(len(leads) / len(found))}, {pct(leads.count('confirmed') / len(found))}"
+
+        stars, awards, seeds = [], [], range(HELD_OUT, HELD_OUT + RUNS // 2)
         for role in ROLES:
-            hits = 0
-            for seed in range(HELD_OUT, HELD_OUT + RUNS // 2):
-                leader, window, outcome = judged(role, seed)
-                hits += leader == SQUAD.index(role)
-                confirmed += outcome == "confirmed"
-                wrong += outcome == "confirmed" and window.truth[leader] < max(window.truth)
-            stars.append(hits / (RUNS // 2))
-        keeper = sum(
-            judged(None, seed)[0] == 9 for seed in range(HELD_OUT, HELD_OUT + RUNS // 2)
-        ) / (RUNS // 2)
+            found = [judged(role, seed) for seed in seeds]
+            stars.append(cell(SQUAD.index(role), found))
+            awards += [(p, w.truth) for p, w, outcome in found if outcome == "confirmed"]
+        keeper = cell(9, [judged(None, seed) for seed in seeds])
         rest = ["not built"] * 2
         if kind != "left out":
-            rest = [confirmed / (4 * (RUNS // 2)), interval(wrong, confirmed)]
+            wrong = sum(truth[p] < max(truth) for p, truth in awards)
+            rest = [len(awards) / (4 * len(seeds)), interval(wrong, len(awards))]
         return [name, str(matches) if kind != "known" else "", *stars, keeper, *rest]
 
     return (
@@ -871,9 +873,9 @@ def references() -> Experiment:
         [
             "Who sets the standard of a role",
             "Outside matches",
-            *(f"{role.capitalize()} leads" for role in ROLES),
-            "Ten equals: the only keeper leads (fair 10%)",
-            "Confirmed",
+            *(f"{role.capitalize()} leads, confirmed" for role in ROLES),
+            "Ten equals: the only keeper leads (fair 10%), confirmed",
+            "Anyone confirmed beside a standout",
             "Wrong",
         ],
         [
