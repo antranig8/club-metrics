@@ -216,3 +216,15 @@ test("an ended session returns to the sign-in page", async () => {
   open("");
   expect(await screen.findByLabelText("Your key")).toBeTruthy();
 });
+
+test("the Ballon d'Or page ranks and names nobody", async () => {
+  const asked: string[] = [];
+  const answer = fetch;
+  vi.stubGlobal("fetch", (path: string) => (asked.push(path), answer(path)));
+  answers["/api/overview"] = overview;
+  open("#/ballon-dor");
+  expect(await screen.findByRole("heading", { name: "No standings yet" })).toBeTruthy();
+  await screen.findByText("Playoff");
+  expect(asked).toEqual(["/api/session", "/api/overview"]);
+  expect(screen.queryByText(/Rank 1|winner/i)).toBeNull();
+});

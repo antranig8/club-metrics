@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { SIGNED_OUT, type Schema, signIn, signOut, useApi } from "./api";
+import { BallonDor } from "./awards";
 import { Match, Matches, Overview, Player, Players, Statistics } from "./pages";
 import { Load } from "./parts";
 
@@ -7,6 +8,7 @@ const LINKS = [
   ["", "Club", "Club"],
   ["matches", "Matches", "Matches"],
   ["players", "Players", "Players"],
+  ["ballon-dor", "Ballon d’Or", "Ballon d’Or"],
   ["statistics", "What the numbers mean", "Numbers"],
 ] as const;
 
@@ -14,6 +16,7 @@ function page(section: string, id: string | undefined, query: URLSearchParams) {
   if (section === "") return <Overview />;
   if (section === "matches") return id ? <Match id={id} /> : <Matches query={query} />;
   if (section === "players") return id ? <Player id={id} query={query} /> : <Players />;
+  if (section === "ballon-dor") return <BallonDor />;
   if (section === "statistics") return <Statistics />;
   return (
     <div className="wrap blank">

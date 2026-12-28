@@ -114,6 +114,8 @@ a.latest { --pt: 44px; display: grid; align-content: center; padding: 1.625rem 1
 .latest .score { font-size: 4.625rem; line-height: 1.25; }
 .latest h2 { margin-top: 0.25rem; }
 
+a.gold { --pt: 44px; --edge: linear-gradient(100deg, #fffaf0, #b98d4c 60%, #fff0cf); --fill: linear-gradient(95deg, #fff6df 0%, #ecd2a0 38%, #c99d5a 78%, #dcb878 100%); padding: 1.625rem 1.625rem 1.75rem 4rem; color: #0b1830; }
+
 /* Shirts carry a name. Number and position stay visibly blank until someone supplies them. */
 .shirt { position: relative; display: block; aspect-ratio: 1; container-type: inline-size; filter: drop-shadow(0 6px 10px rgba(3, 10, 24, 0.45)); }
 .shirt img { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -222,6 +224,26 @@ section + section > .day { margin-top: 2.1rem; }
 .zones li:last-child { border: 0; }
 .zones b { display: block; font: 400 2.5rem/1.1 var(--serif); font-variation-settings: "opsz" 15; }
 
+/* Ballon d'Or. The ball leaves room for the standings, docs/awards-center. */
+.award {
+  position: relative; overflow: clip; isolation: isolate;
+  background:
+    linear-gradient(var(--line), var(--line)) 82% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 46% / 100% 1px no-repeat,
+    linear-gradient(0deg, #f1f1ee 0, #92a8bd 90px, #2b4d78 190px, #14294a 340px, #0a162b 100%);
+}
+.award .ball { position: absolute; z-index: -1; width: 570px; top: -225px; left: max(-290px, calc(50% - 930px)); }
+.award .wrap { padding: 2.75rem 2rem 250px 300px; }
+.award h1 { font-size: 1.75rem; line-height: 1.15; }
+.award .big { font-size: 5.75rem; line-height: 1.12; }
+.award .wrap > p { color: #d5dce7; }
+.reason { --pt: 44px; --edge: linear-gradient(90deg, #ecd2a0, rgba(160, 185, 215, 0.3)); --fill: linear-gradient(90deg, #1e3c66, #11233f); margin-top: 2.25rem; padding: 3.25rem 2rem 3.25rem 4rem; }
+.reason h2 { font-size: 2.25rem; }
+.reason p { max-width: 38rem; margin-top: 0.9rem; font-size: 1.0625rem; color: #d5dce7; }
+.points { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.5rem 2.5rem; }
+.points li { padding-top: 0.9rem; border-top: 1px solid var(--line); }
+.points p { margin-top: 0.3rem; color: var(--soft); }
+
 /* Notices, loading, sign-in */
 .notice { padding: 1rem 1.25rem; border-left: 3px solid var(--gold-3); background: rgba(201, 157, 90, 0.12); }
 .notice > * + * { margin-top: 0.4rem; }
@@ -250,6 +272,8 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
   .ident h1 { font-size: 3.5rem; }
   .fixture { grid-template-columns: 7rem minmax(0, 1.2fr) 5.25rem 2.1rem minmax(0, 1.3fr); }
   .fixture .kind { display: none; }
+  .award .ball { width: 340px; top: -140px; left: -182px; }
+  .award .wrap { padding-left: 180px; }
 }
 @media (max-width: 680px) {
   body { padding-bottom: 66px; }
@@ -295,5 +319,12 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
   .ident .shirt { width: 62%; margin: 0 auto -0.5rem; }
   .ident h1 { font-size: 2.5rem; }
   .zones b { font-size: 1.5rem; }
+  .award .ball { width: 250px; top: -118px; left: -128px; }
+  .award .wrap { padding: 150px 1rem 180px; }
+  .award h1 { font-size: 1.4375rem; }
+  .award .big { font-size: 3.375rem; }
+  .reason { --pt: 26px; padding: 1.75rem 1rem 1.9rem 2.4rem; }
+  .reason h2 { font-size: 1.75rem; }
+  a.gold { --pt: 26px; padding: 1.4rem 1rem 1.5rem 2.4rem; }
   .zones li { font-size: 0.8125rem; }
 }

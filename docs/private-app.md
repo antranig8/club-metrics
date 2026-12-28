@@ -6,6 +6,7 @@ own use. Sharing it is not approved.
 
 | Shows | Never shows |
 |---|---|
+| What the Ballon d'Or is, its approved principles and why there are no standings yet | An order, a contender or a hint of either |
 | Freshness, gaps, league matches EA counted and we lack, rejected matches | Scores, rankings, awards or provisional leaders |
 | Match history with the certainty of each classification, and corrections | Totals, averages or rates of a player's statistics, or side-by-side comparisons |
 | Both EA sources for each statistic of our players, per match | Sorting by a statistic, "best" marks, colors for good and bad |
