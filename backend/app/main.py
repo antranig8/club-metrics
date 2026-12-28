@@ -11,8 +11,10 @@ from functools import partial
 from pathlib import Path
 
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.config import Settings
+from app.config import DatabaseSettings, Settings
+from app.db.backup import BackupError, create_backup, restore_backup
 from app.db.session import make_engine
 from app.ea.client import EAClient, EAError
 from app.ingestion.collector import Collector, record_baseline
@@ -50,6 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument(
         "--strict", action="store_true", help="also exit 1 when anything needs attention"
     )
+    backup = commands.add_parser("backup", help="write a verified copy of the database")
+    backup.add_argument("folder", type=Path)
+    restore = commands.add_parser(
+        "restore", help="fill the empty RESTORE_DATABASE_URL and compare it with the original"
+    )
+    restore.add_argument("manifest", type=Path, help="the .json file next to the dump")
     baseline = commands.add_parser("baseline", help="record an in-game observation")
     baseline.add_argument("file", type=Path, help="JSON file; its contents are stored as given")
     commands.add_parser("classify", help="classify stored matches from the collected evidence")
@@ -81,12 +89,16 @@ def main(argv: list[str] | None = None) -> int:
         return _search(args.name, args.platform)
 
     try:
-        settings = Settings()
+        # A copy must be possible without knowing which club it holds.
+        copying = args.command in ("backup", "restore")
+        settings = DatabaseSettings() if copying else Settings()
     except ValidationError as exc:
         for error in exc.errors():
             name = ".".join(str(part) for part in error["loc"]).upper()
             print(f"configuration error: {name}: {error['msg']}", file=sys.stderr)
         return 2
+    if copying:
+        return _copy_database(args, settings)
     logging.basicConfig(
         level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
@@ -163,6 +175,28 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         client.close()
         engine.dispose()
+
+
+def _copy_database(args: argparse.Namespace, settings: DatabaseSettings) -> int:
+    url = settings.database_url if args.command == "backup" else settings.restore_database_url
+    if url is None:
+        print("RESTORE_DATABASE_URL is not set", file=sys.stderr)
+        return 2
+    engine = make_engine(url.get_secret_value())
+    try:
+        if args.command == "backup":
+            report = {"written": str(create_backup(engine, args.folder, datetime.now(UTC)))}
+        else:
+            report = restore_backup(engine, args.manifest)
+    except (BackupError, OSError, SQLAlchemyError) as exc:
+        # Database errors can quote rows, so only their type is shown.
+        problem = exc if isinstance(exc, BackupError) else type(exc).__name__
+        print(f"{args.command} failed: {problem}", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
+    print(json.dumps(report, indent=2))
+    return 0
 
 
 def _search(name: str, platform: str) -> int:

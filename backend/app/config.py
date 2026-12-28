@@ -12,11 +12,15 @@ class DatabaseSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     database_url: SecretStr
+    # An empty database. `restore` fills it and refuses any other.
+    restore_database_url: SecretStr | None = None
 
-    @field_validator("database_url")
+    @field_validator("database_url", "restore_database_url")
     @classmethod
-    def _use_psycopg_driver(cls, value: SecretStr) -> SecretStr:
+    def _use_psycopg_driver(cls, value: SecretStr | None) -> SecretStr | None:
         """Accept the driverless URLs that hosting providers hand out."""
+        if value is None:
+            return None
         url = value.get_secret_value()
         for prefix in ("postgres://", "postgresql://"):
             if url.startswith(prefix):
