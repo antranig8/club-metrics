@@ -146,6 +146,10 @@ def create_app(
     def players() -> list[schemas.PlayerSummary]:
         return archive.players()
 
+    @individuals.get("/squad")
+    def squad() -> list[schemas.SquadMember]:
+        return archive.squad()
+
     @individuals.get("/players/{player_id}")
     def player(player_id: str, offset: Offset = 0, limit: Limit = 25) -> schemas.PlayerProfile:
         return archive.player(player_id, offset, limit)

@@ -175,6 +175,11 @@ class PlayerSummary(_View):
     current_member: bool | None
 
 
+class SquadMember(_View):
+    name: str
+    id: str | None  # Null until a match of theirs is stored. Matched by name, so only a hint.
+
+
 class PlayerAppearance(_View):
     match_id: str
     played_at: datetime

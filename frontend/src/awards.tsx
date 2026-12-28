@@ -22,7 +22,7 @@ const NEEDED = [
 
 export function BallonDor() {
   const overview = useApi<Schema["Overview"]>("/api/overview");
-  const players = useApi<Schema["PlayerSummary"][]>("/api/players");
+  const squad = useApi<Schema["SquadMember"][]>("/api/squad");
   return (
     <>
       <section className="award">
@@ -39,9 +39,7 @@ export function BallonDor() {
               will be updated every month, and the top place is called Leader until the award is final.
             </p>
           </div>
-          <Load from={players}>
-            {(found) => <Squad of={found.filter((p) => p.current_member !== false)} />}
-          </Load>
+          <Load from={squad}>{(found) => <Squad of={found} />}</Load>
         </div>
       </section>
       <div className="band pale">
@@ -66,19 +64,19 @@ export function BallonDor() {
   );
 }
 
-/** The approved plates without rank, movement or Leader. Equal plates, in the server's alphabetical order. */
-function Squad({ of }: { of: Schema["PlayerSummary"][] }) {
+/** The approved plates without rank, movement or Leader. Equal plates, in the server's order. */
+function Squad({ of }: { of: Schema["SquadMember"][] }) {
   if (of.length === 0) return null;
   return (
     <section className="lineup">
       <div className="vert gilt" aria-hidden="true">SQUAD</div>
       <div>
         <h2>The squad</h2>
-        <p>In alphabetical order. This is not a ranking.</p>
+        <p>This is not a ranking.</p>
         <ul className="plates">
           {of.map((p) => (
-            <li key={p.id}>
-              <a className="plate person" href={`#/players/${encodeURIComponent(p.id)}`}>
+            <li key={p.name}>
+              <a className="plate person" href={p.id === null ? undefined : `#/players/${encodeURIComponent(p.id)}`}>
                 <div className="cut"><Shirt name={p.name} /></div>
                 <div className="fit"><div className="nm" style={css({ "--size": `${130 / p.name.length}cqw` })}>{p.name}</div></div>
               </a>

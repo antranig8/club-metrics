@@ -110,7 +110,7 @@ h3 { font-size: 1.0625rem; font-weight: 600; line-height: 1.3; }
 .plate > * { position: relative; z-index: 1; }
 .panel { --pt: 0px; --edge: var(--line); --fill: var(--navy-2); padding: 1.625rem 1.75rem 1.75rem; }
 a.plate { display: block; text-decoration: none; }
-a.plate:hover::before { background: var(--gold-2); }
+a[href].plate:hover::before { background: var(--gold-2); }
 a.latest { --pt: 44px; display: grid; align-content: center; padding: 1.625rem 1.625rem 1.625rem 3.625rem; }
 .latest .score { font-size: 4.625rem; line-height: 1.25; }
 .latest h2 { margin-top: 0.25rem; }

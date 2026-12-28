@@ -1,7 +1,7 @@
 # Awards center: visual direction
 
 **2026-12-27 · Look approved by the owner. [The page is in the application](../../frontend/src/awards.tsx)
-without standings, as the owner asked. It shows the current squad on equal plates in alphabetical order.
+without standings, as the owner asked. It shows the current squad on equal plates.
 Nobody is ranked.**
 This page records the approved design and keeps its source. The [methodology](../judging-methodology.md)
 decides what the awards mean. Every name, number and placing in the mockup is fictional.

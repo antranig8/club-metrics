@@ -76,7 +76,7 @@ login can do more than read. The local command `club-metrics app` is unchanged a
 | `APP_SESSION_SECRET` | Application, with `key` | At least 32 random characters. Changing it signs everyone out. |
 | `EA_CLUB_ID`, `EA_GAME_EDITION`, `POLL_INTERVAL_SECONDS` | Both | The same in both |
 | `APP_PRIVATE_APPROVED` | Private application only | The date hosting was approved. Without it only synthetic data is served. |
-| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_SHOW_EA_RATING` | Application | As in [the application's settings](private-app.md#run-it) |
+| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_SHOW_EA_RATING`, `APP_SQUAD_LAST` | Application | As in [the application's settings](private-app.md#run-it) |
 | `DATABASE_URL` | Collector | The collector's direct address |
 | `UNATTENDED_UNTIL` | Collector | The approved end of [the trial](#the-trial). Unset means no collection. |
 

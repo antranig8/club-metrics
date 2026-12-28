@@ -19,6 +19,7 @@ from app.db.models import (
     MatchRevision,
     Player,
     PlayerMatchStats,
+    PlayerStatSnapshot,
 )
 from app.ea.parsing import player_statistics
 from app.ingestion.status import collection_status
@@ -44,7 +45,8 @@ class Archive:
         self._hold_after = min(DECLARED, settings.app_hold_after or DECLARED)
         # The owner has not decided whether EA's opinion of real players is shown.
         self._shows_rating = settings.app_show_ea_rating or settings.ea_game_edition == SYNTHETIC
-        self._hidden = {p.strip() for p in settings.app_hidden_players.split(",") if p.strip()}
+        self._hidden = set(_listed(settings.app_hidden_players))
+        self._squad_last = {n: i for i, n in enumerate(_listed(settings.app_squad_last))}
 
     # --- Pages ---------------------------------------------------------------------------
 
@@ -170,6 +172,38 @@ class Archive:
             club = self._club(session)
             found = self._player_summaries(session, club)
             return sorted(found.values(), key=lambda p: (p.name.casefold(), p.id))
+
+    def squad(self) -> list[s.SquadMember]:
+        """EA's latest member list, including people without a stored match. Never an order of
+        merit: alphabetical, except for the names the owner places last."""
+        with Session(self._engine) as session:
+            club = self._club(session)
+            found = {
+                p.name: p.id
+                for p in self._player_summaries(session, club).values()
+                if p.current_member is not False
+            }
+            roster = session.scalars(
+                select(PlayerStatSnapshot.raw)
+                .where(
+                    PlayerStatSnapshot.club_id == club.id,
+                    PlayerStatSnapshot.source_endpoint == "members/stats",
+                )
+                .order_by(PlayerStatSnapshot.last_observed_at.desc(), PlayerStatSnapshot.id.desc())
+                .limit(1)
+            ).first()
+            hidden = self._hidden | set(
+                session.scalars(
+                    select(Player.gamertag).where(Player.ea_player_id.in_(self._hidden))
+                )
+            )
+        names = {member["name"] for member in roster["members"]} if roster else set(found)
+        return [
+            s.SquadMember(name=name, id=found.get(name))
+            for name in sorted(
+                names - hidden, key=lambda n: (self._squad_last.get(n, -1), n.casefold(), n)
+            )
+        ]
 
     def player(self, ea_player_id: str, offset: int, limit: int) -> s.PlayerProfile:
         with Session(self._engine) as session:
@@ -461,6 +495,10 @@ def _records(views) -> list[s.Record]:
 
 def _category(gap: dict[str, Any]) -> str:
     return gap["match_type"].removesuffix("Match")
+
+
+def _listed(setting: str) -> list[str]:
+    return [part.strip() for part in setting.split(",") if part.strip()]
 
 
 def _name(player: Player) -> str:

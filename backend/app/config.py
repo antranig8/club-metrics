@@ -89,10 +89,13 @@ class AppSettings(Settings):
     app_hold_after: AwareDatetime | None = None
     # EA's rating and man of the match. Invented players always show them.
     app_show_ea_rating: bool = False
-    # EA player IDs, separated by commas, that the application never shows.
+    # EA player IDs, separated by commas, that the application never shows. A member without a
+    # stored match has no ID, so their gamertag works too.
     app_hidden_players: str = Field(
         default="", pattern=r"^\s*([\w-]{1,32}(\s*,\s*[\w-]{1,32})*)?\s*$"
     )
+    # Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order.
+    app_squad_last: str = ""
 
 
 class HostedSettings(AppSettings):

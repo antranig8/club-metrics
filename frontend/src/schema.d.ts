@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/squad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Squad */
+        get: operations["squad_api_squad_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/players/{player_id}": {
         parameters: {
             query?: never;
@@ -480,6 +497,13 @@ export interface components {
             /** Key */
             key: string;
         };
+        /** SquadMember */
+        SquadMember: {
+            /** Name */
+            name: string;
+            /** Id */
+            id: string | null;
+        };
         /**
          * Statistic
          * @description `value` is set only where EA's two sources agree. That never proves who did it.
@@ -650,6 +674,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerSummary"][];
+                };
+            };
+        };
+    };
+    squad_api_squad_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadMember"][];
                 };
             };
         };

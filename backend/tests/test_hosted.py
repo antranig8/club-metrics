@@ -89,7 +89,7 @@ def sign_in(client, key):
 def test_every_address_with_data_needs_a_login(hosted):
     client = hosted()
     paths = [path.format(match_id="1", player_id="1") for path in client.app.openapi()["paths"]]
-    assert len(paths) == 7
+    assert len(paths) == 8
     for path in paths:
         response = client.get(path)
         if path == "/api/session":
@@ -105,7 +105,7 @@ def test_a_member_sees_the_club_and_only_an_owner_sees_individuals(hosted):
     sign_in(client, MEMBER_KEY)
     assert client.get("/api/session").json()["role"] == "member"
     assert client.get("/api/statistics").status_code == 200
-    for path in ("/api/players", "/api/players/501", "/api/matches/9000001"):
+    for path in ("/api/players", "/api/squad", "/api/players/501", "/api/matches/9000001"):
         assert client.get(path).status_code == 403
     sign_in(client, OWNER_KEY)
     # No such database exists, which proves that the request got past the role.

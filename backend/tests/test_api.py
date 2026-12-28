@@ -185,6 +185,26 @@ def test_players_are_listed_by_name_and_described_without_totals(browse, archive
     }  # fmt: skip
 
 
+def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
+    browse, archive, collector, ea, clock
+):
+    members = [{"name": n} for n in ("Zelda", "newcomer", "adam", "Bea")]
+    ea.responses["members/stats"] = {"members": members}
+    clock.now += timedelta(days=1)
+    collector.run()
+    # Mia left. Bea and newcomer have no stored match, so there is no page to open.
+    assert get(browse(), "/api/squad") == [
+        {"name": "adam", "id": "502"},
+        {"name": "Bea", "id": None},
+        {"name": "newcomer", "id": None},
+        {"name": "Zelda", "id": "501"},
+    ]
+    placed = browse(app_squad_last="Bea, adam, nobody", app_hidden_players="501")
+    assert [p["name"] for p in get(placed, "/api/squad")] == ["newcomer", "Bea", "adam"]
+    unseen = browse(app_hidden_players="newcomer")
+    assert "newcomer" not in unseen.get("/api/squad").text
+
+
 # --- The evidence hold -------------------------------------------------------------------
 
 HIDDEN_WHILE_HELD = {name for name in Appearance.model_fields} - {"player_id", "player", "held"}
@@ -242,7 +262,7 @@ def test_matches_that_can_still_test_the_catalogue_are_held_by_default(
 
 
 def everything(client):
-    paths = ["/api/overview", "/api/matches", "/api/players", "/api/statistics"]
+    paths = ["/api/overview", "/api/matches", "/api/players", "/api/squad", "/api/statistics"]
     paths += [f"/api/matches/900000{n}" for n in (1, 2, 3)]
     paths += [f"/api/players/{n}" for n in ("501", "502", "503")]
     return {path: client.get(path).text for path in paths}
