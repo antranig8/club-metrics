@@ -1,110 +1,116 @@
 # Private descriptive application
 
-**2026-12-27 · Proposal. Nothing here is approved or built.** An owner-only, local view of the
-stored evidence that can be developed while [Phase 3B](phase-3b.md) runs. The
-[roadmap](../ARCHITECTURE.md#roadmap-and-decision-boundaries) places the API and dashboard after
-judging, so starting earlier needs the [approvals](#approvals-needed) below.
-
-## Purpose and limits
-
-It answers three questions: is collection complete, what happened in a match, and how far can each
-number be trusted? It judges nobody.
+**2026-12-27 · First version built and tested on synthetic data.** It shows the stored evidence to
+one person, on the computer that holds the database, and judges nobody. Using it on real data waits
+for the [decisions](#decisions-needed) below. Hosting and sharing are not approved.
 
 | Shows | Never shows |
 |---|---|
-| Collection freshness, gaps, rejected matches and corrections | Scores, rankings, awards or provisional leaders |
-| Club match history with result, category and certainty of each classification | Totals, averages, rates or side-by-side player comparisons |
-| Our squad's EA statistics per match, with both sources and their status | Sorting by a statistic, "best" marks, or colors for good and bad |
-| A player's own appearances in date order | Opposing players' rows, raw payloads or anything outside the club |
-| What each statistic means and its limits | A number without its source, state and "attribution unverified" |
+| Freshness, gaps, league matches EA counted and we lack, rejected matches | Scores, rankings, awards or provisional leaders |
+| Match history with the certainty of each classification, and corrections | Totals, averages or rates of a player's statistics, or side-by-side comparisons |
+| Both EA sources for each statistic of our players, per match | Sorting by a statistic, "best" marks, colors for good and bad |
+| A player's appearances by date, positions, recorded time, kinds of evidence | Opposing players, raw payloads |
+| EA's rating and man of the match, labelled as EA's opinion | A number without its state |
 
-## Architecture
+**Added since the proposal.** Club results per category, positions played, recorded time and counts of
+evidence states. They describe the archive and opportunity. None measures how well someone played.
+
+## Run it
+
+Use a dedicated local PostgreSQL 16 database with the current migrations in `public`.
+As the table owner with role creation rights, run the following once. Use a libpq URL
+(`postgresql://`, without `+psycopg`) from the shell. psql does not read the project's
+`.env`. The login is cluster-wide. For a new database in the same cluster, review the
+existing role and apply only the grants there.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -1 -f scripts/reader_role.sql -d "$DATABASE_URL"
+psql -X -d "$DATABASE_URL" -c '\password clubmetrics_reader'
+```
+
+Set `APP_DATABASE_URL` to that role in `.env`. Use the same club, platform, edition and
+poll interval as the collector. For a private trial, build and run from the repository root.
+
+```sh
+uv sync --extra app
+cd frontend && npm ci && npm run build && cd ..
+uv run --extra app club-metrics app
+```
+
+Open `http://127.0.0.1:8000`. For synthetic development only, run `npm run dev` from
+`frontend/` as well and use the address it prints. Use the built client for a private trial.
+
+| Setting | Meaning |
+|---|---|
+| `APP_DATABASE_URL` | Required. Use the dedicated role in [reader_role.sql](../scripts/reader_role.sql). |
+| `APP_HOLD_AFTER` | Hide player statistics from this instant inclusive. Can start earlier than the [catalogue](data-inventory.md) declaration, never later. |
+| `APP_HIDDEN_PLAYERS` | EA player IDs, separated by commas, that appear nowhere |
+
+## Design
 
 ```mermaid
 flowchart LR
-    Collector["Manual collection"] --> DB[("PostgreSQL")]
-    DB -- "read-only" --> API["FastAPI, GET only"]
+    Collector --> DB[("PostgreSQL")]
+    DB -- "read-only role" --> API["FastAPI, GET only"]
     API -- "same origin, 127.0.0.1" --> UI["React client"]
 ```
 
-| Part | Choice | Reason |
+- **One package.** `backend/app/api/` reuses the status, classification, participation and catalogue
+  code. FastAPI and Uvicorn are an optional extra, so the collector and its image are unchanged.
+- **The server decides.** [Schemas](../backend/app/api/schemas.py) list every field that may leave it.
+  The client only displays, and its types are generated from them.
+- **Live conclusions.** Classifications are rechecked on each request and withheld when outdated. No
+  cache, table or migration was added.
+- **One value or two.** `value` is set only where both sources agree. Otherwise both are shown. Every
+  statistic says that attribution is unverified.
+
+On a synthetic season of 397 stored matches the overview took 0.5 seconds and other pages 0.15 or
+less. Page the overview's evidence count by period if real archives make it slow.
+
+## Protecting people and the pilot
+
+- **Hold.** At and after the cutoff the server sends only the player ID and name for a held
+  appearance. A roster-matched screen with at least one catalogued count releases the whole
+  row. Finish all planned blind transcription before importing any part of that player's
+  screen. A withdrawal restores the hold. The app cannot prove blindness or completeness.
+  Team scores, stored appearance dates and held counts remain visible. A time-based headcount
+  is hidden if anyone is held or withdrawn. Missing time stays unknown. `validate` and direct
+  database access are outside this protection.
+- **Local only.** The address is fixed. The `Host` header is checked, no other origin gets access and
+  no route writes.
+- **Two read-only layers.** Startup checks the login, membership, grants and ownership in the
+  default schema. Connections default to read-only. New tables need explicit review. A database
+  login can still read private raw fields in allowed tables, including other clubs in them.
+  Keep credentials private and separate. Recheck after migrations, restores or role changes.
+- **Nothing leaves the computer.** The page may load only its own files. Requests are not logged.
+- **Withdrawal** hides the configured player IDs in the app. Restart after edits and check each
+  ID. Original rows, backups, browser history and other people's recollection remain.
+  Loopback has no login. Other accounts and programs on this computer may reach the server.
+  Use a trusted single-user computer and stop the app when finished.
+
+## Next slices
+
+| Slice | Contents | Waits for |
 |---|---|---|
-| API | `backend/app/api/` in the existing package, started by `club-metrics app` | One package. Reuses the status, participation, classification and catalogue code, so the client never interprets evidence. |
-| Dependencies | FastAPI and Uvicorn as an optional extra | The collector and its image stay unchanged |
-| Client | `frontend/` with React, TypeScript and Vite. Types generated from the API schema. | Match history and later award pages need interaction. A changed field fails the build. |
-| Delivery | The API serves the built client | One process and one origin. Node is needed only to build. |
-| Data | No new table, migration, cache or EA request | Stored evidence stays the only source |
+| 1. Real data, locally | Reader role on the private database, squad informed, one session of use | Decisions 1 and 2 |
+| 2. Reading aids | Date filter, progression over the season, export for the owner | Feedback from slice 1 |
+| 3. Player totals | Sums with the share of appearances they rest on | Decision 3 |
+| 4. Hosting | Login, roles per person, security review, one region with the database | [Operations](operations.md), consent, separate approval |
 
-Query one page or match at a time. The `evidence` report reads the full history on every run and is
-unsuitable for page requests.
+For slice 4, [Vercel](https://vercel.com/docs/frameworks/backend/fastapi) is an option only.
+Standard [deployment protection](https://vercel.com/docs/deployment-protection) excludes
+production domains. Require authentication and authorization for every client and API URL,
+including previews and aliases, then test denial from outside. Separate the reader and
+collector secrets. Check quotas, private logs, retention and withdrawal before hosting.
 
-| Endpoint | Returns |
-|---|---|
-| `/api/coverage` | Freshness, stored matches by category, gaps, rejections. EA's season counter is listed apart, because the periods differ. |
-| `/api/matches` | Pages of matches, newest first |
-| `/api/matches/{id}` | Classifications, our appearances, both sources per statistic, corrections |
-| `/api/players`, `/api/players/{id}` | Names in alphabetical order. One player's appearances by date. |
-| `/api/statistics` | The [catalogue](data-inventory.md) with status and limits |
-
-Each statistic is an object, never a bare number. `value` is set only where both sources agree.
-States follow the [methodology](judging-methodology.md#evaluation-procedure).
-
-```json
-{"name": "goals", "value": null, "state": "disputed", "named": 2, "events": 1, "status": "verified", "attribution": "unverified"}
-```
-
-## Protecting the evidence pilot
-
-The pilot requires transcription **before** anyone sees EA's values. An application that shows the
-latest match would break that. With a private hold time set, every later match shows only its time,
-opponent, score and roster. Its player statistics stay withheld in the API itself until a
-transcription for that match is stored or the owner moves the hold. The same hold can cover the
-window reserved for the blind trial.
-
-## Privacy and security
-
-- **Local only.** Listen on 127.0.0.1 and refuse any other address. Check the `Host` header, allow no
-  cross-origin access and offer no write endpoint. Anything beyond this computer needs a login,
-  a security review and separate approval.
-- **Read-only database access.** Use a role with read rights only, and mark each connection
-  read-only as well.
-- **Nothing leaves the computer.** No analytics, external fonts, scripts or images. Display names are
-  untrusted text and never rendered as HTML. Keep names out of logs.
-- **People can withdraw.** A private setting hides a player by ID everywhere. Opponents appear as club
-  name and score only.
-- **Synthetic data** for development, tests and any screenshot in a pull request.
-
-## Plan
-
-Each slice is one branch and PR with independent review. Work can stop after any of them.
-
-| Slice | Contents | Done when |
-|---|---|---|
-| 1. Read API | Coverage, matches, statistics | A write attempt fails, foreign hosts are refused, and response time is measured on a synthetic season |
-| 2. Client | Overview and match list, with empty, stale and error states | CI builds and tests the client. Pages work by keyboard and on a narrow screen. |
-| 3. Match page | Statistics with both sources, corrections, hold | Tests show that no response reveals a held value and every number carries its labels |
-| 4. Player page | Appearances by date, hidden players | Tests show no totals or ordering by performance, and a hidden player appears nowhere |
-
-Evidence work has priority in shared modules. A changed statistic reaches the application through
-the catalogue without separate edits. Award pages would later use the same API, after
+Award pages could later use the same server, after
 [release](judging-methodology.md#prerequisites-for-scoring).
 
-## Approvals needed
+## Decisions needed
 
-| Decision | Recommendation |
-|---|---|
-| Build a descriptive API and client before judging is complete | Approve slices 1–4 for private use only |
-| Who may view it | The owner, on the computer that holds the database |
-| EA's rating and man of the match | Show on match pages, labelled as EA's opinion and never averaged |
-| The squad | Tell members what is shown, and offer withdrawal, before first use |
-
-Not requested: hosting, sharing, logins, new or scheduled collection, opposing players' data,
-comparisons or awards.
-
-## Alternatives
-
-| Option | Why not first |
-|---|---|
-| Static HTML report from the CLI | Cheapest, and enough if only coverage matters. It must be regenerated after every collection and cannot grow into the planned dashboard. |
-| Pages rendered by the Python server | No Node toolchain. The interactive dashboard would later need a rebuild. |
-| Hosted application | Needs access control, consent for sharing and an operations plan first |
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Use on the real archive, by the owner, on this computer | Approve after review |
+| 2 | The squad | Say what is shown and offer withdrawal before first use |
+| 3 | Totals per player, such as goals over a season | Not yet. Disputed counts affect some players far more than others, so sums would look like a ranking and favor whoever collects surplus. |
+| 4 | EA's rating and man of the match on match and player pages | Keep, labelled, never averaged |

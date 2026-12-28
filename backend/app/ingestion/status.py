@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -26,7 +26,9 @@ RECENT = timedelta(days=30)
 NEW_LOSS = timedelta(days=7)
 
 
-def collection_status(engine: Engine, settings: Settings, now: datetime) -> dict[str, Any]:
+def collection_status(
+    engine: Engine | Connection, settings: Settings, now: datetime
+) -> dict[str, Any]:
     with Session(engine) as session:
         runs = select(IngestionRun).where(IngestionRun.club_key == club_key(settings))
         newest_first = runs.order_by(IngestionRun.id.desc())

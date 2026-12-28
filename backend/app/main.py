@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.config import DatabaseSettings, Settings
+from app.config import AppSettings, DatabaseSettings, Settings
 from app.db.backup import BackupError, create_backup, restore_backup
 from app.db.session import make_engine
 from app.ea.client import EAClient, EAError
@@ -52,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     status.add_argument(
         "--strict", action="store_true", help="also exit 1 when anything needs attention"
     )
+    app = commands.add_parser("app", help="serve the private application on this computer only")
+    app.add_argument("--port", type=int, default=8000)
     backup = commands.add_parser("backup", help="write a verified copy of the database")
     backup.add_argument("folder", type=Path)
     restore = commands.add_parser(
@@ -91,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # A copy must be possible without knowing which club it holds.
         copying = args.command in ("backup", "restore")
-        settings = DatabaseSettings() if copying else Settings()
+        kinds = {"backup": DatabaseSettings, "restore": DatabaseSettings, "app": AppSettings}
+        settings = kinds.get(args.command, Settings)()
     except ValidationError as exc:
         for error in exc.errors():
             name = ".".join(str(part) for part in error["loc"]).upper()
@@ -103,6 +106,9 @@ def main(argv: list[str] | None = None) -> int:
         level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    if args.command == "app":
+        return _serve(settings, args.port)
 
     engine = make_engine(settings.database_url.get_secret_value())
     now = datetime.now(UTC)
@@ -175,6 +181,21 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         client.close()
         engine.dispose()
+
+
+def _serve(settings: AppSettings, port: int) -> int:
+    try:
+        from app.api.server import serve
+    except ImportError:
+        print("the application is not installed; run: uv sync --extra app", file=sys.stderr)
+        return 1
+    try:
+        serve(settings, port)
+    except (LookupError, PermissionError, SQLAlchemyError) as exc:
+        problem = type(exc).__name__ if isinstance(exc, SQLAlchemyError) else exc
+        print(f"the application cannot start: {problem}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _copy_database(args: argparse.Namespace, settings: DatabaseSettings) -> int:

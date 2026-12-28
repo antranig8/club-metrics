@@ -28,10 +28,29 @@ jobs:
       - run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y --no-install-recommends postgresql-client-16
-      - run: uv sync --locked
+      - run: uv sync --locked --all-extras
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
       - run: uv run --frozen pytest
+
+  client:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # The committed types must be those of the current API.
+      - run: npm run types && git diff --exit-code src/schema.d.ts
+      - run: npm test
+      - run: npm run build
 
   image:
     runs-on: ubuntu-latest

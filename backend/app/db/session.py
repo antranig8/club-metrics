@@ -10,12 +10,15 @@ from sqlalchemy.exc import DBAPIError
 log = logging.getLogger(__name__)
 
 
-def make_engine(database_url: str) -> Engine:
+def make_engine(database_url: str, *, read_only: bool = False) -> Engine:
+    options = "-c timezone=utc" + (
+        " -c default_transaction_read_only=on -c search_path=public" if read_only else ""
+    )
     return create_engine(
         database_url,
         hide_parameters=True,
         pool_pre_ping=True,
-        connect_args={"connect_timeout": 10, "options": "-c timezone=utc"},
+        connect_args={"connect_timeout": 10, "options": options},
     )
 
 

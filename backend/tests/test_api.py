@@ -1,0 +1,391 @@
+"""The private application. It may show less than is stored, and never more than is proven."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from app import main as cli
+from app.api import server
+from app.api.schemas import Appearance, PlayerProfile
+from app.api.server import create_app, require_reader
+from app.config import AppSettings, Settings
+from app.db.session import make_engine
+from app.ingestion.collector import record_baseline
+from app.judging import classification
+from app.judging.classification import classify_club
+from app.judging.evidence import configured_club
+from app.judging.statistics import DECLARED
+from conftest import ROOT, plain_url
+from factories import CLUB_ID, NO_FLAGS, OPPONENT_ID, match, player
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, OperationalError
+
+LEAGUE = "clubs/matches:leagueMatch"
+AGREED = "214:2,11:1,217:3,218:1,215:15,216:5"  # Matches the factory's named values.
+SURPLUS = "214:2,11:1,217:3,218:1,215:10,216:4"
+
+
+@pytest.fixture
+def browse(engine, settings, clock):
+    """A client of the application, with settings that differ from the defaults."""
+
+    def open_app(**changes):
+        config = AppSettings(
+            _env_file=None,
+            APP_DATABASE_URL=settings.database_url,
+            ea_club_id=settings.ea_club_id,
+            **changes,
+        )
+        app = create_app(engine, config, clock=clock)
+        return TestClient(app, base_url="http://127.0.0.1")
+
+    return open_app
+
+
+@pytest.fixture
+def archive(collector, ea, engine, settings, clock):
+    clock.now = datetime(2026, 12, 1, tzinfo=UTC)
+    squad = {
+        "501": player("Zelda", match_event_aggregate_0=AGREED),
+        "502": player("adam", match_event_aggregate_0=SURPLUS, rating="9.90"),
+        "503": player("Mia", secondsPlayed="0", rating="3.00"),
+    }
+    ea.responses[LEAGUE] = [match(2, players=squad), match(1)]
+    friendly = match(3, goals=(2, 2), players={"501": squad["501"]}, flags=(NO_FLAGS, NO_FLAGS))
+    for club in friendly["clubs"].values():
+        club["matchType"] = "5"
+    ea.responses["clubs/matches:friendlyMatch"] = [friendly]
+    collector.run()
+    classify_club(engine, configured_club(engine, settings), clock.now)
+
+
+def get(client, path, status=200):
+    response = client.get(path)
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def test_overview_separates_what_is_stored_from_what_ea_counted(browse, archive):
+    overview = get(browse(), "/api/overview")
+    friendly, league = overview["records"]
+    assert (friendly["category"], friendly["draws"], friendly["goals_for"]) == ("friendly", 1, 2)
+    assert (league["matches"], league["wins"], league["unknown"]) == (2, 2, 0)
+    assert overview["season"]["games"] == 40  # EA's own count, never merged with ours.
+    assert overview["coverage"]["up_to_date"] and not overview["coverage"]["unattended_authorized"]
+    assert sum(overview["evidence"]["states"].values()) == 6
+
+
+def test_match_history_is_paged_newest_first(browse, archive):
+    client = browse()
+    page = get(client, "/api/matches?limit=2")
+    assert (page["total"], [m["id"] for m in page["matches"]]) == (3, ["9000003", "9000002"])
+    assert page["matches"][0]["result_from_score"] and not page["matches"][1]["result_from_score"]
+    assert page["matches"][1]["category"] == {"value": "league", "certainty": "verified"}
+    assert [m["id"] for m in get(client, "/api/matches?offset=2")["matches"]] == ["9000001"]
+    assert get(client, "/api/matches?category=playoff")["total"] == 0
+    for bad in ("limit=0", "limit=101", "offset=-1", "category=cup"):
+        get(client, f"/api/matches?{bad}", 422)
+
+
+def test_a_match_shows_both_sources_and_never_picks_one(browse, archive):
+    detail = get(browse(), "/api/matches/9000002")
+    adam, mia, zelda = detail["appearances"]  # By name, not by rating.
+    assert (adam["evidence"], mia["evidence"], zelda["evidence"]) == (
+        "inflated",
+        "unrecorded",
+        "reconciled",
+    )
+    statistics = {s["name"]: s for s in adam["statistics"]}
+    assert statistics["passes_completed"] == {
+        "name": "passes_completed",
+        "state": "disputed",
+        "value": None,
+        "named": 15,
+        "events": 10,
+        "attribution": "unverified",
+    }
+    assert (statistics["goals"]["state"], statistics["goals"]["value"]) == ("agreed", 2)
+    assert (statistics["tackles_completed"]["state"], statistics["tackles_completed"]["value"]) == (
+        "one_source",
+        None,
+    )
+    # No recorded time: EA's placeholder rating and zeros are not a performance.
+    assert (mia["ea_rating"], mia["statistics"]) == (None, [])
+
+
+def test_corrections_and_players_they_removed_stay_visible(browse, archive, collector, ea, clock):
+    corrected = match(2, goals=(4, 1), players={"501": player("Zelda")})
+    ea.responses[LEAGUE] = [corrected, match(1)]
+    clock.advance(600)
+    collector.run()
+    detail = get(browse(), "/api/matches/9000002")
+    assert (detail["match"]["corrections"], len(detail["corrected_at"])) == (1, 1)
+    evidence = {a["player"]: a["evidence"] for a in detail["appearances"]}
+    assert evidence["adam"] == evidence["Mia"] == "removed_by_correction"
+    [adam] = [a for a in detail["appearances"] if a["player"] == "adam"]
+    assert adam["statistics"] == [] and adam["ea_rating"] is None
+
+
+def test_outdated_conclusions_are_withheld(browse, archive, monkeypatch):
+    monkeypatch.setattr(classification, "RULE_VERSION", "next")
+    [newest, *_] = get(browse(), "/api/matches")["matches"]
+    assert newest["category"] == {"value": None, "certainty": "unavailable"}
+
+
+def test_players_are_listed_by_name_and_described_without_totals(browse, archive):
+    client = browse()
+    assert [p["name"] for p in get(client, "/api/players")] == [
+        "adam", "Mia", "Zelda",
+    ]  # fmt: skip
+    profile = get(client, "/api/players/501")
+    assert profile["positions"] == {"forward": 3} and profile["recorded_seconds"] == 16200
+    assert [a["match_id"] for a in profile["appearances"]] == ["9000003", "9000002", "9000001"]
+    assert get(client, "/api/players/501?offset=1&limit=1")["appearances"][0]["match_id"] == (
+        "9000002"
+    )
+    # Totals, averages and ranks of a statistic are not part of the application.
+    assert PlayerProfile.model_fields.keys() == {
+        "player", "positions", "recorded_seconds", "evidence", "offset", "appearances",
+    }  # fmt: skip
+
+
+# --- The evidence hold -------------------------------------------------------------------
+
+HIDDEN_WHILE_HELD = {name for name in Appearance.model_fields} - {"player_id", "player", "held"}
+
+
+def test_held_values_never_leave_the_server(browse, archive, engine, settings, clock):
+    hold = {"app_hold_after": datetime(2020, 1, 1, tzinfo=UTC)}
+    client = browse(**hold)
+    empty = Appearance(player_id="x", player="x", held=True).model_dump(include=HIDDEN_WHILE_HELD)
+
+    def appearances():
+        yield from get(client, "/api/matches/9000002")["appearances"]
+        for person in ("501", "502", "503"):
+            for own in get(client, f"/api/players/{person}")["appearances"]:
+                yield own["appearance"]
+
+    for appearance in appearances():
+        assert appearance["held"]
+        assert {k: appearance[k] for k in HIDDEN_WHILE_HELD} == empty
+    # Nor through the counts around them.
+    for counts in (
+        get(client, "/api/overview")["evidence"],
+        get(client, "/api/matches")["matches"][1]["evidence"],
+        get(client, "/api/players/502")["evidence"],
+    ):
+        assert counts["states"] == {} and counts["held"] > 0
+    profile = get(client, "/api/players/502")
+    assert (profile["positions"], profile["recorded_seconds"]) == ({}, None)
+
+    # A stored transcription releases that person's row in that match and nothing else.
+    screen = {"screens": {"9000002": {"501": {"statistics": {"goals": 2}}, "502": {}}}}
+    record_baseline(engine, settings, screen, clock.now)
+    held = {a["player"]: a["held"] for a in get(client, "/api/matches/9000002")["appearances"]}
+    assert held == {"adam": True, "Mia": True, "Zelda": False}
+    record_baseline(engine, settings, {"screens": {"9000002": {"501": None}}}, clock.now)
+    assert all(a["held"] for a in get(client, "/api/matches/9000002")["appearances"])
+
+
+def test_matches_that_can_still_test_the_catalogue_are_held_by_default(
+    browse, collector, ea, clock
+):
+    clock.now = DECLARED + timedelta(days=1)
+    fresh, old = match(2), match(1)
+    fresh["timestamp"] = int(DECLARED.timestamp()) + 60
+    ea.responses[LEAGUE] = [fresh, old]
+    collector.run()
+    held = {
+        match_id: {a["held"] for a in get(browse(), f"/api/matches/{match_id}")["appearances"]}
+        for match_id in ("9000001", "9000002")
+    }
+    assert held == {"9000001": {False}, "9000002": {True}}
+
+
+# --- Privacy -----------------------------------------------------------------------------
+
+
+def everything(client):
+    paths = ["/api/overview", "/api/matches", "/api/players", "/api/statistics"]
+    paths += [f"/api/matches/900000{n}" for n in (1, 2, 3)]
+    paths += [f"/api/players/{n}" for n in ("501", "502", "503")]
+    return {path: client.get(path).text for path in paths}
+
+
+def test_a_withdrawn_player_appears_nowhere(browse, archive):
+    client = browse(app_hidden_players=" 502, 999")
+    pages = everything(client)
+    assert not any("adam" in page or '"502"' in page for page in pages.values())
+    get(client, "/api/players/502", 404)
+    assert json.loads(pages["/api/matches/9000002"])["match"]["evidence"]["withdrawn"] == 1
+
+
+def test_opposing_players_and_raw_payloads_are_never_sent(browse, archive):
+    pages = "".join(everything(browse()).values())
+    assert "Rival1" not in pages and '"901"' not in pages and OPPONENT_ID not in pages
+    assert "vproattr" not in pages and "match_event_aggregate" not in pages
+
+
+# --- Access ------------------------------------------------------------------------------
+
+
+def test_only_this_computer_is_served(browse, archive):
+    client = browse()
+    assert server.HOST == "127.0.0.1"
+    for host in ("evil.example", "192.168.1.5", "127.0.0.1.evil.example"):
+        assert client.get("/api/overview", headers={"Host": host}).status_code == 400
+    response = client.get("/api/overview", headers={"Origin": "https://evil.example"})
+    assert response.status_code == 403
+    assert not any(name.startswith("access-control") for name in response.headers)
+    assert client.get("/api/overview", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_there_is_nothing_to_write_to(browse, archive):
+    client = browse()
+    for method in ("post", "put", "patch", "delete"):
+        assert getattr(client, method)("/api/matches/9000001").status_code == 405
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+
+
+def test_database_errors_reveal_nothing(browse, archive, monkeypatch):
+    def fail(*_):
+        raise OperationalError("select secret", {}, Exception("host db.internal"))
+
+    monkeypatch.setattr(server.Archive, "players", fail)
+    assert get(browse(), "/api/players", 503) == {"detail": "the database is unavailable"}
+
+
+def test_an_unknown_club_is_explained(browse):
+    assert get(browse(), "/api/overview", 404)["detail"] == "the club has not been collected yet"
+
+
+def test_the_reader_role_has_only_the_required_tables(databases, monkeypatch, capsys):
+    owner = databases()
+    config = Config(ROOT / "alembic.ini")
+    config.attributes["engine"] = owner
+    command.upgrade(config, "head")
+    role = f"clubmetrics_reader_{uuid4().hex[:8]}"  # Roles are shared by all databases.
+    script = (ROOT / "scripts/reader_role.sql").read_text(encoding="utf-8")
+    url = plain_url(owner.url.set(username=role, password="synthetic"))
+    reader = make_engine(url)
+    try:
+        with owner.begin() as connection:
+            connection.exec_driver_sql(script.replace("clubmetrics_reader", role))
+            connection.exec_driver_sql(f"alter role {role} password 'synthetic'")
+            connection.exec_driver_sql("create table added_later (id int)")
+        require_reader(reader)
+        config = AppSettings(_env_file=None, APP_DATABASE_URL=url, ea_club_id=CLUB_ID)
+        client = TestClient(create_app(reader, config), base_url="http://127.0.0.1")
+        get(client, "/api/overview", 404)
+        with reader.connect() as connection:
+            assert connection.scalar(text("select count(*) from matches")) == 0
+            assert not connection.scalar(text("select has_table_privilege('added_later','SELECT')"))
+            assert not connection.scalar(
+                text("select has_table_privilege('opponent_snapshots','SELECT')")
+            )
+        with pytest.raises(DBAPIError, match="permission denied"), reader.begin() as connection:
+            connection.execute(text("delete from matches"))
+
+        # The command refuses the owner's role before it opens a port.
+        with pytest.raises(PermissionError):
+            require_reader(owner)
+        monkeypatch.setattr(server.uvicorn, "run", lambda *_a, **_kw: pytest.fail("served"))
+        settings = AppSettings(
+            _env_file=None, APP_DATABASE_URL=plain_url(owner.url), ea_club_id=CLUB_ID
+        )
+        monkeypatch.setattr(cli, "AppSettings", lambda: settings)
+        assert cli.main(["app"]) == 1
+        assert "reader_role.sql" in capsys.readouterr().err
+    finally:
+        reader.dispose()
+        with owner.begin() as connection:
+            connection.exec_driver_sql(f"drop owned by {role}")
+            connection.exec_driver_sql(f"drop role {role}")
+
+
+def test_the_connection_itself_is_read_only(database_url):
+    engine = make_engine(plain_url(database_url), read_only=True)
+    with pytest.raises(DBAPIError, match="read-only"), engine.begin() as connection:
+        connection.execute(text("create table never (id int)"))
+    engine.dispose()
+
+
+def test_hold_includes_declaration_and_hides_participation_counts(collector, ea, clock, browse):
+    clock.now = DECLARED + timedelta(minutes=30)
+    ea.responses[LEAGUE] = [match(1) | {"timestamp": int(DECLARED.timestamp())}]
+    collector.run()
+    for client in (browse(), browse(app_hold_after=DECLARED + timedelta(days=1))):
+        detail = get(client, "/api/matches/9000001")
+        assert all(a["held"] for a in detail["appearances"])
+        assert detail["match"]["people"] is None
+        assert get(client, "/api/matches")["matches"][0]["people"] is None
+
+
+def test_mismatched_screen_cannot_release_values(browse, archive, engine, settings, clock):
+    client = browse(app_hold_after=datetime(2020, 1, 1, tzinfo=UTC))
+    bad = {"player": "Wrong", "statistics": {"goals": 1}}
+    record_baseline(engine, settings, {"screens": {"9000002": {"501": bad}}}, clock.now)
+    assert all(a["held"] for a in get(client, "/api/matches/9000002")["appearances"])
+    assert all(a["appearance"]["held"] for a in get(client, "/api/players/501")["appearances"])
+
+
+def test_hidden_participation_is_not_revealed_by_difference(browse, archive):
+    client = browse(app_hidden_players="502")
+    assert get(client, "/api/matches/9000002")["match"]["people"] is None
+
+
+def test_reader_rejects_column_writes_and_missing_grants(databases):
+    owner = databases()
+    config = Config(ROOT / "alembic.ini")
+    config.attributes["engine"] = owner
+    command.upgrade(config, "head")
+    role = f"reader_{uuid4().hex[:8]}"
+    reader = make_engine(plain_url(owner.url.set(username=role, password="synthetic")))
+    try:
+        with owner.begin() as conn:
+            script = (ROOT / "scripts/reader_role.sql").read_text(encoding="utf-8")
+            conn.exec_driver_sql(script.replace("clubmetrics_reader", role))
+            conn.exec_driver_sql(f"alter role {role} password 'synthetic'")
+        require_reader(reader)
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"grant update (played_at) on matches to {role}")
+        with pytest.raises(PermissionError):
+            require_reader(reader)
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"revoke update (played_at) on matches from {role}")
+        require_reader(reader)
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"revoke select on matches from {role}")
+        with pytest.raises(PermissionError):
+            require_reader(reader)
+    finally:
+        reader.dispose()
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"drop owned by {role}")
+            conn.exec_driver_sql(f"drop role {role}")
+
+
+def test_hidden_players_need_separate_ids():
+    with pytest.raises(ValueError):
+        AppSettings(
+            _env_file=None,
+            APP_DATABASE_URL="postgresql://reader@h/d",
+            ea_club_id=CLUB_ID,
+            app_hidden_players="501 502",
+        )
+
+
+def test_reader_settings_are_separate_from_collection(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://owner@h/d")
+    monkeypatch.delenv("APP_DATABASE_URL", raising=False)
+    with pytest.raises(ValueError, match="APP_DATABASE_URL"):
+        AppSettings(_env_file=None, ea_club_id=CLUB_ID)
+    monkeypatch.setenv("APP_HIDDEN_PLAYERS", "501 502")
+    assert Settings(_env_file=None, ea_club_id=CLUB_ID).ea_club_id == CLUB_ID
