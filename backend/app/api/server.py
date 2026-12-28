@@ -126,6 +126,10 @@ READ_TABLES = (
 def require_reader(engine: Engine) -> None:
     """Check a dedicated login in the application's public schema before listening."""
     with engine.connect() as connection:
+        forbidden = "DELETE, TRUNCATE, TRIGGER"
+        # Earlier servers reject MAINTAIN even in a privilege inquiry.
+        if connection.dialect.server_version_info >= (17,):
+            forbidden += ", MAINTAIN"
         unsafe = connection.scalar(
             text("""
                 select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls
@@ -142,7 +146,8 @@ def require_reader(engine: Engine) -> None:
                         select from pg_class c where c.relnamespace = 'public'::regnamespace
                         and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
                         and (c.relowner = r.oid
-                             or has_table_privilege(c.oid, 'DELETE, TRUNCATE, TRIGGER')
+                             or has_table_privilege(c.oid, :forbidden)
+                             or has_any_column_privilege(c.oid, 'SELECT WITH GRANT OPTION')
                              or has_any_column_privilege(c.oid, 'INSERT, UPDATE, REFERENCES')
                              or (c.relkind = 'S' and has_sequence_privilege(c.oid, 'USAGE, UPDATE'))
                              or (c.relname <> all(cast(:tables as text[]))
@@ -150,7 +155,7 @@ def require_reader(engine: Engine) -> None:
                     )
                 from pg_roles r where rolname = current_user
             """),
-            {"tables": list(READ_TABLES)},
+            {"tables": list(READ_TABLES), "forbidden": forbidden},
         )
     if unsafe is not False:
         raise PermissionError(

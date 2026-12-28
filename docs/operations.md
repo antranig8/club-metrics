@@ -1,6 +1,6 @@
 # Operating collection
 
-**2026-12-27 · Prepared and tested locally. Nothing is scheduled, hosted or activated.**
+**2026-12-27 · Database tested on Neon with synthetic data. Collection remains unscheduled.**
 How collection can run without a person starting it, what remains to be approved, and what to do
 when it fails. Provider facts were read on this date and change often.
 
@@ -97,6 +97,36 @@ Alert separately on strict status and quota headroom. A heartbeat proves match s
 Use the **direct** Neon address or Supabase's session pooler on port 5432. Known transaction
 pooler addresses are rejected. Verify session affinity independently.
 
+### Prepare Neon
+
+The owner chose Neon as the intended database host on 2026-12-27. That does not approve
+uploading private club data or collecting unattended. Validate with synthetic data only.
+
+| File, ignored by Git | Holds | Used for |
+|---|---|---|
+| `.env` | The local database | Manual collection. Do not point it at Neon before private data is approved there. |
+| `.env.neon-test` | `TEST_DATABASE_URL` for `clubmetrics_test` on a disposable Neon branch | The test suite |
+| `.env.neon` | `DATABASE_URL` for the default branch | Migrations |
+
+Copy each address from the Neon console with connection pooling off. A branch can inherit its
+parent's passwords and data. Keep the test branch synthetic and separate its owner password
+before storing private data. Restrict file access to the owner and trusted administrators.
+Git ignores these files but does not control who can read them.
+
+Check the endpoint and database before each command. Start from a clean shell. Existing environment
+variables override `--env-file`, which overrides matching settings in `.env`. Leave
+`EA_LIVE_CLUB_ID` unset. Run tests in a checkout without private club settings. Use the test
+file only for pytest and the default file only for separately approved migrations.
+
+```sh
+uv run --env-file .env.neon-test --extra app pytest
+uv run --env-file .env.neon alembic upgrade head
+```
+
+Set `PG_BIN` to the directory with PostgreSQL 18's `pg_dump` and `pg_restore` for the full suite.
+Check the skip summary. Without the client tools local runs can skip backup tests. Keep the Data API
+off and its compute fixed at 0.25. The [reader's password](private-app.md#run-it) is set differently.
+
 ## How a scheduled run behaves
 
 `club-metrics collect --unattended` runs one cycle and exits. Set `POLL_INTERVAL_SECONDS` to the
@@ -181,6 +211,17 @@ repository. Nothing deletes old ones.
 
 ## Tested and untested
 
+On 2026-12-27 a disposable Neon branch with PostgreSQL 18.7 and synthetic data passed checks
+for migrations, session locking, expiry and the restricted reader. Two reader tests needed
+strong passwords and cleanup without a superuser. The lock test keeps the original worker's
+one-second lease and gives the replacement a normal budget.
+
+With 18.7 clients, backup and restore matched all 14 table fingerprints, including Alembic's
+version table. Collection continued against synthetic responses after restore. The reader
+served all six API routes against a restored copy. A separate read-only check of the default
+branch found revision `0003`, no Alembic differences and zero application rows. No private data
+transfer or hosted application was tested. CI covers PostgreSQL 16 and 18.
+
 Tested on synthetic data with PostgreSQL 16: refusals across processes, repeated and killed runs,
 lock expiry, slow answers, backup during collection, identical restore and continued collection. A
 rehearsal ran three days at 30 minutes with late, missing and failing runs. For that one seed it
@@ -189,5 +230,6 @@ lost. The simulated counter was prompt and exact. This cannot establish detectio
 resets, counter lag, loss before a settled baseline or other categories. The tests simulate
 process interruption and use real PostgreSQL session expiry, without killing a hosted worker.
 
-Untested: any hosted environment, network path, scheduler or real alert, the estimates above, and
+Untested: a hosted collector, its network path, a scheduler or real alert, waking a suspended
+database during collection, the estimates above, and
 EA's counter behavior over a full season.
