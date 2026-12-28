@@ -17,7 +17,7 @@ class SignIn(_View):
 class Session(_View):
     """Who is asking. The role is null until they sign in."""
 
-    login: bool  # False on the owner's own computer.
+    login: bool  # Whether the application itself asks for a key.
     name: str | None
     role: Literal["owner", "member"] | None
     synthetic: bool
@@ -154,6 +154,7 @@ class MatchDetail(_View):
     match: MatchSummary
     corrected_at: list[datetime]
     technical_pilot: bool
+    shows_rating: bool  # False while the owner has not approved showing EA's opinion.
     appearances: list[Appearance]
 
 
@@ -182,6 +183,7 @@ class PlayerProfile(_View):
     player: PlayerSummary
     positions: dict[str, int]
     recorded_seconds: int | None
+    shows_rating: bool
     evidence: EvidenceCounts
     offset: int
     appearances: list[PlayerAppearance]

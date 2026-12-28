@@ -86,8 +86,8 @@ if the transfer budget allows. Restore drills must include a new reader and fres
 
 Use a [static Schedule](https://vercel.com/docs/schedules), distinct from
 [Hobby Cron Jobs](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing) (daily only).
-The repository has no scheduler adapter. Override the image's continuous worker command
-with a single cycle, migrate separately, and verify the chosen runtime's limits and quotas.
+[Its configuration](deployment.md#the-scheduler) runs a single cycle in the existing image, so
+no adapter is needed. Migrate separately, and verify the chosen runtime's limits and quotas.
 [Hobby Functions](https://vercel.com/docs/functions/limitations) have a 300-second ceiling.
 The request budget cannot bound a streaming response, DB stalls, cold start or shutdown.
 Rehearse those and missed or duplicated deliveries using synthetic data before any trial.
@@ -99,12 +99,13 @@ pooler addresses are rejected. Verify session affinity independently.
 
 ### Prepare Neon
 
-The owner chose Neon as the intended database host on 2026-12-27. That does not approve
-uploading private club data or collecting unattended. Validate with synthetic data only.
+The owner chose Neon as the database host on 2026-12-27 and approved
+[storing the real archive there](deployment.md#before-private-data) for their own use. Collecting
+unattended is not approved. Test with synthetic data only.
 
 | File, ignored by Git | Holds | Used for |
 |---|---|---|
-| `.env` | The local database | Manual collection. Do not point it at Neon before private data is approved there. |
+| `.env` | The local database | Manual collection. Do not point it at Neon. |
 | `.env.neon-test` | `TEST_DATABASE_URL` for `clubmetrics_test` on a disposable Neon branch | The test suite |
 | `.env.neon` | `DATABASE_URL` for the default branch | Migrations |
 
@@ -200,9 +201,9 @@ repository. Nothing deletes old ones.
 
 1. Record decisions 1 to 6 with dates.
 2. Tell the squad what is stored and where, and agree how someone can withdraw.
-3. Create the database in one region with two roles, an owner for collection and a reader for the
-   application. Restore the latest backup into it and compare.
-4. Set the secrets at the host. Set `UNATTENDED_UNTIL` two weeks ahead and turn the schedule on.
+3. Create the database in one region with [three logins](deployment.md#environments): the owner for
+   migrations, a collector and a reader. Restore the latest backup into it and compare.
+4. [Deploy](deployment.md#deploy) and set the secrets at the host. Set `UNATTENDED_UNTIL` two weeks ahead and turn the schedule on.
 5. While nobody in the squad uses this computer, confirm that a real match arrives.
 6. Stop the schedule on purpose and confirm that the alert arrives. Turn it on again and confirm
    recovery.

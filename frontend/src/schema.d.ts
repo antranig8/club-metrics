@@ -257,6 +257,8 @@ export interface components {
             corrected_at: string[];
             /** Technical Pilot */
             technical_pilot: boolean;
+            /** Shows Rating */
+            shows_rating: boolean;
             /** Appearances */
             appearances: components["schemas"]["Appearance"][];
         };
@@ -349,6 +351,8 @@ export interface components {
             };
             /** Recorded Seconds */
             recorded_seconds: number | null;
+            /** Shows Rating */
+            shows_rating: boolean;
             evidence: components["schemas"]["EvidenceCounts"];
             /** Offset */
             offset: number;

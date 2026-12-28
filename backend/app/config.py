@@ -77,6 +77,9 @@ class Settings(DatabaseSettings):
         return self.unattended_until is not None and now < self.unattended_until
 
 
+SYNTHETIC = "synthetic"  # The edition of invented data, so real and invented records never mix.
+
+
 class AppSettings(Settings):
     """The application reads through its own role, so it never needs the owner's address."""
 
@@ -84,13 +87,12 @@ class AppSettings(Settings):
     # May start the hold earlier than the catalogue declaration.
     # Unset holds everything that could still test the statistics catalogue.
     app_hold_after: AwareDatetime | None = None
+    # EA's rating and man of the match. Invented players always show them.
+    app_show_ea_rating: bool = False
     # EA player IDs, separated by commas, that the application never shows.
     app_hidden_players: str = Field(
         default="", pattern=r"^\s*([\w-]{1,32}(\s*,\s*[\w-]{1,32})*)?\s*$"
     )
-
-
-SYNTHETIC = "synthetic"  # The edition of invented data, so real and invented records never mix.
 
 
 class HostedSettings(AppSettings):
@@ -98,9 +100,12 @@ class HostedSettings(AppSettings):
 
     model_config = SettingsConfigDict(env_file=None)
 
+    # "key" asks everyone for their own key. "vercel" relies on Vercel's login alone, so whoever
+    # passes it sees everything. The application cannot tell whether that login is switched on.
+    app_login: Literal["key", "vercel"] = "key"
     # One name:role:digest per person, as `club-metrics key` prints them.
-    app_people: SecretStr
-    app_session_secret: SecretStr = Field(min_length=32)
+    app_people: SecretStr | None = None
+    app_session_secret: SecretStr | None = Field(default=None, min_length=32)
     # The day the owner approved hosting private data. Unset allows synthetic data only.
     app_private_approved: date | None = None
     # Set by Vercel. Requests for any other host are refused.
@@ -121,6 +126,8 @@ class HostedSettings(AppSettings):
         approved = self.app_private_approved and self.vercel_env == "production"
         if self.ea_game_edition != SYNTHETIC and not approved:
             raise ValueError("private data needs APP_PRIVATE_APPROVED, in production only")
+        if self.app_login == "key" and not (self.app_people and self.app_session_secret):
+            raise ValueError("signing in by key needs APP_PEOPLE and APP_SESSION_SECRET")
         query = make_url(self.database_url.get_secret_value()).query
         # Encryption alone would accept any server. Either of these proves which one answers.
         if query.get("sslmode") != "verify-full" and not (

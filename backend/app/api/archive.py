@@ -9,7 +9,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api import schemas as s
-from app.config import AppSettings
+from app.config import SYNTHETIC, AppSettings
 from app.db.models import (
     Club,
     ClubMatch,
@@ -42,6 +42,8 @@ class Archive:
         self._engine = engine.execution_options(isolation_level="REPEATABLE READ")
         self._settings = settings
         self._hold_after = min(DECLARED, settings.app_hold_after or DECLARED)
+        # The owner has not decided whether EA's opinion of real players is shown.
+        self._shows_rating = settings.app_show_ea_rating or settings.ea_game_edition == SYNTHETIC
         self._hidden = {p.strip() for p in settings.app_hidden_players.split(",") if p.strip()}
 
     # --- Pages ---------------------------------------------------------------------------
@@ -133,6 +135,7 @@ class Archive:
                 match=self._summaries(session, club, views)[0],
                 corrected_at=list(revisions),
                 technical_pilot=key.award_exclusion is not None,
+                shows_rating=self._shows_rating,
                 appearances=sorted(
                     (a for a in own if a is not None),
                     key=lambda a: (a.player.casefold(), a.player_id),
@@ -156,6 +159,7 @@ class Archive:
             own = [(view, match, shown[view.id][0]) for view, match in reversed(views)]
             visible = [a for _, _, a in own if not a.held]
             return s.PlayerProfile(
+                shows_rating=self._shows_rating,
                 player=summary,
                 positions=dict(
                     sorted(Counter(a.position or "unknown" for a in visible if _played(a)).items())
@@ -324,6 +328,8 @@ class Archive:
                 squad = squads.get(club.ea_club_id) if isinstance(squads, dict) else None
                 if isinstance(squad, dict) and squad.get(person.ea_player_id) == stats.raw:
                     _describe(appearance, stats, clocks[stats.club_match_id])
+                    if not self._shows_rating:
+                        appearance.ea_rating = appearance.ea_man_of_the_match = None
                 else:
                     appearance.evidence = "removed_by_correction"
             found[stats.club_match_id].append(appearance)

@@ -118,6 +118,18 @@ def test_a_match_shows_both_sources_and_never_picks_one(browse, archive):
     assert (mia["ea_rating"], mia["statistics"]) == (None, [])
 
 
+def test_eas_opinion_of_real_players_needs_approval(browse, archive):
+    paths = ("/api/matches/9000002", "/api/players/502")
+    match, profile = (get(browse(), path) for path in paths)
+    assert not match["shows_rating"] and not profile["shows_rating"]
+    assert "9.9" not in f"{match}{profile}"
+    rows = [*match["appearances"], *(row["appearance"] for row in profile["appearances"])]
+    assert {(r["ea_rating"], r["ea_man_of_the_match"]) for r in rows} == {(None, None)}
+    match, profile = (get(browse(app_show_ea_rating=True), path) for path in paths)
+    assert match["shows_rating"] and profile["shows_rating"]
+    assert match["appearances"][0]["ea_rating"] == 9.9
+
+
 def test_corrections_and_players_they_removed_stay_visible(browse, archive, collector, ea, clock):
     corrected = match(2, goals=(4, 1), players={"501": player("Zelda")})
     ea.responses[LEAGUE] = [corrected, match(1)]
@@ -150,7 +162,8 @@ def test_players_are_listed_by_name_and_described_without_totals(browse, archive
     )
     # Totals, averages and ranks of a statistic are not part of the application.
     assert PlayerProfile.model_fields.keys() == {
-        "player", "positions", "recorded_seconds", "evidence", "offset", "appearances",
+        "player", "positions", "recorded_seconds", "shows_rating", "evidence", "offset",
+        "appearances",
     }  # fmt: skip
 
 

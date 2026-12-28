@@ -86,7 +86,7 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 | Phase | Scope |
 |---|---|
 | 1 · Collection | Local backfill and repeat verified on the intended club. |
-| A · Operation | Scheduled cycles, loss detection, monitoring and backups [prepared locally](docs/operations.md). EA access, hosting and activation need approval. |
+| A · Operation | Scheduled cycles, loss detection, monitoring and backups [prepared locally](docs/operations.md) and [on Vercel with synthetic data](docs/deployment.md). EA access and activation need approval. |
 | 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings](docs/phase-2.md). |
 | 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
 | 3A · Methodology | [Approved policy and open decisions](docs/judging-methodology.md), backed by [synthetic comparisons](docs/phase-3a.md). No scoring. |

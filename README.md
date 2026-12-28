@@ -3,8 +3,9 @@
 A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and progression
 into PostgreSQL. Further commands classify the stored matches, report what they can support
 and test what EA's statistics mean. Nothing scores or ranks players yet. Local backfill and
-repeat collection worked for the intended club. Scheduled operation is prepared and tested
-locally. It is not hosted or activated.
+repeat collection worked for the intended club. A private application shows the archive to its
+owner, locally or [on Vercel](docs/deployment.md). Scheduled collection is prepared and tested
+but not activated.
 
 | For | Read |
 |---|---|
@@ -20,6 +21,7 @@ locally. It is not hosted or activated.
 | Simulations behind the methodology | [Phase 3A research](docs/phase-3a.md) |
 | Evidence still needed, how to collect it | [Phase 3B plan](docs/phase-3b.md) |
 | Private descriptive application, setup and limits | [Application](docs/private-app.md) |
+| Hosting, logins, environments, deployment checks | [Deployment](docs/deployment.md) |
 | Agent instructions and code locations | [AGENTS.md](AGENTS.md) |
 
 ## Local setup
@@ -62,6 +64,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `collect [--unattended]` | Poll once, including aggregates when due. Schedulers add the option, which requires `UNATTENDED_UNTIL`. |
 | `worker` | Repeat cycles, with backoff on refusals or rate limits. Requires `UNATTENDED_UNTIL`. |
 | `app [--port N]` | Serve the [private application](docs/private-app.md) at `127.0.0.1`. Needs `uv sync --extra app` and a read-only database role. |
+| `key NAME [--role owner]` | Create one person's key for the [hosted application](docs/deployment.md#who-can-open-it). Prints it once and stores nothing. |
 | `backup FOLDER` / `restore MANIFEST` | Copy the database, and prove the copy by [restoring it](docs/operations.md#backup-and-restore) into the empty `RESTORE_DATABASE_URL`. |
 | `status [--strict]` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps, league matches missing from the archive, unresolved rejections and [what needs attention](docs/operations.md#knowing-when-something-is-wrong). |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
@@ -123,6 +126,7 @@ Environment variables override `.env`. See [the example](.env.example) for all d
 | `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. |
 | `RESTORE_DATABASE_URL` / `PG_BIN` | Empty target for `restore`, and the folder of PostgreSQL's client programs if not on the path. |
 | `APP_DATABASE_URL` / `APP_HOLD_AFTER` / `APP_HIDDEN_PLAYERS` | The application's [settings](docs/private-app.md#run-it). |
+| `APP_PEOPLE` / `APP_SESSION_SECRET` / `APP_PRIVATE_APPROVED` | Read only by the [hosted application](docs/deployment.md#settings). |
 | `LOG_LEVEL` | `INFO` |
 
 Stop the worker before an edition rollover. EA's URL omits the edition, so collection could

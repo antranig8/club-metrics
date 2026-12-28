@@ -1,14 +1,64 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "fastapi",
-  "installCommand": "uv sync --active --frozen --no-dev --no-editable --extra app",
-  "buildCommand": "npm --prefix frontend ci && npm --prefix frontend run build",
-  "regions": ["iad1"],
-  "functions": {
-    "backend/app/api/hosted.py": {
-      "maxDuration": 60,
-      "excludeFiles": "{backend/migrations/**,deploy/**,frontend/src/**,frontend/public/**}"
+  "regions": [
+    "iad1"
+  ],
+  "services": {
+    "frontend": {
+      "root": "frontend/",
+      "framework": "vite",
+      "headers": [
+        {
+          "source": "/(.*)",
+          "headers": [
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            },
+            {
+              "key": "Cross-Origin-Resource-Policy",
+              "value": "same-origin"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            }
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "root": "./",
+      "framework": "fastapi",
+      "entrypoint": "backend.app.api.hosted:app",
+      "installCommand": "uv sync --active --frozen --no-dev --no-editable --extra app",
+      "functions": {
+        "backend/app/api/hosted.py": {
+          "maxDuration": 60,
+          "excludeFiles": "{backend/migrations/**,deploy/**,frontend/**}"
+        }
+      }
     }
   },
-  "git": { "deploymentEnabled": false }
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
+    }
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }

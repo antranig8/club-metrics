@@ -215,9 +215,15 @@ function notes(m: Schema["MatchSummary"]) {
   ].filter((note) => typeof note === "string" && note !== "");
 }
 
-const APPEARANCE = ["Position", "Time", ...STATISTIC_NAMES.map((n) => STATISTICS[n]!), "Evidence", "EA's rating"];
+const appearanceHead = (rating: boolean) => [
+  "Position",
+  "Time",
+  ...STATISTIC_NAMES.map((n) => STATISTICS[n]!),
+  "Evidence",
+  ...(rating ? ["EA's rating"] : []),
+];
 
-function AppearanceCells({ of }: { of: Schema["Appearance"] }) {
+function AppearanceCells({ of, rating }: { of: Schema["Appearance"]; rating: boolean }) {
   return (
     <>
       <td>{of.position ? name(of.position) : ""}</td>
@@ -226,10 +232,12 @@ function AppearanceCells({ of }: { of: Schema["Appearance"] }) {
       <td>
         <Evidence state={of.held ? "held" : (of.evidence ?? "unknown")} />
       </td>
-      <td className="number quiet">
-        {of.ea_rating?.toFixed(2)}
-        {of.ea_man_of_the_match && " MOTM"}
-      </td>
+      {rating && (
+        <td className="number quiet">
+          {of.ea_rating?.toFixed(2)}
+          {of.ea_man_of_the_match && " MOTM"}
+        </td>
+      )}
     </>
   );
 }
@@ -238,7 +246,7 @@ export function Match({ id }: { id: string }) {
   const detail = useApi<Schema["MatchDetail"]>(`/api/matches/${encodeURIComponent(id)}`);
   return (
     <Load from={detail}>
-      {({ match, appearances, corrected_at, technical_pilot }) => (
+      {({ match, appearances, corrected_at, technical_pilot, shows_rating }) => (
         <>
           <h1 tabIndex={-1}>
             <Score of={match} /> against {match.opponent ?? "an unknown club"}
@@ -269,22 +277,24 @@ export function Match({ id }: { id: string }) {
           )}
           <h2>Our players</h2>
           <Legend />
-          <Table caption="In alphabetical order" head={["Player", ...APPEARANCE]}>
+          <Table caption="In alphabetical order" head={["Player", ...appearanceHead(shows_rating)]}>
             {appearances.map((a) => (
               <tr key={a.player_id}>
                 <th scope="row">
                   <a href={`#/players/${encodeURIComponent(a.player_id)}`}>{a.player}</a>
                 </th>
-                <AppearanceCells of={a} />
+                <AppearanceCells of={a} rating={shows_rating} />
               </tr>
             ))}
           </Table>
           {match.evidence.withdrawn > 0 && (
             <p className="quiet">{count(match.evidence.withdrawn, "person", "people")} not shown.</p>
           )}
-          <p className="quiet">
-            The rating and MOTM, man of the match, are EA's opinion. They are not our assessment.
-          </p>
+          {shows_rating && (
+            <p className="quiet">
+              The rating and MOTM, man of the match, are EA's opinion. They are not our assessment.
+            </p>
+          )}
         </>
       )}
     </Load>
@@ -331,7 +341,7 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
   const profile = useApi<Schema["PlayerProfile"]>(path);
   return (
     <Load from={profile}>
-      {({ player, positions, recorded_seconds, evidence, appearances }) => (
+      {({ player, positions, recorded_seconds, evidence, appearances, shows_rating }) => (
         <>
           <h1 tabIndex={-1}>{player.name}</h1>
           <p className="lead">
@@ -355,7 +365,7 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
           )}
           <h2>Appearances</h2>
           <Legend />
-          <Table caption="Newest first" head={["Played", "Opponent", "Score", ...APPEARANCE]}>
+          <Table caption="Newest first" head={["Played", "Opponent", "Score", ...appearanceHead(shows_rating)]}>
             {appearances.map((a) => (
               <tr key={a.match_id}>
                 <th scope="row">
@@ -365,7 +375,7 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
                 <td className="number">
                   <Score of={a} />
                 </td>
-                <AppearanceCells of={a.appearance} />
+                <AppearanceCells of={a.appearance} rating={shows_rating} />
               </tr>
             ))}
           </Table>
@@ -375,7 +385,7 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
             total={player.appearances}
             link={(to) => `#/players/${encodeURIComponent(id)}?offset=${to}`}
           />
-          <p className="quiet">The rating and MOTM are EA's opinion.</p>
+          {shows_rating && <p className="quiet">The rating and MOTM are EA's opinion.</p>}
           <h2>Evidence behind these numbers</h2>
           <EvidenceTable of={evidence} caption="This player's appearances" />
         </>

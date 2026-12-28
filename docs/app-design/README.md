@@ -1,6 +1,6 @@
 # Application design system
 
-**2026-12-27 · Look approved by the owner. Frontend work is not authorized.**
+**2026-12-27 · Look approved by the owner. Building the Supported features is authorized.**
 This is the visual foundation for all of ClubMetrics. It extends the approved
 [awards center](../awards-center/README.md), whose Ballon d'Or page stays as approved, and adds the
 distinct Player of the Month page. Approval covers the look, not the features shown.
@@ -61,7 +61,8 @@ photo, official logo or trophy image is used.
 
 Nothing in this mockup is production code. Only features marked Supported may be built from stored
 data without a new data source or judging decision, and building any of them still needs the owner's
-go-ahead. Showing real data also waits for [decisions 1 and 2](../private-app.md#decisions-needed).
+go-ahead. The owner gave it for Supported features on 2026-12-27.
+[Decision 2](../private-app.md#decisions-needed), telling the squad, is still open.
 
 | Status | Meaning |
 |---|---|
@@ -147,7 +148,8 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 | Evidence marks | Supported | Real evidence has more states. Counted only marks inclusion in mock totals. |
 | Loading, empty and error states | Supported | Drawn as examples. The application has its own. |
 | Shot maps, heat maps, passing networks | Waits for data | EA does not supply them. Left out on purpose. |
-| Sign-in and hosted use | Waits for a decision | Not designed and not approved. |
+| Hosted use | Supported | [Approved](../deployment.md) for the owner only, behind Vercel's login. |
+| Sign-in page | Supported | Exists for `APP_LOGIN=key`. Not designed. |
 
 ### Reading the examples
 

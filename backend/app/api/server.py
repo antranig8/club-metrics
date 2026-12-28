@@ -48,12 +48,16 @@ def create_app(
     client: Path | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     access: Access | None = None,
-    hosts: Sequence[str] = (HOST, "localhost"),
+    hosts: Sequence[str] | None = None,
     check_database: Callable[[Engine], None] | None = None,
 ) -> FastAPI:
-    """Without `access` there is no login, which is only right for this computer's own address."""
+    """`hosts` are the public names it answers to over HTTPS. Without them it is local.
+
+    Without `access` everyone who reaches it sees everything, so something else must decide who
+    can: this computer's own address, or the login that Vercel puts in front.
+    """
     archive = Archive(engine, settings)
-    scheme = "https" if access else "http"
+    scheme = "https" if hosts else "http"
     unchecked = check_database is not None
     # The interactive documentation would load scripts from another host.
     app = FastAPI(title="ClubMetrics", docs_url=None, redoc_url=None, openapi_url=None)
@@ -62,14 +66,9 @@ def create_app(
         origin = request.headers.get("origin")
         if origin:
             return origin != f"{scheme}://{request.headers.get('host')}"
-        if access and request.method not in ("GET", "HEAD"):
+        if hosts and request.method not in ("GET", "HEAD"):
             return True  # Browsers always name the origin of a change.
-        if request.headers.get("sec-fetch-site") not in ("cross-site", "same-site"):
-            return False
-        # Following a link, or returning from the host's own login, opens the page. It holds no
-        # data, and what it then requests comes from the same origin.
-        opens_page = request.method == "GET" and request.headers.get("sec-fetch-mode") == "navigate"
-        return not (access and opens_page and not request.url.path.startswith("/api"))
+        return request.headers.get("sec-fetch-site") in ("cross-site", "same-site")
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
@@ -81,7 +80,8 @@ def create_app(
         return response
 
     # Without this check, any website could point its own name at this server and read it.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts), www_redirect=False)
+    allowed = list(hosts or (HOST, "localhost"))
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed, www_redirect=False)
 
     @app.exception_handler(NotFoundError)
     def not_found(_request: Request, exc: NotFoundError) -> JSONResponse:

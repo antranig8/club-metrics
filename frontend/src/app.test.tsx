@@ -18,7 +18,7 @@ const statistic = (name: string, rest: Partial<Schema["Statistic"]>): Schema["St
   name, state: "agreed", value: null, named: null, events: null, attribution: "unverified", ...rest,
 });
 const match: Schema["MatchDetail"] = {
-  match: summary, corrected_at: [at], technical_pilot: false,
+  match: summary, corrected_at: [at], technical_pilot: false, shows_rating: true,
   appearances: [
     {
       player_id: "1", player: "Ada", held: false, evidence: "inflated", position: "midfielder",
@@ -80,6 +80,14 @@ test("every number carries its evidence", async () => {
   expect(screen.getByText(/EA's opinion/)).toBeTruthy();
 });
 
+test("EA's opinion leaves no trace while it is switched off", async () => {
+  answers["/api/matches/9"] = { ...match, shows_rating: false };
+  open("#/matches/9");
+  await screen.findByRole("link", { name: "Ada" });
+  expect(screen.queryByText(/EA's (rating|opinion)/)).toBeNull();
+  expect(screen.queryByText(/8\.25/)).toBeNull();
+});
+
 test("held players show nothing but their name", async () => {
   answers["/api/matches/9"] = match;
   open("#/matches/9");
@@ -128,7 +136,7 @@ test("an unknown match gives the server's reason", async () => {
 test("a held profile makes no claim of zero time", async () => {
   answers["/api/players/2"] = {
     player: { id: "2", name: "Bo", appearances: 1, first: at, last: at, current_member: null },
-    positions: {}, recorded_seconds: null, appearances: [], offset: 0, evidence: { ...none, held: 1 },
+    positions: {}, recorded_seconds: null, shows_rating: true, appearances: [], offset: 0, evidence: { ...none, held: 1 },
   } satisfies Schema["PlayerProfile"];
   open("#/players/2");
   expect(await screen.findByText(/No playing time available/)).toBeTruthy();

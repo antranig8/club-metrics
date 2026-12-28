@@ -11,7 +11,7 @@ from alembic import command
 from alembic.config import Config
 from app import main as cli
 from app.api.access import SESSION, Access, new_key, parse_people
-from app.api.server import create_app, require_reader
+from app.api.server import HEADERS, create_app, require_reader
 from app.config import SYNTHETIC, HostedSettings, Settings
 from app.db.models import Club
 from app.db.session import make_engine
@@ -48,7 +48,7 @@ ENVIRONMENT = {
 @pytest.fixture
 def environment(monkeypatch):
     def configure(**changes):
-        for name in ("DATABASE_URL", "APP_PRIVATE_APPROVED"):
+        for name in ("DATABASE_URL", "APP_PRIVATE_APPROVED", "APP_LOGIN"):
             monkeypatch.delenv(name, raising=False)
         for name, value in (ENVIRONMENT | changes).items():
             if value is None:
@@ -175,9 +175,6 @@ def test_other_sites_cannot_use_a_session(hosted):
         assert getattr(client, method)("/api/session").status_code == 403  # No origin at all.
     for host in ("evil.test", f"{HOST}.evil.test", "127.0.0.1"):
         assert client.get("/api/session", headers={"Host": host}).status_code == 400
-    # A link to the page works. There is no client in this test, so the page is not found.
-    opened = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}
-    assert client.get("/", headers=opened).status_code == 404
 
 
 def test_only_reading_is_possible_beyond_signing_in(hosted):
@@ -217,7 +214,10 @@ def test_unsafe_settings_keep_the_application_from_starting(environment):
         {"APP_DATABASE_URL": f"{plain}?sslmode=prefer&channel_binding=require"},
         {"APP_DATABASE_URL": None, "DATABASE_URL": ENVIRONMENT["APP_DATABASE_URL"]},
         {"APP_PEOPLE": None},
+        {"APP_SESSION_SECRET": None},
         {"APP_SESSION_SECRET": "short"},
+        {"APP_LOGIN": "none"},
+        {"APP_LOGIN": ""},
         {"VERCEL_ENV": None},
         {"VERCEL_URL": ""},
         # Private data needs a recorded approval, and never belongs in a preview.
@@ -241,12 +241,35 @@ def test_a_preview_does_not_answer_for_production(environment):
 
 
 def test_the_entry_point_builds_from_the_environment(environment):
-    environment()
+    settings = environment()
     from app.api import hosted
 
-    client = TestClient(hosted.app, base_url=f"https://{HOST}")
-    assert client.get("/api/session").json()["login"]
-    assert client.get("/api/overview").status_code == 401
+    for app in (hosted.app, hosted.build(settings)):
+        client = TestClient(app, base_url=f"https://{HOST}")
+        assert client.get("/api/session").json()["login"]
+        assert client.get("/api/overview").status_code == 401
+
+
+def test_leaving_the_login_to_vercel_is_a_choice_and_keeps_the_other_checks(environment):
+    settings = environment(APP_LOGIN="vercel", APP_PEOPLE=None, APP_SESSION_SECRET=None)
+    from app.api import hosted
+
+    client = TestClient(hosted.build(settings), base_url=f"https://{HOST}")
+    session = client.get("/api/session").json()
+    assert (session["login"], session["role"]) == (False, "owner")
+    assert client.post("/api/session", json={"key": OWNER_KEY}, headers=SITE).status_code == 405
+    for headers in ({"Origin": "https://evil.test"}, {"Sec-Fetch-Site": "cross-site"}):
+        assert client.get("/api/session", headers=headers).status_code == 403
+    assert client.get("/api/session", headers={"Host": "evil.test"}).status_code == 400
+
+
+def test_the_client_gets_the_same_protective_headers_as_the_data():
+    config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+    [rule] = config["services"]["frontend"]["headers"]
+    static = {header["key"]: header["value"] for header in rule["headers"]}
+    assert rule["source"] == "/(.*)"
+    # The files hold no data, so they alone may be cached.
+    assert static == {k: v for k, v in HEADERS.items() if k != "Cache-Control"}
 
 
 def test_a_schedule_without_authorization_never_contacts_ea(monkeypatch, capsys):

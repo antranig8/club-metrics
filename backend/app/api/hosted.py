@@ -1,12 +1,13 @@
-"""Entry point on Vercel. It refuses to start with missing or unsafe settings.
+"""Entry point of the backend on Vercel.
 
-`club-metrics app` remains the way to run the application on one computer.
+It refuses to start with missing or unsafe settings. On one computer, `club-metrics app` runs
+the same application.
 """
 
 from fastapi import FastAPI
 
 from app.api.access import Access, parse_people
-from app.api.server import CLIENT, create_app, require_reader
+from app.api.server import create_app, require_reader
 from app.config import HostedSettings
 from app.db.session import make_engine
 
@@ -22,14 +23,16 @@ def build(settings: HostedSettings) -> FastAPI:
         max_overflow=2,
         pool_timeout=10,
     )
+    access = None
+    if settings.app_login == "key":
+        access = Access(
+            parse_people(settings.app_people.get_secret_value()),
+            settings.app_session_secret.get_secret_value(),
+        )
     return create_app(
         engine,
         settings,
-        client=CLIENT,
-        access=Access(
-            parse_people(settings.app_people.get_secret_value()),
-            settings.app_session_secret.get_secret_value(),
-        ),
+        access=access,
         hosts=settings.hosts,
         check_database=require_reader,
     )
