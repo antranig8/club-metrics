@@ -133,6 +133,14 @@ test("an unknown match gives the server's reason", async () => {
 });
 
 
+test("a broken address shows the missing page", async () => {
+  for (const address of ["#/players/%", "#/matches/%E0%A4%A", "#/nowhere"]) {
+    open(address);
+    expect(await screen.findByRole("heading", { name: "There is no such page" })).toBeTruthy();
+    cleanup();
+  }
+});
+
 test("a held profile makes no claim of zero time", async () => {
   answers["/api/players/2"] = {
     player: { id: "2", name: "Bo", appearances: 1, first: at, last: at, current_member: null },
@@ -156,7 +164,8 @@ test("nothing is requested or shown before signing in", async () => {
   });
   open("#/players");
   const field = await screen.findByLabelText("Your key");
-  expect(screen.getByText(/Synthetic data/)).toBeTruthy();
+  // Inside a landmark, so that nobody skips past it.
+  expect(screen.getByRole("complementary", { name: "About this data" }).textContent).toMatch(/Synthetic data/);
   await userEvent.type(field, "cm_wrong{Enter}");
   expect((await screen.findByRole("alert")).textContent).toMatch(/not valid/);
   expect(asked.every(([path]) => path === "/api/session")).toBe(true);

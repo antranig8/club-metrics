@@ -182,6 +182,33 @@ def test_other_sites_cannot_use_a_session(hosted):
         assert client.get("/api/session", headers={"Host": host}).status_code == 400
 
 
+def test_every_answer_carries_the_headers(hosted, monkeypatch, caplog):
+    client = hosted()
+    sign_in(client, OWNER_KEY)
+
+    def fail(*_):
+        raise RuntimeError("a private row")
+
+    monkeypatch.setattr("app.api.server.catalogue", fail)
+    evil = {"Host": "evil.test"}
+    answers = {
+        400: client.get("/api/session", headers=evil),
+        401: hosted().get("/api/overview"),
+        403: client.get("/api/session", headers={"Origin": "https://evil.test"}),
+        404: client.get("/api/nothing"),
+        405: client.put("/api/session", headers=SITE),
+        422: client.get("/api/matches?limit=0"),
+        500: client.get("/api/statistics"),
+        503: client.get("/api/players"),
+        200: client.get("/api/session"),
+    }
+    for status, response in answers.items():
+        assert response.status_code == status
+        assert {name: response.headers.get(name) for name in HEADERS} == HEADERS, status
+    assert answers[500].json() == {"detail": "something went wrong"}
+    assert "RuntimeError" in caplog.text and "a private row" not in caplog.text
+
+
 def test_only_reading_is_possible_beyond_signing_in(hosted):
     client = hosted()
     sign_in(client, OWNER_KEY)

@@ -86,7 +86,9 @@ login can do more than read. The local command `club-metrics app` is unchanged a
 | `APP_PRIVATE_APPROVED` | Private application only | The date hosting was approved. Without it only synthetic data is served. |
 | `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_SHOW_EA_RATING` | Application | As in [the application's settings](private-app.md#run-it) |
 | `DATABASE_URL` | Collector | The collector's direct address |
-| `UNATTENDED_UNTIL` | Collector | The approved end of [the trial](#the-trial). Unset means no collection. |
+| `UNATTENDED_UNTIL`, `UNATTENDED_CLUB` | Collector | The approved end of [the trial](#the-trial), and the approved club as `edition/platform/ID`. Without both there is no collection. |
+| `EA_CLUB_NAME` | Collector | The club's name at EA. A run stops at any other name before it reads or stores a match. |
+| `HEARTBEAT_URL`, `JOB_HEARTBEAT_URL` | Collector | The two [monitor addresses](operations.md#an-outside-monitor) |
 
 Store each as a Secret for the Production environment only. Previews then have no settings and refuse
 to start.
@@ -127,14 +129,13 @@ same-origin rule would each need an exception.
 `club-metrics collect --unattended --classify`, because a match has no category until it is
 classified. It has no public address and needs no adapter.
 
-Besides the collector's database login and club, its project needs `UNATTENDED_UNTIL`,
-`UNATTENDED_CLUB`, `EA_CLUB_NAME`, `POLL_INTERVAL_SECONDS` and, once
-[a monitor](operations.md#an-outside-monitor) exists, `HEARTBEAT_URL` and `JOB_HEARTBEAT_URL`.
-Set them before deploying. Without the first two no run contacts EA.
+Set its [settings](#settings) before deploying.
 
-**Deploying to production activates a new schedule.** Without `UNATTENDED_UNTIL` each run exits 3 and
-never contacts EA. Also disable it: `vercel schedules disable collect`. That choice survives later
-deployments. Renaming the schedule or rolling back past it creates a new, active one.
+**Deploying to production activates a schedule it has not seen before**, in the synthetic collector's
+project too. Without `UNATTENDED_UNTIL` each run exits 3 and never contacts EA. Disable every schedule
+that should not run, by name: `vercel schedules disable collect`. That choice survives later
+deployments. Renaming the schedule or rolling back past it creates a new, active one, so check
+`vercel schedules list` after each deployment.
 
 ### The trial
 
@@ -153,10 +154,20 @@ Extending it needs a new decision. Review lateness, overlap and compute use firs
 Vercel does not retry a failed run, can deliver one twice, and on the free plan starts it up to 15 minutes
 late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cover each case.
 
+## Addresses
+
+Give people one address only, the project's production domain. The application answers to that name and to
+the deployment's own, and refuses any other with 400, so nobody can point a different name at it.
+
+Vercel also gives a project further production names, which `vercel inspect` lists. There the page's
+frame loads while its data is refused. Remove such a name in the project's **Domains**, or redirect
+it to the main one. Do not add it to the accepted names.
+
 ## Checks after each deployment
 
 | Check | Expected |
 |---|---|
+| The names that `vercel inspect` lists | One address in use. Every other is removed, redirects or refuses. |
 | Open `/`, `/api/overview` and `/api/session` on every address, signed out of Vercel | Redirect to Vercel's login |
 | Signed in to Vercel, `APP_LOGIN=vercel` | The overview at once. `/api/session` answers `"login":false`. |
 | Signed in to Vercel, `APP_LOGIN=key`, without a key | Sign-in page. `/api/overview` answers 401. |
