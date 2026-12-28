@@ -233,7 +233,8 @@ export interface components {
         };
         /**
          * EvidenceCounts
-         * @description How many of our appearances have which kind of evidence.
+         * @description How many of our appearances have which kind of evidence. `withdrawn` counts everyone who
+         *     may not be shown, which includes people who have not been told yet.
          */
         EvidenceCounts: {
             /** States */
@@ -497,6 +498,16 @@ export interface components {
             /** Key */
             key: string;
         };
+        /**
+         * Squad
+         * @description EA's member list without those who may not be shown. Its order says nothing about merit.
+         */
+        Squad: {
+            /** Members */
+            members: components["schemas"]["SquadMember"][];
+            /** Some Placed Last */
+            some_placed_last: boolean;
+        };
         /** SquadMember */
         SquadMember: {
             /** Name */
@@ -693,7 +704,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SquadMember"][];
+                    "application/json": components["schemas"]["Squad"];
                 };
             };
         };

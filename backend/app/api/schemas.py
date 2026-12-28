@@ -84,7 +84,8 @@ class Coverage(_View):
 
 
 class EvidenceCounts(_View):
-    """How many of our appearances have which kind of evidence."""
+    """How many of our appearances have which kind of evidence. `withdrawn` counts everyone who
+    may not be shown, which includes people who have not been told yet."""
 
     states: dict[str, int]
     held: int
@@ -177,7 +178,15 @@ class PlayerSummary(_View):
 
 class SquadMember(_View):
     name: str
-    id: str | None  # Null until a match of theirs is stored. Matched by name, so only a hint.
+    # Null until a match of theirs is stored, and whenever the name could mean someone else.
+    id: str | None
+
+
+class Squad(_View):
+    """EA's member list without those who may not be shown. Its order says nothing about merit."""
+
+    members: list[SquadMember]
+    some_placed_last: bool  # Alphabetical apart from a few the owner placed at the end.
 
 
 class PlayerAppearance(_View):

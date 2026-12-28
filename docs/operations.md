@@ -269,14 +269,14 @@ archive's own database as the target.
    table, checks that new rows cannot reuse an ID, and reports the schema version and seconds taken.
 3. Run `alembic upgrade head` and `alembic check`.
 4. Run the three role scripts and set new passwords. A dump holds no privileges.
-5. Start the application against the copy, on `127.0.0.1` and with the **same** `APP_HIDDEN_PLAYERS`
-   and `APP_HOLD_AFTER`. Confirm that everyone who withdrew is absent and held values are still held.
+5. Start the application against the copy, on `127.0.0.1` and with the **same** `APP_HIDDEN_PLAYERS`,
+   `APP_INFORMED_AT` and `APP_HOLD_AFTER`. Confirm that everyone who withdrew is absent and held values are still held.
 6. Do not collect from EA. The [drill's test](../backend/tests/test_backup.py) continues collection
    against synthetic responses instead.
 7. Record the date, the copy's age, the total time and any problem. Drop the drill's database.
 
 **The database does not contain the settings that hide people.** Keep the current values of
-`APP_HIDDEN_PLAYERS` and `APP_HOLD_AFTER` with the key, and update them whenever they change. An
+`APP_HIDDEN_PLAYERS`, `APP_INFORMED_AT` and `APP_HOLD_AFTER` with the key, and update them whenever they change. An
 archive restored without them would publish someone who withdrew.
 
 ## Before activation

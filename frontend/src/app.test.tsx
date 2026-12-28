@@ -231,10 +231,10 @@ test("a member finds no way to pages about individuals, and none is requested", 
     asked.push(path);
     return answer(path);
   });
-  for (const address of ["", "#/matches", "#/statistics"]) {
+  for (const address of ["", "#/matches", "#/ballon-dor", "#/statistics"]) {
     open(address);
     await screen.findByRole("heading", { level: 1 });
-    if (address !== "#/statistics") expect((await screen.findAllByText("<b>Rivals</b>")).length).toBeGreaterThan(0);
+    if (address === "" || address === "#/matches") expect((await screen.findAllByText("<b>Rivals</b>")).length).toBeGreaterThan(0);
     for (const link of screen.getAllByRole("link")) {
       expect(link.getAttribute("href")).not.toMatch(/^#\/(matches\/|players)/);
     }
@@ -269,15 +269,19 @@ test("the Ballon d'Or page shows the current squad and ranks nobody", async () =
   const answer = fetch;
   vi.stubGlobal("fetch", (path: string) => (asked.push(path), answer(path)));
   answers["/api/overview"] = overview;
-  answers["/api/squad"] = [{ id: "7", name: "Cy" }, { id: null, name: "Bo" }] satisfies Schema["SquadMember"][];
+  answers["/api/squad"] = {
+    members: [{ id: "7", name: "Cy" }, { id: null, name: "Bo" }, { id: null, name: "Bo" }], some_placed_last: true,
+  } satisfies Schema["Squad"];
   open("#/ballon-dor");
   expect(await screen.findByRole("heading", { name: "No standings yet" })).toBeTruthy();
   await screen.findByText("Playoff");
-  expect(asked).toEqual(["/api/session", "/api/overview", "/api/squad"]);
+  expect(asked.toSorted()).toEqual(["/api/overview", "/api/session", "/api/squad"]);
   // The order given, a name and nothing else on each plate.
-  expect([...document.querySelectorAll(".person")].map((p) => p.textContent)).toEqual(["CyCy", "BoBo"]);
+  expect([...document.querySelectorAll(".person")].map((p) => p.textContent)).toEqual(["CyCy", "BoBo", "BoBo"]);
   // Without a stored match there is no page to open.
-  expect([...document.querySelectorAll(".person")].map((p) => p.getAttribute("href"))).toEqual(["#/players/7", null]);
+  expect([...document.querySelectorAll(".person")].map((p) => p.getAttribute("href"))).toEqual(["#/players/7", null, null]);
+  // The one exception to the alphabet is explained.
+  expect(screen.getByText(/a few that the owner placed last. Their place says nothing about merit/)).toBeTruthy();
   expect(document.querySelector("ol")).toBeNull();
   expect(screen.queryByText(/Rank 1|winner/i)).toBeNull();
 });

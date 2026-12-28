@@ -158,7 +158,7 @@ def create_app(
         return archive.players()
 
     @individuals.get("/squad")
-    def squad() -> list[schemas.SquadMember]:
+    def squad() -> schemas.Squad:
         return archive.squad()
 
     @individuals.get("/players/{player_id}")
