@@ -401,17 +401,18 @@ def test_expiry_between_requests_stops_the_cycle(engine, ea, settings, clock):
 
 def test_expired_lock_cannot_write_a_late_response(engine, ea, settings, clock, monkeypatch):
     monkeypatch.setattr("app.ingestion.collector.LEASE_MARGIN_SECONDS", 0)
-    settings = settings.model_copy(update={"cycle_budget_seconds": 1})
+    brief = settings.model_copy(update={"cycle_budget_seconds": 1})
 
     def frozen(_):
         time.sleep(1.5)
         ea.responses[LEAGUE] = [match(3)]
+        # The replacement keeps a normal budget, since a remote database can need over a second.
         assert fresh_process(engine, ea, settings, clock).run().matches_synced
         return httpx.Response(200, json=[match(4)])
 
     ea.responses[LEAGUE] = frozen
     with pytest.raises(DBAPIError):
-        fresh_process(engine, ea, settings, clock, monotonic=lambda: 0).run()
+        fresh_process(engine, ea, brief, clock, monotonic=lambda: 0).run()
     assert [r.status for r in runs(engine)] == ["interrupted", "success"]
     with engine.connect() as conn:
         assert conn.execute(text("select ea_match_id from matches")).scalars().all() == ["9000003"]

@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from secrets import token_hex
 from uuid import uuid4
 
 import pytest
@@ -25,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError
 
 LEAGUE = "clubs/matches:leagueMatch"
+PASSWORD = f"Aa1-{token_hex(16)}"  # Neon refuses weak passwords.
 AGREED = "214:2,11:1,217:3,218:1,215:15,216:5"  # Matches the factory's named values.
 SURPLUS = "214:2,11:1,217:3,218:1,215:10,216:4"
 
@@ -266,6 +268,14 @@ def test_an_unknown_club_is_explained(browse):
     assert get(browse(), "/api/overview", 404)["detail"] == "the club has not been collected yet"
 
 
+def drop_role(owner, role):
+    with owner.begin() as connection:
+        # Hosts give no superuser, and others may only drop what belongs to roles they are in.
+        connection.exec_driver_sql(f"grant {role} to current_user")
+        connection.exec_driver_sql(f"drop owned by {role}")
+        connection.exec_driver_sql(f"drop role {role}")
+
+
 def test_the_reader_role_has_only_the_required_tables(databases, monkeypatch, capsys):
     owner = databases()
     config = Config(ROOT / "alembic.ini")
@@ -273,12 +283,12 @@ def test_the_reader_role_has_only_the_required_tables(databases, monkeypatch, ca
     command.upgrade(config, "head")
     role = f"clubmetrics_reader_{uuid4().hex[:8]}"  # Roles are shared by all databases.
     script = (ROOT / "scripts/reader_role.sql").read_text(encoding="utf-8")
-    url = plain_url(owner.url.set(username=role, password="synthetic"))
+    url = plain_url(owner.url.set(username=role, password=PASSWORD))
     reader = make_engine(url)
     try:
         with owner.begin() as connection:
             connection.exec_driver_sql(script.replace("clubmetrics_reader", role))
-            connection.exec_driver_sql(f"alter role {role} password 'synthetic'")
+            connection.exec_driver_sql(f"alter role {role} password '{PASSWORD}'")
             connection.exec_driver_sql("create table added_later (id int)")
         require_reader(reader)
         config = AppSettings(_env_file=None, APP_DATABASE_URL=url, ea_club_id=CLUB_ID)
@@ -305,9 +315,7 @@ def test_the_reader_role_has_only_the_required_tables(databases, monkeypatch, ca
         assert "reader_role.sql" in capsys.readouterr().err
     finally:
         reader.dispose()
-        with owner.begin() as connection:
-            connection.exec_driver_sql(f"drop owned by {role}")
-            connection.exec_driver_sql(f"drop role {role}")
+        drop_role(owner, role)
 
 
 def test_the_connection_itself_is_read_only(database_url):
@@ -347,12 +355,12 @@ def test_reader_rejects_column_writes_and_missing_grants(databases):
     config.attributes["engine"] = owner
     command.upgrade(config, "head")
     role = f"reader_{uuid4().hex[:8]}"
-    reader = make_engine(plain_url(owner.url.set(username=role, password="synthetic")))
+    reader = make_engine(plain_url(owner.url.set(username=role, password=PASSWORD)))
     try:
         with owner.begin() as conn:
             script = (ROOT / "scripts/reader_role.sql").read_text(encoding="utf-8")
             conn.exec_driver_sql(script.replace("clubmetrics_reader", role))
-            conn.exec_driver_sql(f"alter role {role} password 'synthetic'")
+            conn.exec_driver_sql(f"alter role {role} password '{PASSWORD}'")
         require_reader(reader)
         with owner.begin() as conn:
             conn.exec_driver_sql(f"grant update (played_at) on matches to {role}")
@@ -367,9 +375,7 @@ def test_reader_rejects_column_writes_and_missing_grants(databases):
             require_reader(reader)
     finally:
         reader.dispose()
-        with owner.begin() as conn:
-            conn.exec_driver_sql(f"drop owned by {role}")
-            conn.exec_driver_sql(f"drop role {role}")
+        drop_role(owner, role)
 
 
 def test_hidden_players_need_separate_ids():
