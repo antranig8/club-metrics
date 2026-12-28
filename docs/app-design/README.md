@@ -4,7 +4,8 @@
 This is the visual foundation for all of ClubMetrics. It extends the approved
 [awards center](../awards-center/README.md), whose Ballon d'Or page stays as approved, and adds the
 distinct Player of the Month page. Approval covers the look, not the features shown.
-It is a separate mockup. It reads no database, calls no API and changes nothing in `frontend/`.
+The mockup is separate. It reads no database and calls no API. The Supported features are
+[built into the application](#what-is-built).
 Every name, club, shirt, result and number is fictional.
 
 ## Open the mockup
@@ -79,8 +80,8 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 
 | Feature | Status | Why |
 |---|---|---|
-| Results, goals, form, latest matches, possible gaps | Supported | The application keeps league, playoff and friendly matches apart. The concept combines them for history only. |
-| Clean sheets for the club | Supported | Follows from stored scores. Not built. |
+| Results, goals, form, latest matches, possible gaps | Supported | Built. Results stay apart for league, playoff and friendly matches. Form shows the latest 15 of any kind, as history only. |
+| Clean sheets for the club | Supported | Built. Counts only matches with a stored score. |
 | Season leaders | Waits for a decision | Player totals, [decision 3](../private-app.md#decisions-needed). |
 | Tackles won | Waits for data | No reliable cross-check. |
 | Award plates | Waits for a decision | [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. |
@@ -91,7 +92,7 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 | Feature | Status | Why |
 |---|---|---|
 | Score, opponent, date, competition | Supported | Results can be uncertain or missing. The concept always knows them. |
-| Month, competition and result filters | Supported | Not built in the application. |
+| Month, competition and result filters | Supported | Built. |
 | Goals, assists, shots and passes for each player | Supported | EA's two sources can be compared. Whose actions they were is unverified. |
 | Recorded time | Supported | Where available. The mockup assumes known minutes. |
 | EA's rating and man of the match | Waits for a decision | Already displayed on synthetic data. Real use awaits [decision 4](../private-app.md#decisions-needed). Never average ratings or infer the award from them. |
@@ -107,7 +108,7 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 | Feature | Status | Why |
 |---|---|---|
 | Name, appearances, recorded time, match log | Supported | The same limits as the match page. |
-| Share of appearances by broad role | Supported | The concept draws exact positions, which wait for data. |
+| Share of appearances by broad role | Supported | Built with four areas. The concept draws exact positions, which wait for data. |
 | Exact position, shirt number, separate in-game name | Waits for data | Need a squad list kept by the owner. |
 | Season totals, rates, monthly trend, squad comparison | Waits for a decision | Player totals, [decision 3](../private-app.md#decisions-needed). Tackles and saves also wait for data. |
 | Tackles, tackle success and saves | Waits for data | As on the match page. |
@@ -167,18 +168,28 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
   are cumulative examples independent of monthly prizes. March illustrates no award without
   deciding a permanent closure rule.
 
+### What is built
+
+The club page, match center, match page, players, profiles and the page that explains each
+statistic. Everything marked as waiting or illustrative is left out, and nothing stands in for it.
+
+| Left blank or out | Because |
+|---|---|
+| Shirt numbers | EA does not supply them. The shirt shows a dashed blank. |
+| Club crests, people in the club header, AI teammates, reports, line-ups, team comparison | See the tables above |
+| Player totals, leaderboards, comparison, awards | They wait for a decision |
+
 ### In the private application, but not drawn here
 
 Certainty of a classification, corrections, held and withdrawn appearances, values from one source
 only, missing times, possible early exits, rejected matches, collection interruptions, EA's own
-season counters, and the page that explains each statistic. Design these before replacing the
-current pages. They must not disappear for the sake of the look.
+season counters, and the page that explains each statistic. The built pages keep all of them in
+the same style. They must not disappear for the sake of the look.
 
-## Before building it
+## When building more
 
-- Rebuild it in the planned [client](../private-app.md). These files are a visual reference, not
-  components to ship.
-- Host the fonts with the application, so opening a page contacts nobody else.
+- Add to the [client](../private-app.md). These files are a visual reference, not components to ship.
+- Fonts and artwork ship with the application, so opening a page contacts nobody else.
 - Test with real gaps in the data: a player with few counted appearances, an opponent without a
   name, a month without matches.
 - The [name and resemblance caution](../awards-center/README.md#where-the-artwork-comes-from) for

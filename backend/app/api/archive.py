@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Engine, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.api import schemas as s
 from app.config import SYNTHETIC, AppSettings
@@ -100,21 +100,43 @@ class Archive:
                 evidence=self._count(a for own in shown.values() for a in own),
             )
 
-    def matches(self, offset: int, limit: int, category: str | None) -> s.MatchPage:
+    def matches(
+        self,
+        offset: int,
+        limit: int,
+        category: str | None = None,
+        result: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> s.MatchPage:
+        where = []
+        if category:
+            where.append(Match.api_match_type == f"{category}Match")
+        if result:
+            known = None if result == "unknown" else result
+            where.append(ClubMatch.result.is_not_distinct_from(known))
+        if start:
+            where.append(Match.played_at >= start)
+        if end:
+            where.append(Match.played_at < end)
         with Session(self._engine) as session:
             club = self._club(session)
-            query = (
-                select(ClubMatch, Match)
-                .join(Match, Match.id == ClubMatch.match_id)
+            first, last = session.execute(
+                select(func.min(Match.played_at), func.max(Match.played_at))
+                .join(ClubMatch, ClubMatch.match_id == Match.id)
                 .where(ClubMatch.club_id == club.id)
-            )
-            if category:
-                query = query.where(Match.api_match_type == f"{category}Match")
-            total = session.scalar(select(func.count()).select_from(query.subquery()))
-            newest = query.order_by(Match.played_at.desc(), Match.id.desc())
-            views = session.execute(newest.offset(offset).limit(limit)).all()
+            ).one()
+            found = self._views(session, club, *where, options=[defer(Match.raw)])
+            # Payloads are large, so only this page's are read, all at once.
+            wanted = [match.id for _, match in found[::-1][offset : offset + limit]]
+            page = self._views(session, club, Match.id.in_(wanted))[::-1]
             return s.MatchPage(
-                total=total, offset=offset, matches=self._summaries(session, club, views)
+                total=len(found),
+                offset=offset,
+                first=first,
+                last=last,
+                records=_records(found),
+                matches=self._summaries(session, club, page),
             )
 
     def match(self, ea_match_id: str) -> s.MatchDetail:
@@ -132,6 +154,7 @@ class Archive:
             key = MatchKey(match.edition, match.platform, match.ea_match_id)
             own = self._appearances(session, club, views)[view.id]
             return s.MatchDetail(
+                club=club.name,
                 match=self._summaries(session, club, views)[0],
                 corrected_at=list(revisions),
                 technical_pilot=key.award_exclusion is not None,
@@ -198,13 +221,16 @@ class Archive:
             raise NotFoundError("the club has not been collected yet")
         return club
 
-    def _views(self, session: Session, club: Club, *where: Any, player: str | None = None):
+    def _views(
+        self, session: Session, club: Club, *where: Any, player: str | None = None, options=()
+    ):
         """This club's matches, oldest first."""
         query = (
             select(ClubMatch, Match)
             .join(Match, Match.id == ClubMatch.match_id)
             .where(ClubMatch.club_id == club.id, *where)
             .order_by(Match.played_at, Match.id)
+            .options(*options)
         )
         if player is not None:
             query = (
@@ -427,6 +453,7 @@ def _records(views) -> list[s.Record]:
                 goals_for=sum(v.goals_for for v in scored),
                 goals_against=sum(v.goals_against for v in scored),
                 matches_with_score=len(scored),
+                clean_sheets=sum(v.goals_against == 0 for v in scored),
             )
         )
     return records

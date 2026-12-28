@@ -252,6 +252,8 @@ export interface components {
         };
         /** MatchDetail */
         MatchDetail: {
+            /** Club */
+            club: string;
             match: components["schemas"]["MatchSummary"];
             /** Corrected At */
             corrected_at: string[];
@@ -262,12 +264,21 @@ export interface components {
             /** Appearances */
             appearances: components["schemas"]["Appearance"][];
         };
-        /** MatchPage */
+        /**
+         * MatchPage
+         * @description `records` covers the whole selection, `first` and `last` the whole archive.
+         */
         MatchPage: {
             /** Total */
             total: number;
             /** Offset */
             offset: number;
+            /** First */
+            first: string | null;
+            /** Last */
+            last: string | null;
+            /** Records */
+            records: components["schemas"]["Record"][];
             /** Matches */
             matches: components["schemas"]["MatchSummary"][];
         };
@@ -413,6 +424,8 @@ export interface components {
             goals_against: number;
             /** Matches With Score */
             matches_with_score: number;
+            /** Clean Sheets */
+            clean_sheets: number;
         };
         /**
          * SeasonCounter
@@ -540,6 +553,9 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 category?: ("league" | "playoff" | "friendly") | null;
+                result?: ("win" | "draw" | "loss" | "unknown") | null;
+                start?: string | null;
+                end?: string | null;
             };
             header?: never;
             path?: never;

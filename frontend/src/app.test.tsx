@@ -18,7 +18,7 @@ const statistic = (name: string, rest: Partial<Schema["Statistic"]>): Schema["St
   name, state: "agreed", value: null, named: null, events: null, attribution: "unverified", ...rest,
 });
 const match: Schema["MatchDetail"] = {
-  match: summary, corrected_at: [at], technical_pilot: false, shows_rating: true,
+  club: "Example FC", match: summary, corrected_at: [at], technical_pilot: false, shows_rating: true,
   appearances: [
     {
       player_id: "1", player: "Ada", held: false, evidence: "inflated", position: "midfielder",
@@ -102,12 +102,50 @@ test("names are text, never markup", async () => {
 });
 
 test("match history flags what is uncertain", async () => {
-  answers["/api/matches"] = { total: 60, offset: 25, matches: [summary] };
+  answers["/api/matches"] = {
+    total: 60, offset: 25, matches: [summary], first: at, last: at, records: [],
+  } satisfies Schema["MatchPage"];
   open("#/matches?offset=25");
-  expect(await screen.findByText("corrected by EA, 1 disputed, 1 held back")).toBeTruthy();
-  expect(screen.getByText("Ambiguous")).toBeTruthy();
+  expect(
+    await screen.findByText("phase ambiguous, corrected by EA, 7 people, 1 disputed, 1 held back"),
+  ).toBeTruthy();
   expect(screen.getByRole("link", { name: "Older" }).getAttribute("href")).toBe("#/matches?offset=50");
-  expect(screen.getByRole("link", { name: "Newer" }).getAttribute("href")).toBe("#/matches?offset=0");
+  expect(screen.getByRole("link", { name: "Newer" }).getAttribute("href")).toBe("#/matches");
+});
+
+test("filters keep each other and start again at the first page", async () => {
+  const asked: string[] = [];
+  const answer = fetch;
+  vi.stubGlobal("fetch", (path: string) => (asked.push(path), answer(path)));
+  answers["/api/matches"] = {
+    total: 1, offset: 0, matches: [summary], first: "2026-10-15T12:00:00Z", last: at, records: [],
+  } satisfies Schema["MatchPage"];
+  open("#/matches?category=league&month=2026-11&offset=25");
+  const won = await screen.findByRole("link", { name: "Won" });
+  expect(won.getAttribute("href")).toBe("#/matches?category=league&month=2026-11&result=win");
+  const months = within(await screen.findByRole("navigation", { name: "Month" })).getAllByRole("link");
+  // A month is where the reader is, so the server gets the exact moments.
+  const { searchParams } = new URL(asked.at(-1)!, "http://x");
+  expect(searchParams.get("start")).toBe(new Date(2026, 10, 1).toISOString());
+  expect(searchParams.get("end")).toBe(new Date(2026, 11, 1).toISOString());
+  expect(months.length).toBeGreaterThanOrEqual(4); // All, October, the empty November, December.
+  expect(months.find((m) => m.getAttribute("aria-current"))?.getAttribute("href")).toContain("2026-11");
+});
+
+test("an unknown score is never drawn as zero", async () => {
+  answers["/api/overview"] = {
+    ...overview,
+    records: [{
+      category: "league", matches: 1, first: at, last: at, wins: 0, draws: 0, losses: 0, unknown: 1,
+      goals_for: 0, goals_against: 0, matches_with_score: 0, clean_sheets: 0,
+    }],
+  } satisfies Schema["Overview"];
+  const blank = { ...summary, opponent: null, goals_for: null, goals_against: null, result: null };
+  answers["/api/matches"] = { total: 1, offset: 0, matches: [blank], first: at, last: at, records: [] };
+  open("");
+  expect((await screen.findAllByText("?–?")).length).toBe(2);
+  expect(screen.getByText("Clean sheets").nextSibling?.textContent).toBe("?");
+  expect(screen.getAllByRole("img", { name: "Result unknown" }).length).toBe(3);
 });
 
 test("an empty archive is explained and losses are stated", async () => {

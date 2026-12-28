@@ -1,17 +1,30 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Loaded, Schema } from "./api";
-import { EVIDENCE, STATISTICS, name } from "./text";
+import kit from "./art/kit.webp";
+import stadium from "./art/stadium.webp";
+import { EVIDENCE, STATISTICS, clock, count, name, time } from "./text";
 
 /** Loading, failure and success, the same on every page. */
 export function Load<T>({ from, children }: { from: Loaded<T>; children: (data: T) => ReactNode }) {
   if (from.data !== undefined) return <>{children(from.data)}</>;
-  if (from.error === undefined) return <p role="status">Loading…</p>;
+  if (from.error === undefined) {
+    return (
+      <div role="status" className="wrap loading">
+        Loading…
+        <i />
+        <i />
+        <i />
+      </div>
+    );
+  }
   return (
-    <div role="alert" className="notice">
-      <p>{from.error}</p>
-      <button type="button" onClick={from.retry}>
-        Try again
-      </button>
+    <div className="wrap loading">
+      <div role="alert" className="notice">
+        <p>{from.error}</p>
+        <button type="button" className="button" onClick={from.retry}>
+          Try again
+        </button>
+      </div>
     </div>
   );
 }
@@ -51,6 +64,189 @@ export function Score({ of }: {
   );
 }
 
+/** Custom properties, which the content policy allows from scripts but not from markup. */
+const css = (properties: Record<string, string | number>) => properties as CSSProperties;
+
+export function Section({ title, note, side, children }: {
+  title: string;
+  note?: ReactNode;
+  side?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <div className="sec">
+        <div>
+          <h2>{title}</h2>
+          {note && <p>{note}</p>}
+        </div>
+        {side}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+type Figure = [label: string, value: ReactNode, note?: ReactNode];
+
+export function Figures({ of, words = false }: { of: Figure[]; words?: boolean }) {
+  return (
+    <dl className={words ? "figs words" : "figs"}>
+      {of.map(([label, value, note]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>
+            {value}
+            {note && <small>{note}</small>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Results of one category. Uncertain ones are counted apart, never guessed. */
+export function RecordFigures({ of }: { of: Schema["Record"] }) {
+  const scored = of.matches_with_score > 0;
+  const partly = scored && of.matches_with_score < of.matches && `in ${of.matches_with_score} with a score`;
+  return (
+    <Figures
+      of={[
+        ["Stored", of.matches],
+        ["Won", of.wins],
+        ["Drawn", of.draws],
+        ["Lost", of.losses],
+        ...(of.unknown ? ([["Result unknown", of.unknown]] as Figure[]) : []),
+        ["Goals for", scored ? of.goals_for : "?", partly],
+        ["Goals against", scored ? of.goals_against : "?", partly],
+        ["Clean sheets", scored ? of.clean_sheets : "?", partly],
+      ]}
+    />
+  );
+}
+
+export const Stadium = () => <img src={stadium} alt="" />;
+
+/** A shirt stands for a person. Its number is blank, because nobody has supplied one. */
+export function Shirt({ name: player }: { name: string }) {
+  return (
+    <div className="shirt" aria-hidden="true" style={css({ "--size": `${Math.min(9.6, 88 / player.length)}cqw` })}>
+      <img src={kit} alt="" />
+      <span>{player}</span>
+      <i />
+    </div>
+  );
+}
+
+const RESULT: Record<string, [letter: string, label: string]> = {
+  win: ["W", "Won"],
+  draw: ["D", "Drawn"],
+  loss: ["L", "Lost"],
+};
+
+/** A letter as well as a color. */
+export function Result({ of }: { of: string | null }) {
+  const [letter, label] = RESULT[of ?? ""] ?? ["?", "Result unknown"];
+  return (
+    <span className={`res ${of ?? ""}`} role="img" aria-label={label} title={label}>
+      {letter}
+    </span>
+  );
+}
+
+export function Fixture({ of, dated = false }: { of: Schema["MatchSummary"]; dated?: boolean }) {
+  return (
+    <a className="fixture" href={`#/matches/${encodeURIComponent(of.id)}`}>
+      <span className="when quiet">{dated ? time(of.played_at) : clock(of.played_at)}</span>
+      <span className="who">{of.opponent ?? "Unknown opponent"}</span>
+      <Score of={of} />
+      <Result of={of.result} />
+      <span className="kind soft">
+        <Conclusion of={of.category} />
+      </span>
+      <span className="notes">{notes(of).join(", ")}</span>
+    </a>
+  );
+}
+
+function notes(m: Schema["MatchSummary"]) {
+  const { inflated = 0, conflicting = 0, withheld = 0 } = m.evidence.states;
+  const uncertain = inflated + conflicting + withheld;
+  return [
+    m.phase.value && `${name(m.phase.value)} phase${m.phase.certainty === "inferred" ? " (inferred)" : ""}`,
+    m.phase.certainty === "ambiguous" && "phase ambiguous",
+    m.completion.value && m.completion.value !== "completed" && name(m.completion.value),
+    m.result_from_score && "result from score",
+    m.corrections > 0 && "corrected by EA",
+    m.people !== null && count(m.people, "person", "people"),
+    uncertain > 0 && `${uncertain} disputed`,
+    m.evidence.held > 0 && `${m.evidence.held} held back`,
+  ].filter((note) => typeof note === "string" && note !== "");
+}
+
+/** Goals of the latest matches, oldest first. A match without a score has no bars. */
+export function Form({ matches }: { matches: Schema["MatchSummary"][] }) {
+  const most = Math.max(1, ...matches.flatMap((m) => [m.goals_for ?? 0, m.goals_against ?? 0]));
+  const height = (goals: number | null) => css({ "--h": `${((goals ?? 0) / most) * 100}%` });
+  return (
+    <ul className="form" style={css({ "--c": matches.length })}>
+      {matches.map((m) => {
+        const label = `${m.goals_for ?? "?"}–${m.goals_against ?? "?"} against ${m.opponent ?? "an unknown club"}, ${time(m.played_at)}`;
+        return (
+          <li key={m.id}>
+            <a href={`#/matches/${encodeURIComponent(m.id)}`} aria-label={label} title={label}>
+              <span className="goals ours">
+                <i style={height(m.goals_for)} />
+              </span>
+              <span className="goals">
+                <i style={height(m.goals_against)} />
+              </span>
+              <Result of={m.result} />
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const AREAS = [
+  ["goalkeeper", "Goal"],
+  ["defender", "Defence"],
+  ["midfielder", "Midfield"],
+  ["forward", "Attack"],
+] as const;
+
+/** Broad roles only, attacking left to right. EA does not say where on the pitch. */
+export function Areas({ of }: { of: Record<string, number> }) {
+  const total = Object.values(of).reduce((sum, n) => sum + n, 0);
+  return (
+    <div className="zones">
+      <svg viewBox="0 0 105 62" preserveAspectRatio="none" aria-hidden="true">
+        <g fill="none" stroke="#d9e8ea" strokeOpacity=".5" strokeWidth=".28">
+          <path d="M2 2H103V60H2ZM52.500 2V60M2 12H18V50H2M103 12H87V50H103M2 23H7.500V39H2M103 23H97.500V39H103" />
+          <circle cx="52.500" cy="31" r="9.150" />
+        </g>
+      </svg>
+      <ul>
+        {AREAS.map(([role, area]) => {
+          const n = of[role] ?? 0;
+          return (
+            <li key={role} style={css({ "--a": ((n / total) * 0.62).toFixed(2) })}>
+              {n > 0 && (
+                <span>
+                  <b>{Math.round((n / total) * 100)}%</b>
+                  {area}, {n}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 export function Conclusion({ of }: { of: Schema["Conclusion"] }) {
   if (of.value === null) return (
     <span className="quiet">{of.certainty === "ambiguous" ? "Ambiguous" : "Unknown"}</span>
@@ -66,7 +262,16 @@ export function Conclusion({ of }: { of: Schema["Conclusion"] }) {
 export function Evidence({ state }: { state: string }) {
   const [label, meaning] = EVIDENCE[state] ?? [name(state), ""];
   return (
-    <span className={`evidence ${state}`} title={meaning}>
+    <span className="evidence" title={meaning}>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.700">
+        {state === "reconciled" ? (
+          <circle cx="6" cy="6" r="3.700" fill="currentColor" />
+        ) : state === "inflated" || state === "conflicting" ? (
+          <path d="M6 1 11 6 6 11 1 6Z" />
+        ) : (
+          <path d="M1.500 6h9" />
+        )}
+      </svg>
       {label}
     </span>
   );
@@ -165,11 +370,11 @@ export function Pages({ offset, size, total, link }: {
   if (total <= size && offset === 0) return null;
   return (
     <nav className="pages" aria-label="Pages">
-      {offset > 0 && <a href={link(Math.max(0, offset - size))}>Newer</a>}
+      {offset > 0 && <a className="link" href={link(Math.max(0, offset - size))}>Newer</a>}
       <span>
         {Math.min(offset + 1, total)}–{Math.min(offset + size, total)} of {total}
       </span>
-      {offset + size < total && <a href={link(offset + size)}>Older</a>}
+      {offset + size < total && <a className="link" href={link(offset + size)}>Older</a>}
     </nav>
   );
 }
