@@ -159,6 +159,9 @@ th:first-child, td:first-child { padding-left: 0; }
 tbody tr:hover > * { background: rgba(201, 157, 90, 0.1); }
 .number { text-align: right; }
 td.prose { min-width: 16rem; white-space: normal; }
+/* The tap area fills the row without changing its height. */
+tbody a { position: relative; }
+tbody a::after { content: ""; position: absolute; inset: -13px -4px; }
 th a { text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .nm { font: 500 1.125rem/1.1 var(--serif); font-variation-settings: "opsz" 15; text-transform: uppercase; }
 .score { font-family: var(--serif); font-variation-settings: "opsz" 15; font-variant-numeric: lining-nums; white-space: nowrap; }
