@@ -20,8 +20,6 @@ from app.ea.client import (
     EAClient,
     EAError,
     EAInterruptedError,
-    EARequestError,
-    EASchemaError,
 )
 from app.ea.parsing import MatchParseError, ParsedMatch, parse_match, to_count, to_int
 from app.ingestion import store
@@ -43,12 +41,10 @@ _PROGRESSION_FIELDS = {
     "skill_rating": ("skillRating", to_int),
 }
 
-# Later readings say little about an opponent's strength on the day.
-OPPONENT_WINDOW = timedelta(hours=24)
-OPPONENTS_PER_CYCLE = 10
 
 MAX_BACKOFF_SECONDS = 3600
-# Schedulers can deliver one run twice. EA caches for this long, so a repeat gains nothing.
+# Schedulers can deliver one run twice, and late. After an unsuccessful run a repeat may still
+# recover something, but EA caches its answers for this long.
 REPEAT_SECONDS = 300
 # Allow extra idle time for a slow response before PostgreSQL ends a frozen session.
 LEASE_MARGIN_SECONDS = 120
@@ -74,6 +70,8 @@ class CycleResult:
     # EA refused access or rate limited us; the worker slows down.
     blocked: bool = False
     retry_after: float | None = None
+    # What follows collection in the same scheduled job, such as classification, failed.
+    follow_up_failed: bool = False
     out_of_time: bool = False
 
 
@@ -102,7 +100,7 @@ class Collector:
         self._client = client
         self._settings = settings
         self._now = clock
-        self._club_key = club_key(settings)
+        self._club_key = settings.club_key
 
     def run(self, *, force_aggregates: bool = False, unattended: bool = False) -> CycleResult:
         """Run one cycle, unless another run covers it or EA asked us to wait."""
@@ -131,7 +129,9 @@ class Collector:
                         session, CycleResult(blocked=True, retry_after=seconds)
                     )
 
-            self._client.start_budget(budget, check=check, pause=pause)
+            self._client.start_budget(
+                budget, check=check, pause=pause, club_id=self._settings.ea_club_id
+            )
             run_id = self._start_run()
             result = CycleResult()
             try:
@@ -170,7 +170,11 @@ class Collector:
             log.warning("EA refused an earlier cycle; waiting until %s", last.retry_at)
             return "deferred"
         completed = last.status in ("success", "partial", "failed")
-        repeat = min(REPEAT_SECONDS, self._settings.poll_interval_seconds / 2)
+        # Two starts closer than half the interval belong to one slot. Hosts start a run up to
+        # 15 minutes late, so consecutive slots of 30 minutes or more stay further apart.
+        repeat = self._settings.poll_interval_seconds / 2
+        if not last.matches_synced:
+            repeat = min(REPEAT_SECONDS, repeat)
         if unattended and completed and now - last.started_at < timedelta(seconds=repeat):
             log.info("the last cycle has only just run; skipping a repeated delivery")
             return "skipped"
@@ -317,7 +321,6 @@ class Collector:
             )
 
         self._collect_aggregates(result, club, force_aggregates)
-        self._collect_opponents(result, club)
 
         outcomes = result.endpoint_results
         result.matches_synced = all(
@@ -337,16 +340,23 @@ class Collector:
             platform=settings.ea_platform,
             ea_club_id=settings.ea_club_id,
         )
+
+        def is_intended(name: str) -> bool:
+            wanted = settings.ea_club_name.strip()
+            return not wanted or name.strip().casefold() == wanted.casefold()
+
         with self._sessions() as session:
             club = session.scalar(find)
-        if club is not None and not force and not self._due(club.verified_at):
+        # A stored name that is not the intended one is checked again before anything else.
+        if club and is_intended(club.name) and not force and not self._due(club.verified_at):
             return club
 
         def verify(outcome: dict[str, Any]) -> None:
             name = str(self._client.club_info(settings.ea_club_id)["name"])
-            if settings.ea_club_name and name.casefold() != settings.ea_club_name.casefold():
-                outcome["warning"] = "EA's club name differs from EA_CLUB_NAME"
-                log.warning("EA's club name differs from EA_CLUB_NAME; check EA_CLUB_ID")
+            if not is_intended(name):
+                raise SuspectResponseError(
+                    "EA's club name differs from EA_CLUB_NAME; check EA_CLUB_ID"
+                )
             with self._sessions.begin() as session:
                 store.upsert_club(
                     session,
@@ -358,6 +368,8 @@ class Collector:
                 )
 
         self._step(result, "clubs/info", verify)
+        if result.endpoint_results["clubs/info"]["status"] == "suspect":
+            return None  # The wrong club gets no further request.
         with self._sessions() as session:
             return session.scalar(find)
 
@@ -539,44 +551,6 @@ class Collector:
                 last = store.last_observed(session, model, club.id, endpoint)
             if force or self._due(last):
                 self._step(result, endpoint, action)
-
-    def _collect_opponents(self, result: CycleResult, club: Club) -> None:
-        """Capture post-match context. It cannot establish strength before kickoff."""
-        now = self._now()
-        with self._sessions() as session:
-            pending = store.opponents_to_observe(
-                session, club.id, since=now - OPPONENT_WINDOW, until=now, limit=OPPONENTS_PER_CYCLE
-            )
-        if not pending:
-            return
-
-        def observe(outcome: dict[str, Any]) -> None:
-            failed = 0
-            observed = {}
-            for club_match_id, opponent_id in pending:
-                if opponent_id not in observed:
-                    try:
-                        raw = self._client.overall_stats(opponent_id)
-                    except (EARequestError, EASchemaError):
-                        raw = None
-                    observed[opponent_id] = (raw, self._now())
-                raw, seen_at = observed[opponent_id]
-                if raw is None:
-                    failed += 1
-                    continue
-                with self._sessions.begin() as session:
-                    store.store_opponent(
-                        session, club_match_id, raw, to_int(raw.get("skillRating")), seen_at
-                    )
-            outcome["fetched"] = len(pending) - failed
-            if failed:
-                outcome["warning"] = f"{failed} opponent(s) returned no usable totals"
-
-        self._step(result, "clubs/overallStats:opponents", observe)
-
-
-def club_key(settings: Settings) -> str:
-    return f"{settings.ea_game_edition}/{settings.ea_platform}/{settings.ea_club_id}"
 
 
 def record_baseline(engine: Engine, settings: Settings, raw: Any, now: datetime) -> bool:

@@ -13,10 +13,15 @@ from app import main as cli
 from app.api.access import SESSION, Access, new_key, parse_people
 from app.api.server import HEADERS, SHARED, create_app, require_reader
 from app.config import SYNTHETIC, HostedSettings, Settings
-from app.db.models import Club
+from app.db.models import Base, Club, ClubSnapshot
+from app.db.roles import COLLECTOR_CHANGES, require_collector
 from app.db.session import make_engine
-from conftest import ROOT, plain_url
-from factories import CLUB_ID
+from app.ea.client import EAClient
+from app.ingestion.collector import Collector, record_baseline
+from app.judging.classification import classify_club
+from app.judging.evidence import configured_club
+from conftest import ROOT, Clock, plain_url
+from factories import CLUB_ID, FakeEA, match
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import text
@@ -94,7 +99,8 @@ def test_every_address_with_data_needs_a_login(hosted):
         response = client.get(path)
         if path == "/api/session":
             assert response.json() == {
-                "login": True, "name": None, "role": None, "synthetic": True,
+                "login": True, "name": None, "role": None, "individuals": False,
+                "synthetic": True,
             }  # fmt: skip
         else:
             assert (response.status_code, response.json()) == (401, {"detail": "sign in first"})
@@ -103,11 +109,13 @@ def test_every_address_with_data_needs_a_login(hosted):
 def test_a_member_sees_the_club_and_only_an_owner_sees_individuals(hosted):
     client = hosted()
     sign_in(client, MEMBER_KEY)
-    assert client.get("/api/session").json()["role"] == "member"
+    session = client.get("/api/session").json()
+    assert (session["role"], session["individuals"]) == ("member", False)
     assert client.get("/api/statistics").status_code == 200
     for path in ("/api/players", "/api/squad", "/api/players/501", "/api/matches/9000001"):
         assert client.get(path).status_code == 403
     sign_in(client, OWNER_KEY)
+    assert client.get("/api/session").json()["individuals"] is True
     # No such database exists, which proves that the request got past the role.
     assert client.get("/api/players").json() == {"detail": "the database is unavailable"}
 
@@ -175,6 +183,33 @@ def test_other_sites_cannot_use_a_session(hosted):
         assert getattr(client, method)("/api/session").status_code == 403  # No origin at all.
     for host in ("evil.test", f"{HOST}.evil.test", "127.0.0.1"):
         assert client.get("/api/session", headers={"Host": host}).status_code == 400
+
+
+def test_every_answer_carries_the_headers(hosted, monkeypatch, caplog):
+    client = hosted()
+    sign_in(client, OWNER_KEY)
+
+    def fail(*_):
+        raise RuntimeError("a private row")
+
+    monkeypatch.setattr("app.api.server.catalogue", fail)
+    evil = {"Host": "evil.test"}
+    answers = {
+        400: client.get("/api/session", headers=evil),
+        401: hosted().get("/api/overview"),
+        403: client.get("/api/session", headers={"Origin": "https://evil.test"}),
+        404: client.get("/api/nothing"),
+        405: client.put("/api/session", headers=SITE),
+        422: client.get("/api/matches?limit=0"),
+        500: client.get("/api/statistics"),
+        503: client.get("/api/players"),
+        200: client.get("/api/session"),
+    }
+    for status, response in answers.items():
+        assert response.status_code == status
+        assert {name: response.headers.get(name) for name in HEADERS} == HEADERS, status
+    assert answers[500].json() == {"detail": "something went wrong"}
+    assert "RuntimeError" in caplog.text and "a private row" not in caplog.text
 
 
 def test_only_reading_is_possible_beyond_signing_in(hosted):
@@ -296,12 +331,9 @@ def test_the_client_gets_the_same_protective_headers_as_the_data():
 def test_a_schedule_without_authorization_never_contacts_ea(monkeypatch, capsys):
     config = json.loads((ROOT / "deploy/collector/vercel.json").read_text(encoding="utf-8"))
     [schedule] = config["schedules"].values()
-    *shell, script = schedule["run"]
-    # `&&` stops at the first refusal, so nothing runs after an unauthorized collection.
-    collect, classify = (step.split() for step in script.split(" && "))
-    assert shell == ["sh", "-c"] and classify == ["club-metrics", "classify"]
-    program, *arguments = collect
+    program, *arguments = schedule["run"]
     assert program == "club-metrics"
+    assert arguments == ["collect", "--unattended", "--classify"]
     settings = Settings(_env_file=None, database_url="postgresql://x@db.test/x", ea_club_id="1")
     monkeypatch.setattr(cli, "Settings", lambda: settings)
     monkeypatch.setattr(cli, "EAClient", lambda *_a, **_kw: pytest.fail("contacted EA"))
@@ -370,10 +402,160 @@ def test_synthetic_data_goes_in_through_one_login_and_out_through_another(hosted
         overview = client.get("/api/overview").json()
         assert sum(r["matches"] for r in overview["records"]) == script.MATCHES - 1
         assert overview["evidence"]["held"] > 0 and overview["evidence"]["states"]["inflated"] > 0
-        assert not overview["coverage"]["unattended_authorized"]
         assert len(client.get("/api/players").json()) == len(script.SQUAD)
 
         # A synthetic deployment pointed at real records finds no club.
         with Session(owner) as session, session.begin():
             session.query(Club).update({"edition": "fc27"})
         assert client.get("/api/overview").status_code == 404
+
+
+def test_the_collector_login_can_do_its_whole_job_and_no_more(owner):
+    """First import, correction, rename, rejection, replay and classification."""
+    league = "clubs/matches:leagueMatch"
+    ea, clock = FakeEA(), Clock()
+    with login(owner, "collector") as collector:
+        require_collector(collector)
+        settings = Settings(
+            _env_file=None, database_url=plain_url(collector.url), ea_club_id=CLUB_ID
+        )
+
+        def collect():
+            clock.advance(5400)
+            client = EAClient("common-gen5", transport=ea.transport, sleep=lambda _: None)
+            result = Collector(collector, client, settings, clock=clock).run(force_aggregates=True)
+            classify_club(collector, configured_club(collector, settings), clock.now)
+            return result
+
+        broken = match(3)
+        saved = broken.pop("timestamp")
+        ea.responses[league] = [broken, match(2), match(1)]
+        first = collect()
+        assert (first.matches_inserted, first.matches_rejected) == (2, 1)
+        ea.responses[league] = [broken | {"timestamp": saved}, match(2, goals=(7, 1)), match(1)]
+        ea.responses[league][2]["players"][CLUB_ID]["501"]["playername"] = "Renamed"
+        second = collect()
+        assert second.matches_inserted == 1 and second.matches_updated == 2
+        assert collect().matches_updated == 0
+
+        with owner.connect() as connection:
+            count = {
+                table: connection.scalar(text(f"select count(*) from {table}"))
+                for table in ("match_revisions", "match_classifications", "club_snapshots")
+            }
+        assert count["match_revisions"] == 2 and all(count.values())
+
+        for statement in (
+            "delete from matches",
+            "truncate match_revisions",
+            "update match_revisions set raw = '{}'",
+            "update match_classifications set value = null",
+            "update matches set api_match_type = 'friendlyMatch'",
+            "update club_snapshots set raw = '{}'",
+            "update club_snapshots set source_endpoint = 'x'",
+            "update player_stat_snapshots set observed_at = now()",
+            "select * from opponent_snapshots",
+            "alter table club_snapshots disable trigger all",
+        ):
+            with (
+                pytest.raises(DBAPIError, match=r"permission denied|must be owner"),
+                collector.begin() as connection,
+            ):
+                connection.exec_driver_sql(statement)
+
+
+def test_only_the_owner_can_write_manual_evidence(owner, monkeypatch, tmp_path, capsys):
+    now = datetime(2026, 12, 28, 12, tzinfo=UTC)
+    seen = {"season": 1}
+    with login(owner, "collector") as collector:
+        settings = Settings(
+            _env_file=None, database_url=plain_url(collector.url), ea_club_id=CLUB_ID
+        )
+        client = EAClient("common-gen5", transport=FakeEA().transport, sleep=lambda _: None)
+        Collector(collector, client, settings).run()
+        with pytest.raises(DBAPIError, match="manual evidence belongs"):
+            record_baseline(collector, settings, seen, now)
+        monkeypatch.setattr(cli, "Settings", lambda: settings)
+        file = tmp_path / "seen.json"
+        file.write_text("{}")
+        monkeypatch.setattr(cli, "check_observation", lambda *_: type("O", (), {"screens": None}))
+        assert cli.main(["baseline", str(file)]) == 1
+        assert "only the database owner's login" in capsys.readouterr().err
+
+        assert record_baseline(owner, settings, seen, now)
+        # Even the one column a collector may change is closed on these rows.
+        with (
+            pytest.raises(DBAPIError, match="manual evidence belongs"),
+            collector.begin() as connection,
+        ):
+            connection.exec_driver_sql("update club_snapshots set last_observed_at = now()")
+        # Were relabeling ever granted by mistake, the evidence would still be safe.
+        with owner.begin() as connection:
+            connection.exec_driver_sql(
+                f"grant update on club_snapshots to {collector.url.username}"
+            )
+        for change in ("source_endpoint = 'x'", "raw = '{}'", "source_endpoint = 'manual:x'"):
+            with (
+                pytest.raises(DBAPIError, match="manual evidence belongs"),
+                collector.begin() as connection,
+            ):
+                connection.exec_driver_sql(f"update club_snapshots set {change}")
+        with Session(owner) as session:
+            manual = session.query(ClubSnapshot).filter_by(source_endpoint="manual:in_game").one()
+            assert manual.raw == seen
+
+
+def test_a_collector_login_with_other_grants_is_refused(owner):
+    assert set(COLLECTOR_CHANGES) == set(Base.metadata.tables) - {"opponent_snapshots"}
+    with pytest.raises(PermissionError):
+        require_collector(owner)
+    with login(owner, "reader") as reader, pytest.raises(PermissionError):
+        require_collector(reader)
+    with login(owner, "collector") as collector:
+        role = collector.url.username
+
+        def rejects(*statements):
+            for statement in statements:
+                with owner.begin() as connection:
+                    connection.exec_driver_sql(statement)
+                with pytest.raises(PermissionError):
+                    require_collector(collector)
+                with owner.begin() as connection:  # Repeating the script repairs the grants.
+                    script = (ROOT / "scripts/collector_role.sql").read_text(encoding="utf-8")
+                    connection.exec_driver_sql(script.replace("clubmetrics_collector", role))
+                require_collector(collector)
+
+        rejects(
+            f"grant select, insert, update on all tables in schema public to {role}",
+            f"grant delete on matches to {role}",
+            f"grant update (raw) on match_revisions to {role}",
+            f"grant select on opponent_snapshots to {role}",
+            f"revoke insert on match_classifications from {role}",
+            f"revoke update (raw) on matches from {role}",
+            f"revoke usage on matches_id_seq from {role}",
+        )
+        for state in ("disable", "enable"):
+            with owner.begin() as connection:
+                connection.exec_driver_sql(
+                    f"alter table club_snapshots {state} trigger protect_manual_evidence"
+                )
+            if state == "disable":
+                with pytest.raises(PermissionError):
+                    require_collector(collector)
+        require_collector(collector)
+
+
+def test_a_scheduled_run_checks_its_login_before_asking_ea(owner, monkeypatch, capsys):
+    settings = Settings(
+        _env_file=None,
+        database_url=plain_url(owner.url),
+        ea_club_id=CLUB_ID,
+        unattended_until=datetime.now(UTC) + timedelta(days=1),
+        unattended_club=f"fc27/common-gen5/{CLUB_ID}",
+    )
+    monkeypatch.setattr(cli, "Settings", lambda: settings)
+    monkeypatch.setattr(cli, "EAClient", lambda *_a, **_kw: pytest.fail("contacted EA"))
+    assert cli.main(["collect", "--unattended"]) == 1
+    assert "collector_role.sql" in capsys.readouterr().err
+    with owner.connect() as connection:
+        assert connection.scalar(text("select count(*) from ingestion_runs")) == 0

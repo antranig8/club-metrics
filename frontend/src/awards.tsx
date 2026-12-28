@@ -1,15 +1,16 @@
+import { useContext } from "react";
 import { type Schema, useApi } from "./api";
 import goldball from "./art/goldball.webp";
 import rock from "./art/rock.webp";
-import { css, Figures, Load, Section, Shirt } from "./parts";
+import { css, Figures, Individuals, Load, Section, Shirt } from "./parts";
 
 /** Approved policy in plain words. docs/judging-methodology.md decides, this only explains. */
 const PRINCIPLES = [
-  ["Your own play comes first", "What you do for the team in the matches you play decides most of it."],
+  ["Your own play comes first", "What you do with your own player in the matches you play decides most of it. An action counts only when it is reliably yours."],
   ["Missing matches never costs you", "Playing more does not add merit. Playing little can leave too little evidence to judge."],
-  ["Every position can win", "You are judged in the role you played. Covering another position well earns a little extra."],
-  ["Steady quality leads", "One bad night does little harm. Great performances in big matches add to a strong year."],
-  ["League and playoff matches count", "Friendlies stay in the history and out of the award."],
+  ["Every position can win", "You are judged in the role you played. Successful cover that the club needed can separate otherwise comparable players."],
+  ["Steady quality leads", "One bad night does little harm. Great performances in matches known to be big before kickoff add to a strong year."],
+  ["League and playoff matches count", "They count where your part in them is reliably recorded. Friendlies and the first test match stay out of the award."],
   ["Team success is a small extra", "It counts through what you did for it. A lost match is never held against you by itself."],
 ] as const;
 
@@ -18,11 +19,12 @@ const NEEDED = [
   ["Numbers that belong to the player", "EA’s counts can include actions by AI teammates. They must be told apart first."],
   ["A fair way to judge defending and goalkeeping", "EA’s data says little about either."],
   ["Enough evidence", "If the leaders cannot be told apart reliably, there is no update that month."],
+  ["A trial, a review and a decision", "The method is tried without names and checked independently. The owner then decides whether to publish."],
 ] as const;
 
 export function BallonDor() {
   const overview = useApi<Schema["Overview"]>("/api/overview");
-  const squad = useApi<Schema["SquadMember"][]>("/api/squad");
+  const individuals = useContext(Individuals);
   return (
     <>
       <section className="award">
@@ -35,11 +37,11 @@ export function BallonDor() {
           <div className="plate reason">
             <h2>No standings yet</h2>
             <p>
-              The scoring rules are not approved, so nobody is ranked. Once they are, the standings
-              will be updated every month, and the top place is called Leader until the award is final.
+              The scoring rules are not approved, so nobody is ranked. Approving them is one step of
+              several before anything is published. The top place is called Leader until the award is final.
             </p>
           </div>
-          <Load from={squad}>{(found) => <Squad of={found} />}</Load>
+          {individuals && <Squad />}
         </div>
       </section>
       <div className="band pale">
@@ -65,17 +67,25 @@ export function BallonDor() {
 }
 
 /** The approved plates without rank, movement or Leader. Equal plates, in the server's order. */
-function Squad({ of }: { of: Schema["SquadMember"][] }) {
-  if (of.length === 0) return null;
+function Squad() {
+  const squad = useApi<Schema["Squad"]>("/api/squad");
+  return <Load from={squad}>{(found) => found.members.length > 0 && <Plates of={found} />}</Load>;
+}
+
+function Plates({ of }: { of: Schema["Squad"] }) {
   return (
     <section className="lineup">
       <div className="vert gilt" aria-hidden="true">SQUAD</div>
       <div>
         <h2>The squad</h2>
-        <p>This is not a ranking.</p>
+        <p>
+          This is not a ranking. Names are in alphabetical order
+          {of.some_placed_last && ", except for a few that the owner placed last. Their place says nothing about merit"}.
+        </p>
         <ul className="plates">
-          {of.map((p) => (
-            <li key={p.name}>
+          {of.members.map((p, place) => (
+            // Two members can share a name, and neither then has an ID.
+            <li key={p.id ?? `${p.name} ${place}`}>
               <a className="plate person" href={p.id === null ? undefined : `#/players/${encodeURIComponent(p.id)}`}>
                 <div className="cut"><Shirt name={p.name} /></div>
                 <div className="fit"><div className="nm" style={css({ "--size": `${130 / p.name.length}cqw` })}>{p.name}</div></div>
