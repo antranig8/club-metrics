@@ -18,23 +18,45 @@ evidence states. They describe the archive and opportunity. None measures how we
 ## Run it
 
 Use a dedicated local PostgreSQL 16 database with the current migrations in `public`.
-As the table owner with role creation rights, run the following once. Use a libpq URL
-(`postgresql://`, without `+psycopg`) from the shell. psql does not read the project's
+As the table owner with role creation rights, run the following once. Set `PGHOST`,
+`PGPORT`, `PGUSER` and `PGDATABASE` for the intended local database and use the password
+prompt. Keep credentials out of command arguments. psql does not read the project's
 `.env`. The login is cluster-wide. For a new database in the same cluster, review the
 existing role and apply only the grants there.
 
 ```sh
-psql -X -v ON_ERROR_STOP=1 -1 -f scripts/reader_role.sql -d "$DATABASE_URL"
-psql -X -d "$DATABASE_URL" -c '\password clubmetrics_reader'
+psql -X -v ON_ERROR_STOP=1 -1 -f scripts/reader_role.sql
+psql -X -c '\password clubmetrics_reader'
 ```
 
-Neon refuses `\password`, because it accepts only plaintext passwords and `\password` sends a hash.
-There, use `alter role clubmetrics_reader password '...'` over TLS with a long generated password,
-and keep it out of saved query history. Create the role with the script, not in the Neon console.
-Roles made in the console join an administrative group, which the application rejects.
+For an approved Neon database, follow [Neon's restricted role procedure](https://neon.com/docs/manage/roles#create-a-restricted-role-without-exposing-its-password).
+Neon rejects the hash from `\password` and can retain SQL passwords in `pg_stat_statements`.
+Keep the final password out of SQL. Roles created through the console get administrative access.
 
-Set `APP_DATABASE_URL` to that role in `.env`. Use the same club, platform, edition and
-poll interval as the collector. For a private trial, build and run from the repository root.
+1. Connect as the owner over direct TLS from an external psql session with history disabled.
+   Check the endpoint, branch and database first. For a fresh role, run the following from
+   the repository root in one transaction. Only the twelve reviewed tables receive grants.
+
+   ```sql
+   \set ON_ERROR_STOP on
+   BEGIN;
+   \i scripts/reader_role.sql
+   ALTER ROLE clubmetrics_reader NOLOGIN;
+   DO $$ BEGIN
+     EXECUTE format('ALTER ROLE clubmetrics_reader PASSWORD %L', 'Aa1-' || gen_random_uuid());
+   END $$;
+   COMMIT;
+   ```
+
+2. Reset that existing role's throwaway password in the Neon console on the same branch.
+   Store the generated credential only in the app's private server-side configuration.
+3. As the creating owner, run `ALTER ROLE clubmetrics_reader LOGIN;` after the reset.
+   Verify the startup check and denied writes. Repeat the grants check after restoring a dump,
+   which omits privileges. Never supply the owner URL to the app.
+
+Set `APP_DATABASE_URL` to the reader URL in an app-only environment. Keep the collector's
+`.env` and both owner files out of that checkout. Use the same club, platform, edition and
+poll interval as the collector. For a private trial, build and run from the app checkout root.
 
 ```sh
 uv sync --extra app

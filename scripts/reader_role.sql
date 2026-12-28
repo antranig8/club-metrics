@@ -1,5 +1,5 @@
 -- Run once with ON_ERROR_STOP as the table owner in a dedicated, migrated database.
--- Set a password interactively with \password clubmetrics_reader. Neon needs ALTER ROLE instead.
+-- Locally use \password clubmetrics_reader. For Neon, follow docs/private-app.md before committing.
 create role clubmetrics_reader login noinherit;
 grant usage on schema public to clubmetrics_reader;
 grant select on public.clubs, public.players, public.club_memberships, public.matches,

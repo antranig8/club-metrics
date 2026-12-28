@@ -1,6 +1,6 @@
 # Operating collection
 
-**2026-12-27 · Prepared and tested locally. Nothing is scheduled, hosted or activated.**
+**2026-12-27 · Database tested on Neon with synthetic data. Collection remains unscheduled.**
 How collection can run without a person starting it, what remains to be approved, and what to do
 when it fails. Provider facts were read on this date and change often.
 
@@ -108,16 +108,23 @@ uploading private club data or collecting unattended. Validate with synthetic da
 | `.env.neon-test` | `TEST_DATABASE_URL` for `clubmetrics_test` on a disposable Neon branch | The test suite |
 | `.env.neon` | `DATABASE_URL` for the default branch | Migrations |
 
-Copy each address from the Neon console with connection pooling off. A new Neon branch copies the
-roles and passwords of its parent, so treat the test address as if it opened production too.
-Variables loaded with `--env-file` take precedence over `.env`.
+Copy each address from the Neon console with connection pooling off. A branch can inherit its
+parent's passwords and data. Keep the test branch synthetic and separate its owner password
+before storing private data. Restrict file access to the owner and trusted administrators.
+Git ignores these files but does not control who can read them.
+
+Check the endpoint and database before each command. Start from a clean shell. Existing environment
+variables override `--env-file`, which overrides matching settings in `.env`. Leave
+`EA_LIVE_CLUB_ID` unset. Run tests in a checkout without private club settings. Use the test
+file only for pytest and the default file only for separately approved migrations.
 
 ```sh
 uv run --env-file .env.neon-test --extra app pytest
 uv run --env-file .env.neon alembic upgrade head
 ```
 
-The project runs PostgreSQL 18, so its backups need version 18 client programs. Keep its Data API
+Set `PG_BIN` to the directory with PostgreSQL 18's `pg_dump` and `pg_restore` for the full suite.
+Check the skip summary. Without the client tools local runs can skip backup tests. Keep the Data API
 off and its compute fixed at 0.25. The [reader's password](private-app.md#run-it) is set differently.
 
 ## How a scheduled run behaves
@@ -204,11 +211,16 @@ repository. Nothing deletes old ones.
 
 ## Tested and untested
 
-On 2026-12-27 the suite ran from the owner's computer against a Neon branch with PostgreSQL 18.7,
-0.25 compute and synthetic data. Migrations, the session lock, its expiry and the reader role
-work there. Three tests first failed because they assumed weak passwords, a superuser and a database
-within a second's reach. They passed once corrected. Backup and restore were skipped there. CI covers
-them on PostgreSQL 16 and 18. The default branch was then migrated to `0003` and holds no rows.
+On 2026-12-27 a disposable Neon branch with PostgreSQL 18.7 and synthetic data passed checks
+for migrations, session locking, expiry and the restricted reader. Two reader tests needed
+strong passwords and cleanup without a superuser. The lock test keeps the original worker's
+one-second lease and gives the replacement a normal budget.
+
+With 18.7 clients, backup and restore matched all 14 table fingerprints, including Alembic's
+version table. Collection continued against synthetic responses after restore. The reader
+served all six API routes against a restored copy. A separate read-only check of the default
+branch found revision `0003`, no Alembic differences and zero application rows. No private data
+transfer or hosted application was tested. CI covers PostgreSQL 16 and 18.
 
 Tested on synthetic data with PostgreSQL 16: refusals across processes, repeated and killed runs,
 lock expiry, slow answers, backup during collection, identical restore and continued collection. A
@@ -218,6 +230,6 @@ lost. The simulated counter was prompt and exact. This cannot establish detectio
 resets, counter lag, loss before a settled baseline or other categories. The tests simulate
 process interruption and use real PostgreSQL session expiry, without killing a hosted worker.
 
-Untested: a hosted collector, its network path, a scheduler or real alert, backup and restore of
-Neon itself, waking a suspended database during collection, the estimates above, and
+Untested: a hosted collector, its network path, a scheduler or real alert, waking a suspended
+database during collection, the estimates above, and
 EA's counter behavior over a full season.
