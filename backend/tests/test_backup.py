@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -155,19 +156,27 @@ def test_commands_round_trip_without_a_club(source, databases, tmp_path, monkeyp
     assert "already has tables" in capsys.readouterr().err
 
 
-def test_the_password_stays_out_of_the_arguments(monkeypatch):
+def test_client_programs_match_the_server_and_never_show_the_password(monkeypatch):
     seen = {}
 
     class Finished:
-        returncode, stderr = 1, "first line\nDETAIL: a private row"
+        returncode, stdout = 1, "pg_dump (PostgreSQL) 16.4"
+        stderr = "first line\nDETAIL: a private row"
 
-    def run(arguments, env, **_):
-        seen.update(arguments=arguments, password=env["PGPASSWORD"], ssl=env["PGSSLMODE"])
+    def run(arguments, env=None, **_):
+        if env:
+            seen.update(arguments=arguments, password=env["PGPASSWORD"], ssl=env["PGSSLMODE"])
         return Finished
 
     monkeypatch.setattr(backup.shutil, "which", lambda program, **_: program)
     monkeypatch.setattr(backup.subprocess, "run", run)
-    engine = make_engine("postgresql+psycopg://u:secret@h/d?sslmode=require")
+    engine = MagicMock(url=make_url("postgresql+psycopg://u:secret@h/d?sslmode=require"))
+    scalar = engine.connect.return_value.__enter__.return_value.scalar
+    scalar.return_value = "17.2"
+    with pytest.raises(BackupError, match="is version 16 but the server is 17"):
+        backup._run(engine, "pg_dump", "--file=x")
+    assert seen == {}
+    scalar.return_value = "16.9 (Debian 16.9-1)"
     with pytest.raises(BackupError) as raised:
         backup._run(engine, "pg_dump", "--file=x")
     assert "private row" not in str(raised.value)

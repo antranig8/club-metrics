@@ -115,7 +115,8 @@ a request after each sync and alerts when none arrives. Treat the address as a s
 
 ## Backup and restore
 
-`backup` needs `pg_dump` from the server's PostgreSQL version, on the path or in `PG_BIN`.
+Both commands need PostgreSQL's client programs in the server's major version, on the path or in
+`PG_BIN`, and refuse any other version.
 
 ```sh
 uv run club-metrics backup private/backups

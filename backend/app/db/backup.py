@@ -7,6 +7,7 @@ run during collection. A restore recomputes the fingerprints. Nothing here delet
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import datetime
@@ -131,6 +132,14 @@ def _run(engine: Engine, program: str, *arguments: str) -> None:
     path = shutil.which(program, path=folder) if folder else shutil.which(program)
     if path is None:
         raise BackupError(f"{program} was not found; set PG_BIN to PostgreSQL's bin folder")
+    with engine.connect() as connection:
+        server = connection.scalar(text("show server_version")).split(".")[0]
+    stated = subprocess.run([path, "--version"], capture_output=True, text=True).stdout
+    client = re.search(r"\) (\d+)", stated)
+    if client is None or client[1] != server:
+        # Older programs refuse newer servers. Newer ones restore settings that older reject.
+        found = client[1] if client else "unknown"
+        raise BackupError(f"{program} is version {found} but the server is {server}; set PG_BIN")
     url = engine.url
     environment = os.environ | {
         "PGHOST": url.host or "",
