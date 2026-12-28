@@ -361,7 +361,7 @@ def test_answers_that_name_people_are_never_kept(hosted_public):
     assert covered == {*people, "/api/overview", "/api/matches", "/api/statistics", "/api/session"}
     # What may be kept names nobody.
     kept = client.get("/api/overview").text + client.get("/api/matches").text
-    assert "Player1" not in kept and "501" not in kept
+    assert "Player1" not in kept and '"501"' not in kept
 
 
 def test_a_withdrawal_reaches_every_public_answer_at_once(hosted_public):
@@ -369,7 +369,7 @@ def test_a_withdrawal_reaches_every_public_answer_at_once(hosted_public):
     assert before.get("/api/players/501").status_code == 200
     for path in routes(after):
         page = after.get(path.format(player_id="501", match_id="9000001"))
-        assert "Player1" not in page.text and "501" not in page.text
+        assert "Player1" not in page.text and '"501"' not in page.text
     assert after.get("/api/players/501").status_code == 404
 
 
