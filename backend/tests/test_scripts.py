@@ -245,9 +245,32 @@ def test_a_controller_who_plays_less_with_their_own_pro_shows():
         squad = {"1": row("P1", 10, surplus=40), "2": row("P2", 20), "3": row("P3", 20, surplus=1)}
         rows += appearances(number, squad)
     found = evidence.own_pro_opportunity(rows, CLUB_ID)
-    assert found == {"matches": 4, "ratio": 0.5, "without_one_match": [0.5, 0.5]}
+    assert found == {
+        "matches": 4,
+        "without_a_pass": 0,
+        "left_out": {},
+        "ratio": 0.5,
+        "without_one_match": [0.5, 0.5],
+    }
     nobody = [r for r in rows if r.player_id != "1"]
-    assert evidence.own_pro_opportunity(nobody, CLUB_ID)["matches"] == 0
+    found = evidence.own_pro_opportunity(nobody, CLUB_ID)
+    assert (found["matches"], found["left_out"]) == (0, {"nobody_with_a_surplus": 4})
+
+
+def test_a_tied_surplus_decides_nothing_and_a_true_zero_counts():
+    """Review of version 3. A tie went to whoever passed more, and a zero dropped the match."""
+
+    def found(*people):
+        rows = []
+        for number in range(1, 5):
+            squad = {str(i): row(f"P{i}", n, surplus=s) for i, (n, s) in enumerate(people, 1)}
+            rows += appearances(number, squad)
+        return evidence.own_pro_opportunity(rows, CLUB_ID)
+
+    tied = found((2, 12), (20, 12), (10, 0))
+    assert (tied["matches"], tied["ratio"], tied["left_out"]) == (0, None, {"tied_surplus": 4})
+    zero = found((0, 12), (10, 0))
+    assert (zero["matches"], zero["without_a_pass"], zero["ratio"]) == (4, 4, 0.0)
 
 
 def test_possession_codes_are_compared_across_sides_and_can_be_unknown():

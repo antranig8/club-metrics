@@ -13,7 +13,7 @@ import hashlib
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from math import ceil, exp, log
+from math import ceil
 from pathlib import Path
 from statistics import correlation, fmean, pstdev
 from typing import Any
@@ -46,7 +46,9 @@ DEFINITIONS = {
     "fixed_norms": "lowest and highest estimate without one person or match, role norms kept",
     "own_pro_opportunity": "completed passes per second in events, of the one club player per "
     "match whose named count is furthest above their events, against others in the same role. "
-    "That player is the likely controller of AI teammates, which is unconfirmed.",
+    "That player is the likely controller of AI teammates, which is unconfirmed. Few events raise "
+    "the surplus and lower the rate, so this choice alone can produce a ratio below 1. Only "
+    "a separate record of who was on ANY can test the question.",
     "possession_codes": "correlations of community codes. They can refute a label, not prove one.",
     "refitted_norms": "the same, with role norms measured again. Neither is a confidence interval.",
 }
@@ -188,7 +190,7 @@ def estimate(name: str, read: Reader, rows: list[Row], own: str) -> dict[str, An
 
 def own_pro_opportunity(rows: list[Row], own: str) -> dict[str, Any]:
     """Whether the likely controller of AI teammates does less with their own pro."""
-    matches, ratios = defaultdict(list), []
+    matches, pairs, left_out = defaultdict(list), [], Counter()
     completed = next(s for s in CATALOGUE if s.name == "passes_completed")
     for row in rows:
         named, seconds = row.named(completed.named), row.named("secondsPlayed")
@@ -196,18 +198,37 @@ def own_pro_opportunity(rows: list[Row], own: str) -> dict[str, Any]:
             counted = total(row.events, completed.codes)
             matches[row.match_id].append((named - counted, counted / seconds, row.role))
     for people in matches.values():
-        surplus, rate, role = max(people)
-        others = [r for extra, r, theirs in people if theirs == role and extra < surplus]
-        if surplus > completed.tolerance and rate and any(others):
-            ratios.append(log(rate / fmean(others)))
-    if len(ratios) < 3:
-        return {"matches": len(ratios), "ratio": None, "without_one_match": None}
-    without = [exp(fmean(ratios[:i] + ratios[i + 1 :])) for i in range(len(ratios))]
-    return {
-        "matches": len(ratios),
-        "ratio": round(exp(fmean(ratios)), 2),
-        "without_one_match": [round(min(without), 2), round(max(without), 2)],
+        surplus = max(extra for extra, *_ in people)
+        likely = [(rate, role) for extra, rate, role in people if extra == surplus]
+        if surplus <= completed.tolerance:
+            left_out["nobody_with_a_surplus"] += 1
+        elif len(likely) > 1:  # Picking one of them would choose the answer.
+            left_out["tied_surplus"] += 1
+        else:
+            ((rate, role),) = likely
+            others = [r for extra, r, theirs in people if theirs == role and extra < surplus]
+            if others:
+                pairs.append((rate, fmean(others)))
+            else:
+                left_out["nobody_else_in_the_role"] += 1
+
+    def ratio(chosen: list[tuple[float, float]]) -> float | None:
+        """Of sums, so that a match without a pass still counts."""
+        theirs = sum(other for _, other in chosen)
+        return sum(rate for rate, _ in chosen) / theirs if theirs else None
+
+    found = {
+        "matches": len(pairs),
+        "without_a_pass": sum(rate == 0 for rate, _ in pairs),
+        "left_out": dict(left_out),
+        "ratio": None,
+        "without_one_match": None,
     }
+    without = [ratio(pairs[:i] + pairs[i + 1 :]) for i in range(len(pairs))]
+    if len(pairs) < 3 or None in without:
+        return found
+    spread = [round(min(without), 2), round(max(without), 2)]
+    return found | {"ratio": round(ratio(pairs), 2), "without_one_match": spread}
 
 
 def possession_codes(rows: list[Row]) -> dict[str, Any]:
