@@ -81,6 +81,8 @@ class EAClient:
         self._sleep = sleep
         self._monotonic = monotonic
         self._deadline: float | None = None
+        self._check: Callable[[], None] | None = None
+        self._pause: Callable[[float | None], None] | None = None
         self._max_attempts = max_attempts
         self._base_delay = base_delay
         self._max_delay = max_delay
@@ -91,8 +93,15 @@ class EAClient:
     def close(self) -> None:
         self._http.close()
 
-    def start_budget(self, seconds: float) -> None:
+    def start_budget(
+        self,
+        seconds: float,
+        *,
+        check: Callable[[], None] | None = None,
+        pause: Callable[[float | None], None] | None = None,
+    ) -> None:
         """Start no request later than this. Replaces any earlier budget."""
+        self._check, self._pause = check, pause
         self._deadline = self._monotonic() + seconds
 
     def _seconds_left(self) -> float:
@@ -169,6 +178,8 @@ class EAClient:
         """GET and decode JSON, retrying transient failures with exponential backoff."""
         params = {"platform": self._platform, **params}
         for attempt in range(1, self._max_attempts + 1):
+            if self._check:
+                self._check()
             retry_after = None
             if (left := self._seconds_left()) <= 0:
                 raise EABudgetError(f"{endpoint}: no time left", attempts=attempt - 1)
@@ -188,6 +199,9 @@ class EAClient:
                             f"{endpoint}: response is not JSON", status_code=200, attempts=attempt
                         ) from exc
                 retry_after = parse_retry_after(response.headers.get("Retry-After"))
+                if self._pause and (status in (401, 403, 429) or retry_after):
+                    # Commit before sleeping. A host can kill us even during a short wait.
+                    self._pause(retry_after)
                 if status in (401, 403):
                     raise EABlockedError(
                         f"{endpoint}: {problem}",
@@ -196,13 +210,24 @@ class EAClient:
                         retry_after=retry_after,
                     )
                 # EA reports unknown clubs as HTTP 500; repeating the request cannot help.
-                if "CLUBS_ERR_INVALID_CLUB_ID" in response.text:
+                if (
+                    status == 500
+                    and not retry_after
+                    and "CLUBS_ERR_INVALID_CLUB_ID" in response.text
+                ):
                     raise EARequestError(
                         f"{endpoint}: EA does not know this club ID on {self._platform}",
                         status_code=status,
                         attempts=attempt,
                     )
                 if status != 429 and status < 500:
+                    if retry_after:
+                        raise EABlockedError(
+                            f"{endpoint}: {problem}",
+                            status_code=status,
+                            attempts=attempt,
+                            retry_after=retry_after,
+                        )
                     raise EARequestError(
                         f"{endpoint}: {problem}", status_code=status, attempts=attempt
                     )
@@ -241,7 +266,7 @@ def parse_retry_after(value: str | None) -> float | None:
     if not value:
         return None
     if value.strip().isdigit():
-        return float(value)
+        return min(float(value), 200_000_000_000.0)  # Keep malformed waits representable.
     try:
         when = parsedate_to_datetime(value)
     except ValueError:

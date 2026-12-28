@@ -41,8 +41,8 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 ## One collection cycle
 
 1. Acquire a session advisory lock for edition, platform and club. Mark abandoned runs
-   interrupted. The deployment needs session affinity and a second connection for writes.
-   The lock expires if a frozen host holds it past the cycle's time budget. A cycle keeps no
+   interrupted. Every collection transaction uses the lock-owning connection. PostgreSQL
+   ends a frozen idle session after the budget plus two minutes. A cycle keeps no
    state in memory: a pause after a refusal is stored and binds later processes.
 2. Resolve `clubs/info` on first use and periodically thereafter. Fetch `clubs/overallStats`
    and the exact club ID from `currentSeasonLeaderboard/search` each cycle. Polling both

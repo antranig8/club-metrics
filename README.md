@@ -24,6 +24,7 @@ locally. It is not hosted or activated.
 
 ## Local setup
 
+Review [EA access](docs/operations.md#ea-access) before any live command, including search.
 Run from the repository root with [uv](https://docs.astral.sh/uv/), Python 3.12+ and
 PostgreSQL. The examples use Docker Compose for PostgreSQL 16. Skip the Docker commands
 if using your own database. Skip the copy step if you already have a private `.env`.

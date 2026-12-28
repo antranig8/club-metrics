@@ -29,7 +29,7 @@ NEW_LOSS = timedelta(days=7)
 def collection_status(engine: Engine, settings: Settings, now: datetime) -> dict[str, Any]:
     with Session(engine) as session:
         runs = select(IngestionRun).where(IngestionRun.club_key == club_key(settings))
-        newest_first = runs.order_by(IngestionRun.started_at.desc(), IngestionRun.id.desc())
+        newest_first = runs.order_by(IngestionRun.id.desc())
         last_run = session.scalars(newest_first.limit(1)).first()
         synced = select(
             func.min(IngestionRun.finished_at), func.max(IngestionRun.finished_at)
@@ -123,7 +123,9 @@ def _continuity(
             select(func.min(outcome["known"].as_integer())).where(
                 *recent,
                 outcome["fetched"].as_integer() == MAX_MATCHES,
-                outcome["known"].as_integer() > 0,
+                # Exclude the initial import, but count a disjoint later window.
+                (outcome["known"].as_integer() > 0)
+                | IngestionRun.suspected_gaps.contains([{"match_type": match_type}]),
             )
         )
     league = session.scalars(
@@ -133,7 +135,7 @@ def _continuity(
         .order_by(Match.played_at)
     ).all()
     readings = session.execute(
-        select(ClubSnapshot.last_observed_at, ClubSnapshot.games_played)
+        select(ClubSnapshot.observed_at, ClubSnapshot.last_observed_at, ClubSnapshot.games_played)
         .where(
             ClubSnapshot.club_id == club_id,
             ClubSnapshot.source_endpoint == "currentSeasonLeaderboard/search",
@@ -149,7 +151,9 @@ def _continuity(
         "smallest_window_overlap_last_30_days": overlaps,
         "league_matches_counted_by_ea_but_not_stored": [
             {"after": s.after, "before": s.before, "missing": s.missing}
-            for s in league_shortfalls(league, [(seen, games) for seen, games in readings])
+            for s in league_shortfalls(
+                league, [(seen, games) for first, last, games in readings for seen in (first, last)]
+            )
         ],
     }
 
@@ -172,10 +176,18 @@ def _attention(report: dict[str, Any], settings: Settings, now: datetime) -> lis
         found.append("rejected_matches")
     slowest = max(settings.aggregate_interval_seconds, settings.poll_interval_seconds)
     oldest = now - timedelta(seconds=slowest * STALE_AFTER_INTERVALS)
+    expected = {
+        "clubs/overallStats",
+        "currentSeasonLeaderboard/search",
+        "members/stats",
+        "members/career/stats",
+        "club/playoffAchievements",
+    }
+    # Allow an initial grace period even if an endpoint has never succeeded.
     if any(
-        seen < oldest
-        for endpoint, seen in report["snapshots_last_confirmed"].items()
-        if not endpoint.startswith("manual:")
+        report["snapshots_last_confirmed"].get(endpoint, report["first_successful_sync"] or now)
+        < oldest
+        for endpoint in expected
     ):
         found.append("stale_snapshots")
     return found

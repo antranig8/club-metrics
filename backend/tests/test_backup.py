@@ -182,3 +182,23 @@ def test_client_programs_match_the_server_and_never_show_the_password(monkeypatc
     assert "private row" not in str(raised.value)
     assert (seen["password"], seen["ssl"]) == ("secret", "require")
     assert not any("secret" in argument for argument in seen["arguments"])
+
+
+def test_restore_checks_outside_the_search_path(source, databases, clock, tmp_path):
+    manifest = create_backup(source, tmp_path, clock.now)
+    target = databases()
+    with target.begin() as connection:
+        connection.exec_driver_sql("create schema existing")
+        connection.exec_driver_sql("create table existing.data (id int)")
+    with pytest.raises(BackupError, match="already has tables"):
+        restore_backup(target, manifest)
+    with target.connect() as connection:
+        assert connection.scalar(text("select to_regclass('matches')")) is None
+
+
+def test_a_concurrent_backup_cannot_take_over_the_partial_file(source, clock, tmp_path):
+    path = tmp_path / f"clubmetrics-{clock.now:%Y%m%dT%H%M%SZ}.partial"
+    path.write_bytes(b"busy")
+    with pytest.raises(BackupError, match="in progress"):
+        create_backup(source, tmp_path, clock.now)
+    assert path.read_bytes() == b"busy"

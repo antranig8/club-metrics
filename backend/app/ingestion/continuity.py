@@ -22,8 +22,9 @@ def league_shortfalls(
 ) -> list[Shortfall]:
     """Compare the season's game counter with the stored league matches.
 
-    `played_at` is sorted. Each reading is the last time a value was seen and the value, in
-    order. Only readings taken well after the latest stored match count, because EA updates
+    `played_at` is sorted. Use both the first and last confirmations of each snapshot in order.
+    Reconfirming an old loss should not continually reset its alert date.
+    Only readings taken well after the latest stored match count, because EA updates
     the counter late. Within a season the counter should exceed the stored matches by a
     constant: those played before collection began. If that excess grows, matches are missing.
     """

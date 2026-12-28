@@ -9,7 +9,7 @@ when it fails. Provider facts were read on this date and change often.
 | # | Decision | Recommendation |
 |---|---|---|
 | 1 | EA access | Ask EA for written permission first. Do not schedule collection before an answer. |
-| 2 | Manual collection meanwhile | The same terms apply to it. Pause it, or continue rarely and knowingly at your own risk. |
+| 2 | Manual collection meanwhile | Pause API use pending clarification. Manual screen records remain useful. |
 | 3 | Host | Vercel Schedules with Neon, both on free plans, as a trial with an end date |
 | 4 | Cadence | Every 30 minutes |
 | 5 | Outside monitor | A free service that emails when heartbeats stop. It receives a request and no data. |
@@ -22,9 +22,14 @@ Each is separate. Approving a host does not approve collection.
 | Source, read 2026-12-27 | What it means here |
 |---|---|
 | [User Agreement](https://www.ea.com/legal/user-agreement) section 2, updated 2026-12-17 | EA's websites and online services are covered. Extracting data needs EA's authorization or a legal right. The license is personal and non-commercial. |
-| Same, sections 7 and 8 | Programs that collect information through the game count as unauthorized. EA can suspend or close accounts. |
+| Same, sections 7 and 8 | EA may act against programs gathering information through the game. This does not specifically address the website endpoint. |
 | [ea.com robots.txt](https://www.ea.com/robots.txt) | A comment prohibits scraping and data mining without written permission |
-| `proclubs.ea.com/robots.txt` | Does not exist. That grants nothing. |
+| `proclubs.ea.com/robots.txt` | No permission can be inferred from an absent file. |
+
+The website served JSON without a player login in earlier [local checks](phase-1.md).
+This shows technical access at that time. Neither a successful response nor the scope of a
+robots file on another hostname authorizes automation. Section 2 is the clearest concern.
+Owner approval is a separate requirement.
 
 This is a reading by engineers, not legal advice. We found no published permission for the Clubs
 endpoints, and no term that names them. Other trackers using them prove nothing about permission.
@@ -40,8 +45,9 @@ endpoints, and no term that names them. Other trackers using them prove nothing 
 A request to EA can be this short:
 
 > I run a private, non-commercial history of my own Pro Clubs team's matches. May I read my
-> club's results from the endpoints behind your public Clubs page, about 5 to 20 requests every
-> 30 minutes, identified by a fixed User-Agent? I would stop on request and follow any limits.
+> club's results and opponent context from the endpoints behind your public Clubs page with
+> a fixed User-Agent every 30 minutes? A cycle typically needs 5 to 19 requests and could
+> make up to 57 attempts with retries. I would stop on request and follow any limits.
 
 ## Hosting
 
@@ -50,18 +56,18 @@ One cycle takes seconds and needs a database session that stays open throughout.
 | Collector | Cost | Assessment |
 |---|---|---|
 | [Vercel Schedules](https://vercel.com/docs/schedules/limits), Hobby | Free | **Recommended trial.** Runs a Python function or our container without a public address. Beta. At most every 15 minutes, up to 15 minutes late, 5,000 runs a month. [No retries](https://vercel.com/docs/schedules/concepts). Runs can repeat, overlap or be skipped. |
-| Task Scheduler on the owner's computer | Free | Works with the current local database and shares no data. Misses every match played while the computer is off for about three hours or more. |
+| Task Scheduler on the owner's computer | Free | After an outage it can recover only the matches still visible in each window. |
 | Small always-on server | Paid | Fallback if the trial proves unreliable. The existing `worker` runs unchanged. |
 | [GitHub Actions schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) | Free | Not suitable. This repository's logs are public, and runs are delayed or dropped under load. |
 
 | Database | Free plan | Assessment |
 |---|---|---|
-| [Neon](https://neon.com/docs/introduction/plans) | 1 GB, 100 compute hours a month, 6 hours of history | **Recommended.** Plain PostgreSQL with nothing else exposed. Suspends the database for the rest of the month when compute runs out. |
+| [Neon](https://neon.com/docs/introduction/plans) | 1 GB storage, 100 CU-hours and 5 GB public transfer per project per month, up to 6 hours of history (1 GB changes) | Compute or transfer exhaustion blocks even dumps until reset. Full storage blocks writes. |
 | [Supabase](https://supabase.com/pricing) | 500 MB, no backups | Good alternative without a compute budget. Pauses after a week without activity. Its generated Data API must be [switched off](https://supabase.com/docs/guides/database/hardening-data-api). Use the session pooler, since direct connections need IPv6. |
 
 **Cadence.** EA shows ten matches per category. Stored matches began 18 to 24 minutes apart, so
-ten take about three hours. A run every 30 minutes gets four or more chances before anything is
-lost. Neon stays awake for five minutes after each run, so at its smallest size a month needs about:
+ten take about three hours. Quick exits, bursts, stale responses and correlated outages can
+exhaust that margin. With five idle minutes after each run the monthly estimate is:
 
 | Cadence | Runs | Neon compute hours of 100 |
 |---|---:|---:|
@@ -72,8 +78,24 @@ lost. Neon stays awake for five minutes after each run, so at its smallest size 
 These are estimates. Fix the compute size at 0.25 and check actual use after three days. A shorter
 cadence separates progression readings between matches better, which helps classification.
 
-Paid plans are not needed for the trial. Use the **direct** Neon address or Supabase's session
-pooler on port 5432. Transaction poolers are refused at startup, because they break the lock.
+The 34 CU-hour case assumes about 5.5 minutes awake per run. App reads, backups,
+other branches and autoscaling consume the same project allowance. Measure storage growth
+including indexes and revisions, and public traffic including dumps. Weekly copies risk a
+week of lost history beyond the short restore window. Prefer daily encrypted off-host copies
+if the transfer budget allows. Restore drills must include a new reader and fresh credentials.
+
+Use a [static Schedule](https://vercel.com/docs/schedules), distinct from
+[Hobby Cron Jobs](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing) (daily only).
+The repository has no scheduler adapter. Override the image's continuous worker command
+with a single cycle, migrate separately, and verify the chosen runtime's limits and quotas.
+[Hobby Functions](https://vercel.com/docs/functions/limitations) have a 300-second ceiling.
+The request budget cannot bound a streaming response, DB stalls, cold start or shutdown.
+Rehearse those and missed or duplicated deliveries using synthetic data before any trial.
+Measure actual lateness, including a 45-minute nominal gap between consecutive starts.
+Alert separately on strict status and quota headroom. A heartbeat proves match sync only.
+
+Use the **direct** Neon address or Supabase's session pooler on port 5432. Known transaction
+pooler addresses are rejected. Verify session affinity independently.
 
 ## How a scheduled run behaves
 
@@ -84,10 +106,10 @@ schedule's interval, because freshness and backoff are measured against it.
 |---|---|
 | `UNATTENDED_UNTIL` unset or past | Exits 3 without contacting EA. This also applies to `worker`. Use it to end a trial and to stop before EA changes the game edition. |
 | Delivered twice, or two runs overlap | One collects, the other exits 0 |
-| EA refuses or rate limits | The pause is stored and applies to every command, doubling to an hour or longer if EA asks. Later runs exit 1 without contacting EA. |
+| EA refuses or rate limits | The pause applies to this club's collection, including backfill, doubling to an hour or longer if EA asks. Later runs exit 1 without contacting EA. Standalone search is independent. |
 | EA is slow | No request starts after `CYCLE_BUDGET_SECONDS`. The run is partial and the next one continues. |
 | Host stops the process | Finished matches are kept. The next run marks the old one interrupted. |
-| Host freezes with the lock held | PostgreSQL releases it two minutes after the budget |
+| Host freezes with the lock held | PostgreSQL ends the session after the budget plus two minutes of inactivity. Late writes fail. |
 | Database unreachable | Exits 1. The next run starts afresh. |
 
 ## Knowing when something is wrong
@@ -101,10 +123,10 @@ schedule's interval, because freshness and backoff are measured against it.
 | `new_window_gap` | In the last week a window shared nothing with the stored history. Matches are probably lost. |
 | `new_league_shortfall` | EA's season counter grew by more than the stored league matches. Compare with the in-game history and record what is missing. |
 | `rejected_matches` | Payloads are kept but not readable. They are retried after a parser fix. |
-| `stale_snapshots` | One of the slower endpoints has stopped answering |
+| `stale_snapshots` | An expected snapshot is overdue, including one that never succeeded |
 
 `smallest_window_overlap_last_30_days` shows how close collection came to losing matches. At 3 or
-less, shorten the interval.
+less, investigate timing and seek approval before changing the interval.
 
 The counter check covers league matches in the current season only. It assumes EA's counter settles
 within an hour and cannot name the missing match. Playoffs and friendlies rely on window gaps. An
@@ -114,6 +136,12 @@ empty list is not proof of a complete history.
 a request after each sync and alerts when none arrives. Treat the address as a secret.
 
 ## Backup and restore
+
+Use a dedicated database and keep all application tables in its default schema. Only this
+schema is dumped. Restore only trusted copies to a clean database with the same default
+schema. The checksum detects damage but cannot establish provenance. Use ordinary direct
+URLs with credentials and database in the URL and only `sslmode`, `sslrootcert` and
+`channel_binding` query parameters. A stale .partial file is incomplete.
 
 Both commands need PostgreSQL's client programs in the server's major version, on the path or in
 `PG_BIN`, and refuse any other version.
@@ -132,8 +160,8 @@ RESTORE_DATABASE_URL=postgresql://localhost/clubmetrics_restore \
   uv run club-metrics restore private/backups/clubmetrics-20270101T000000Z.json
 ```
 
-To recover, restore into a new database, run `alembic upgrade head`, change `DATABASE_URL` and start
-one manual `collect`. Keep the damaged database until `status` looks right.
+To recover, restore into a new database, run `alembic upgrade head`, change `DATABASE_URL` and,
+only if authorized, start one manual `collect`. Keep the damaged database until `status` looks right.
 
 Backups contain player names and are not encrypted. Keep them on an encrypted disk and never in this
 repository. Nothing deletes old ones.
@@ -155,8 +183,11 @@ repository. Nothing deletes old ones.
 
 Tested on synthetic data with PostgreSQL 16: refusals across processes, repeated and killed runs,
 lock expiry, slow answers, backup during collection, identical restore and continued collection. A
-rehearsal ran three days at 30 minutes with late, missing and failing runs. It lost nothing. With a
-five-hour outage during play, the counter check reported every lost match.
+rehearsal ran three days at 30 minutes with late, missing and failing runs. For that one seed it
+lost nothing. With a five-hour outage during play, the counter difference equaled the number
+lost. The simulated counter was prompt and exact. This cannot establish detection across
+resets, counter lag, loss before a settled baseline or other categories. The tests simulate
+process interruption and use real PostgreSQL session expiry, without killing a hosted worker.
 
 Untested: any hosted environment, network path, scheduler or real alert, the estimates above, and
 EA's counter behavior over a full season.
