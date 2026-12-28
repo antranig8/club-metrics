@@ -44,6 +44,7 @@ const STATUS = [
     ['Minimum of ten or three appearances, 15 shots or tackles', 'art', 'Placeholder limits. Nobody has approved a number.'],
   ]],
   ['ballon-dor', 'Ballon d’Or', [
+    ['The page, without standings', 'ready', 'Built. It says why nobody is ranked, what was approved and what is missing.'],
     ['Standings, movement, history', 'decision', 'The look is approved. The placings are invented. Scoring prerequisites and a release.'],
     ['Share graphics', 'decision', 'Sharing names outside the application needs its own decision. Export is not designed.'],
     ['A season from January to December', 'art', 'The start and cutoff of the annual window are open.'],
