@@ -407,6 +407,8 @@ export interface components {
             last: string;
             /** Current Member */
             current_member: boolean | null;
+            /** Shirt */
+            shirt: number | null;
         };
         /**
          * Record
@@ -503,6 +505,8 @@ export interface components {
             name: string;
             /** Id */
             id: string | null;
+            /** Shirt */
+            shirt: number | null;
         };
         /**
          * Statistic

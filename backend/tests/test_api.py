@@ -22,6 +22,7 @@ from app.judging.statistics import DECLARED
 from conftest import ROOT, plain_url
 from factories import CLUB_ID, NO_FLAGS, OPPONENT_ID, match, player
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError
 
@@ -194,13 +195,20 @@ def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
     collector.run()
     # Mia left. Bea and newcomer have no stored match, so there is no page to open.
     assert get(browse(), "/api/squad") == [
-        {"name": "adam", "id": "502"},
-        {"name": "Bea", "id": None},
-        {"name": "newcomer", "id": None},
-        {"name": "Zelda", "id": "501"},
+        {"name": "adam", "id": "502", "shirt": None},
+        {"name": "Bea", "id": None, "shirt": None},
+        {"name": "newcomer", "id": None, "shirt": None},
+        {"name": "Zelda", "id": "501", "shirt": None},
     ]
     placed = browse(app_squad_last="Bea, adam, nobody", app_hidden_players="501")
     assert [p["name"] for p in get(placed, "/api/squad")] == ["newcomer", "Bea", "adam"]
+    numbered = browse(app_shirt_numbers="Adam: 9, newcomer:95")
+    shirts = {p["name"]: p["shirt"] for p in get(numbered, "/api/squad")}
+    assert shirts == {"adam": 9, "Bea": None, "newcomer": 95, "Zelda": None}
+    assert get(numbered, "/api/players/502")["player"]["shirt"] == 9
+    for wrong in ("adam", "adam:0", "adam:100", "adam:9,", "9:adam"):
+        with pytest.raises(ValidationError):
+            browse(app_shirt_numbers=wrong)
     unseen = browse(app_hidden_players="newcomer")
     assert "newcomer" not in unseen.get("/api/squad").text
 

@@ -96,6 +96,10 @@ class AppSettings(Settings):
     )
     # Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order.
     app_squad_last: str = ""
+    # `gamertag:number` for each shirt, separated by commas. EA does not supply numbers.
+    app_shirt_numbers: str = Field(
+        default="", pattern=r"^\s*([^,:]+:\s*[1-9]\d?\s*(,[^,:]+:\s*[1-9]\d?\s*)*)?$"
+    )
 
 
 class HostedSettings(AppSettings):

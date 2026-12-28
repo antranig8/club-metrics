@@ -46,6 +46,8 @@ class Archive:
         # The owner has not decided whether EA's opinion of real players is shown.
         self._shows_rating = settings.app_show_ea_rating or settings.ea_game_edition == SYNTHETIC
         self._hidden = set(_listed(settings.app_hidden_players))
+        shirts = (entry.rsplit(":", 1) for entry in _listed(settings.app_shirt_numbers))
+        self._shirts = {name.strip().casefold(): int(number) for name, number in shirts}
         self._squad_last = {n: i for i, n in enumerate(_listed(settings.app_squad_last))}
 
     # --- Pages ---------------------------------------------------------------------------
@@ -199,7 +201,7 @@ class Archive:
             )
         names = {member["name"] for member in roster["members"]} if roster else set(found)
         return [
-            s.SquadMember(name=name, id=found.get(name))
+            s.SquadMember(name=name, id=found.get(name), shirt=self._shirts.get(name.casefold()))
             for name in sorted(
                 names - hidden, key=lambda n: (self._squad_last.get(n, -1), n.casefold(), n)
             )
@@ -302,6 +304,7 @@ class Archive:
                 first=first,
                 last=last,
                 current_member=active,
+                shirt=self._shirts.get(_name(player).casefold()),
             )
             for player, active, count, first, last in rows
         }

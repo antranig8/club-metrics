@@ -127,13 +127,13 @@ export function RecordFigures({ of }: { of: Schema["Record"] }) {
 
 export const Stadium = () => <img src={stadium} alt="" />;
 
-/** A shirt stands for a person. Its number is blank, because nobody has supplied one. */
-export function Shirt({ name: player }: { name: string }) {
+/** A shirt stands for a person. Its number stays visibly blank until the squad supplies one. */
+export function Shirt({ name: player, number = null }: { name: string; number?: number | null }) {
   return (
     <div className="shirt" aria-hidden="true" style={css({ "--size": `${Math.min(9.6, 88 / player.length)}cqw` })}>
       <img src={kit} alt="" />
       <span>{player}</span>
-      <i />
+      {number === null ? <i /> : <b>{number}</b>}
     </div>
   );
 }

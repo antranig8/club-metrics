@@ -30,7 +30,8 @@ const STATUS = [
   ['player', 'Players and profiles', [
     ['Name, appearances, recorded time, match log', 'ready', 'The same limits as the match page.'],
     ['Share of appearances by broad role', 'ready', 'Built with four areas. The concept draws exact positions, which wait for data.'],
-    ['Exact position, shirt number, separate in-game name', 'data', 'Need a squad list kept by the owner.'],
+    ['Shirt number', 'ready', 'Built. The owner supplies it.'],
+    ['Exact position, separate in-game name', 'data', 'Need a squad list kept by the owner.'],
     ['Season totals, rates, monthly trend, squad comparison', 'decision', 'Player totals, decision 3. Tackles and saves also wait for data.'],
     ['Tackles, tackle success and saves', 'data', 'As on the match page.'],
     ['Award history', 'decision', 'Scoring prerequisites and a release.'],

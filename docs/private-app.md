@@ -73,6 +73,7 @@ Open `http://127.0.0.1:8000`. For synthetic development only, run `npm run dev` 
 | `APP_DATABASE_URL` | Required. Use the dedicated role in [reader_role.sql](../scripts/reader_role.sql). |
 | `APP_HOLD_AFTER` | Hide player statistics from this instant inclusive. Can start earlier than the [catalogue](data-inventory.md) declaration, never later. |
 | `APP_HIDDEN_PLAYERS` | EA player IDs, separated by commas, that appear nowhere. A member without a stored match has no ID, so use their gamertag. |
+| `APP_SHIRT_NUMBERS` | `gamertag:number` for each known shirt, separated by commas. EA does not supply numbers, so other shirts stay blank. |
 | `APP_SQUAD_LAST` | Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order. Everyone else is alphabetical. Never use it to express merit. |
 | `APP_SHOW_EA_RATING` | `true` once decision 4 approves EA's rating and man of the match. Synthetic data always shows them. |
 

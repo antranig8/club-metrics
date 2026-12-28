@@ -173,7 +173,7 @@ test("an unknown match gives the server's reason", async () => {
 
 test("a held profile makes no claim of zero time", async () => {
   answers["/api/players/2"] = {
-    player: { id: "2", name: "Bo", appearances: 1, first: at, last: at, current_member: null },
+    player: { id: "2", name: "Bo", appearances: 1, first: at, last: at, current_member: null, shirt: null },
     positions: {}, recorded_seconds: null, shows_rating: true, appearances: [], offset: 0, evidence: { ...none, held: 1 },
   } satisfies Schema["PlayerProfile"];
   open("#/players/2");
@@ -222,13 +222,13 @@ test("the Ballon d'Or page shows the current squad and ranks nobody", async () =
   const answer = fetch;
   vi.stubGlobal("fetch", (path: string) => (asked.push(path), answer(path)));
   answers["/api/overview"] = overview;
-  answers["/api/squad"] = [{ id: "7", name: "Cy" }, { id: null, name: "Bo" }] satisfies Schema["SquadMember"][];
+  answers["/api/squad"] = [{ id: "7", name: "Cy", shirt: 9 }, { id: null, name: "Bo", shirt: null }] satisfies Schema["SquadMember"][];
   open("#/ballon-dor");
   expect(await screen.findByRole("heading", { name: "Standings haven’t started" })).toBeTruthy();
   await screen.findByText("Playoff");
   expect(asked).toEqual(["/api/session", "/api/overview", "/api/squad"]);
   // The order given, a name and nothing else on each plate.
-  expect([...document.querySelectorAll(".person")].map((p) => p.textContent)).toEqual(["CyCy", "BoBo"]);
+  expect([...document.querySelectorAll(".person")].map((p) => p.textContent)).toEqual(["Cy9Cy", "BoBo"]);
   // Without a stored match there is no page to open.
   expect([...document.querySelectorAll(".person")].map((p) => p.getAttribute("href"))).toEqual(["#/players/7", null]);
   // Ten empty places. No name may ever reach the board, the chart or the monthly cards.

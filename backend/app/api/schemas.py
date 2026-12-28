@@ -173,11 +173,13 @@ class PlayerSummary(_View):
     last: datetime
     # Null until a member list was seen. Matched by name, so only a hint.
     current_member: bool | None
+    shirt: int | None  # From the squad, not from EA.
 
 
 class SquadMember(_View):
     name: str
     id: str | None  # Null until a match of theirs is stored. Matched by name, so only a hint.
+    shirt: int | None  # From the squad, not from EA.
 
 
 class PlayerAppearance(_View):

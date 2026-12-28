@@ -171,7 +171,7 @@ function Squad({ of }: { of: Schema["SquadMember"][] }) {
           {of.map((p) => (
             <li key={p.name}>
               <a className="plate person" href={p.id === null ? undefined : `#/players/${encodeURIComponent(p.id)}`}>
-                <div className="cut"><Shirt name={p.name} /></div>
+                <div className="cut"><Shirt name={p.name} number={p.shirt} /></div>
                 <div className="fit"><div className="nm" style={css({ "--size": `${130 / p.name.length}cqw` })}>{p.name}</div></div>
               </a>
             </li>
