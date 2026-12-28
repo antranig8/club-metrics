@@ -35,6 +35,7 @@ def build(settings: HostedSettings) -> FastAPI:
         access=access,
         hosts=settings.hosts,
         check_database=require_reader,
+        public=settings.app_login == "public",
     )
 
 

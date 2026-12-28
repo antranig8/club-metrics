@@ -105,7 +105,8 @@ class HostedSettings(AppSettings):
 
     # "key" asks everyone for their own key. "vercel" relies on Vercel's login alone, so whoever
     # passes it sees everything. The application cannot tell whether that login is switched on.
-    app_login: Literal["key", "vercel"] = "key"
+    # "public" says that everyone may see everything, so Vercel's servers may keep copies.
+    app_login: Literal["key", "vercel", "public"] = "key"
     # One name:role:digest per person, as `club-metrics key` prints them.
     app_people: SecretStr | None = None
     app_session_secret: SecretStr | None = Field(default=None, min_length=32)

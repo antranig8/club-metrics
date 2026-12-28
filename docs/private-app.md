@@ -1,8 +1,8 @@
-# Private descriptive application
+# Descriptive application
 
 **2026-12-27 · First version built and tested on synthetic data.** It shows the stored evidence to
-one person and judges nobody. The owner approved [hosting](deployment.md) the real archive for their
-own use. Sharing it is not approved.
+people and judges nobody. The owner approved [showing it publicly](deployment.md#who-can-open-it) on
+2026-12-27 and reports that the squad agreed. Rankings are not approved.
 
 | Shows | Never shows |
 |---|---|
@@ -108,7 +108,7 @@ less. Page the overview's evidence count by period if real archives make it slow
   database access are outside this protection.
 - **Local by default.** `club-metrics app` has a fixed address. The `Host` header is checked, no
   other origin gets access and no route writes to the database. Hosting adds
-  [Vercel's login, and optionally one of its own](deployment.md#who-can-open-it).
+  [Vercel's login, one of its own, or neither once the owner makes it public](deployment.md#who-can-open-it).
 - **Two read-only layers.** Startup checks the login, membership, grants and ownership in the
   default schema. Connections default to read-only. New tables need explicit review. A database
   login can still read private raw fields in allowed tables, including other clubs in them.
@@ -116,7 +116,7 @@ less. Page the overview's evidence count by period if real archives make it slow
 - **The page loads only its own files.** Locally nothing leaves the computer and requests are not
   logged. Hosted, Neon holds the data and Vercel logs requested addresses, which contain player IDs.
 - **Withdrawal** hides the configured player IDs in the app. Restart after edits and check each
-  ID. Original rows, backups, browser history and other people's recollection remain.
+  ID. A public site drops kept copies on each deployment. Original rows, backups, browser history and other people's recollection remain.
   Loopback has no login. Other accounts and programs on this computer may reach the server.
   Use a trusted single-user computer and stop the app when finished.
 

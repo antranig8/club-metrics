@@ -35,8 +35,11 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
+    "X-Robots-Tag": "noindex, nofollow",  # Pages name people, so search engines stay out.
     "Cache-Control": "no-store",
 }
+# For a public site: visitors share an answer for five minutes instead of each waking the database.
+SHARED = "public, max-age=0, s-maxage=300"
 
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -51,12 +54,16 @@ def create_app(
     access: Access | None = None,
     hosts: Sequence[str] | None = None,
     check_database: Callable[[Engine], None] | None = None,
+    public: bool = False,
 ) -> FastAPI:
     """`hosts` are the public names it answers to over HTTPS. Without them it is local.
 
     Without `access` everyone who reaches it sees everything, so something else must decide who
-    can: this computer's own address, or the login that Vercel puts in front.
+    can: this computer's own address, the login that Vercel puts in front, or an owner who made
+    it `public`.
     """
+    if public and access:
+        raise ValueError("a public application cannot have a login")
     archive = Archive(engine, settings)
     scheme = "https" if hosts else "http"
     unchecked = check_database is not None
@@ -78,6 +85,8 @@ def create_app(
         else:
             response = await call_next(request)
         response.headers.update(HEADERS)
+        if public and request.method == "GET" and response.status_code == 200:
+            response.headers["Cache-Control"] = SHARED
         return response
 
     # Without this check, any website could point its own name at this server and read it.

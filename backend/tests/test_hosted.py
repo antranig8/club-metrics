@@ -11,7 +11,7 @@ from alembic import command
 from alembic.config import Config
 from app import main as cli
 from app.api.access import SESSION, Access, new_key, parse_people
-from app.api.server import HEADERS, create_app, require_reader
+from app.api.server import HEADERS, SHARED, create_app, require_reader
 from app.config import SYNTHETIC, HostedSettings, Settings
 from app.db.models import Club
 from app.db.session import make_engine
@@ -261,6 +261,27 @@ def test_leaving_the_login_to_vercel_is_a_choice_and_keeps_the_other_checks(envi
     for headers in ({"Origin": "https://evil.test"}, {"Sec-Fetch-Site": "cross-site"}):
         assert client.get("/api/session", headers=headers).status_code == 403
     assert client.get("/api/session", headers={"Host": "evil.test"}).status_code == 400
+
+
+def test_only_a_public_site_lets_visitors_share_answers(environment):
+    from app.api import hosted
+
+    kept = {}
+    for login in ("vercel", "public"):
+        settings = environment(APP_LOGIN=login, APP_PEOPLE=None, APP_SESSION_SECRET=None)
+        client = TestClient(hosted.build(settings), base_url=f"https://{HOST}")
+        answer = client.get("/api/session")
+        kept[login] = answer.headers["cache-control"]
+        assert "noindex" in answer.headers["x-robots-tag"]
+        # Failures and refusals are never kept, and nothing can be written.
+        failed = client.get("/api/overview")
+        refused = client.get("/api/session", headers={"Sec-Fetch-Site": "cross-site"})
+        assert (failed.status_code, refused.status_code) == (503, 403)
+        assert {r.headers["cache-control"] for r in (failed, refused)} == {"no-store"}
+        assert client.post("/api/session", json={"key": "x"}, headers=SITE).status_code == 405
+    assert kept == {"vercel": "no-store", "public": SHARED}
+    with pytest.raises(ValueError):
+        create_app(None, settings, access=Access(parse_people(PEOPLE), SECRET), public=True)
 
 
 def test_the_client_gets_the_same_protective_headers_as_the_data():

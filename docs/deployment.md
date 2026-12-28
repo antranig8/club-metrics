@@ -1,7 +1,7 @@
 # Hosting on Vercel
 
-**2026-12-27 · The owner approved hosting the real archive for their own use, and
-[a two-week trial](#the-trial) of scheduled collection. Sharing and rankings are not approved.**
+**2026-12-27 · The owner approved showing the application [publicly](#who-can-open-it), and
+[a two-week trial](#the-trial) of scheduled collection. Rankings are not approved.**
 Provider facts were read on this date and change often. Neon's preparation, EA access and the
 collector's behavior are in [operations](operations.md).
 
@@ -32,6 +32,13 @@ project of its own, and the application's project never holds a login that can w
 
 ## Who can open it
 
+**The application is public, the rest is not.** The owner decided this on 2026-12-27 and reports that
+the squad agreed. Its project uses Vercel's Standard Protection: the production address is open, while
+previews and the address of each single deployment still need Vercel's login. The collectors, the
+synthetic site and both databases stay closed. Visitors see gamertags, EA player IDs, and who played in
+which match and when. Holds, withdrawals and the field list apply to them too. Search engines are asked
+to stay away. To close it again, set protection to All Deployments and `APP_LOGIN=vercel`, then deploy.
+
 **Vercel Authentication on all deployments** covers every address, including production, previews
 and old deployments. [Free on every plan](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan)
 since December 2026. On the free plan it admits the owner and
@@ -41,7 +48,8 @@ since December 2026. On the free plan it admits the owner and
 
 | `APP_LOGIN` | Meaning |
 |---|---|
-| `vercel` | **Used now, by the owner's choice of 2026-12-27.** No second login. Whoever passes Vercel sees everything. |
+| `public` | **Used now by the private archive's application.** No login. Vercel keeps each answer for up to five minutes, so visitors rarely wake the database. |
+| `vercel` | No second login. Whoever passes Vercel sees everything. |
 | `key` (default) | One key per person, made by `club-metrics key NAME --role owner`. Use it before anyone else gets access. |
 
 With `vercel` that login is the only lock. The application cannot tell whether it is on. These open
@@ -144,12 +152,12 @@ late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cov
 
 | Check | Expected |
 |---|---|
-| Open `/`, `/api/overview` and `/api/session` on every address, signed out of Vercel | Redirect to Vercel's login |
+| Open `/`, `/api/overview` and `/api/session` on every address, signed out of Vercel | Redirect to Vercel's login, except the public production address |
 | Signed in to Vercel, `APP_LOGIN=vercel` | The overview at once. `/api/session` answers `"login":false`. |
 | Signed in to Vercel, `APP_LOGIN=key`, without a key | Sign-in page. `/api/overview` answers 401. |
 | Member key | No Players page. `/api/players` answers 403. |
 | Synthetic project | The synthetic banner. Never on the private one. |
-| Project settings, Deployment Protection | All Deployments. No bypass secret, exception or shareable link. |
+| Project settings, Deployment Protection | Standard Protection for the public application, otherwise All Deployments. No bypass secret, exception or shareable link. |
 | `vercel schedules get collect` | `inactive` for synthetic, `active` for private during the trial |
 | `vercel env ls` in each project | No owner login. `UNATTENDED_UNTIL` only in the private collector. |
 
@@ -167,10 +175,9 @@ Still open:
 
 | Open | Needed for |
 |---|---|
-| Tell the squad what is stored and shown, and offer withdrawal | Now. It was due before first use. |
+| Tell anyone who joins the squad what is stored and shown, and offer withdrawal | Before their first stored match |
 | A regular copy outside Neon. The free plan keeps six hours of history. | Relying on Neon as the only copy |
 | How long to keep records | Longer use |
-| `APP_LOGIN=key`, and a decision on what members see | Anyone else's access |
 | [EA access](operations.md) and a new decision | Scheduled collection after the trial |
 
 Player statistics of new matches stay [held](private-app.md#protecting-people-and-the-pilot) until
