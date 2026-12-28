@@ -141,6 +141,7 @@ repeated deliveries are measured against it.
 |---|---|
 | `UNATTENDED_UNTIL` unset or past, or `UNATTENDED_CLUB` is not the configured club | Exits 3 without contacting EA. This also applies to `worker`. Use it to end a trial and to stop before EA changes the game edition. |
 | EA's name for the club is not `EA_CLUB_NAME` | The run fails after that one request and stores nothing. After a real renaming, change the setting. |
+| The stored name is not `EA_CLUB_NAME` and EA does not answer | The same. Only EA's confirmation of the new name lets collection go on. |
 | Two runs overlap | One collects, the other exits 0 |
 | Delivered twice, one after the other | A run that starts within half the interval of one that already synced the matches exits 0 without contacting EA. After a failed run the wait is five minutes. After an interrupted one there is none. |
 | EA refuses or rate limits | The pause applies to this club's collection, including backfill. It starts at the interval and doubles up to an hour, or up to the interval if that is longer. A longer `Retry-After` is kept. Later runs exit 1 without contacting EA. Standalone search is independent. |
@@ -162,7 +163,7 @@ repeated deliveries are measured against it.
 | `refused_by_ea` | Leave it alone until `waiting_until`. |
 | `repeatedly_refused_by_ea` | EA refused the last three runs. Stop and review access. |
 | `low_window_overlap` | In the last day a window shared three matches or fewer with the stored history. The next long session could lose some. |
-| `classification_behind` | Stored matches have no current classification, so the application hides them. Run `classify` and find out why the scheduled one did not. |
+| `classification_behind` | Conclusions about stored matches are missing, or no longer follow from the evidence after a correction, so the application hides them. New evidence has the cycle's limit plus five minutes. Run `classify` and find out why the scheduled one did not. |
 | `authorization_ends_soon` | `UNATTENDED_UNTIL` is less than two days away. Collection stops by itself unless the owner decides otherwise. |
 | `new_window_gap` | In the last week a window shared nothing with the stored history. Matches are probably lost. |
 | `new_league_shortfall` | EA's season counter grew by more than the stored league matches. Compare with the in-game history and record what is missing. |
@@ -250,7 +251,8 @@ uv run --extra backup club-metrics restore FOLDER/NAME.tar.age --identity FILE -
 | Rule | Reason |
 |---|---|
 | Use the [backup login](../scripts/backup_role.sql) | Neither the collector nor the application may read every table. This one may, and it writes nothing. |
-| Set `BACKUP_RECIPIENT` | With it, `backup` leaves only an encrypted file. Readable parts exist briefly in a private temporary folder. A killed run can leave them there, so use an encrypted disk. |
+| Always give `--receipts` | It asks for an encrypted copy. Without a valid `BACKUP_RECIPIENT` the command then fails and writes nothing. Without `--receipts` and without that setting, `backup` makes a **readable** copy, meant for this computer only. |
+| Set `BACKUP_RECIPIENT` | With it, `backup` leaves only an encrypted file. A blank or wrong value is refused. Readable parts exist briefly in a private temporary folder. A killed run can leave them there, so use an encrypted disk. |
 | Keep the key file in two places, neither with the copies nor on the host | Without it every copy is lost. With it anyone can read them. |
 | Keep receipts apart from the copies | Anyone with the public key can make a file that opens. Only the receipt's digest shows that it is ours. |
 | Run `backup-check` on the place the copies end up | It finds a copy that is old, missing, altered or never delivered. It needs no key and no database. Success requests `BACKUP_HEARTBEAT_URL`, so a [monitor](#an-outside-monitor) also notices when the check itself stops. |
