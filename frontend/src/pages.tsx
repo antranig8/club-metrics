@@ -47,22 +47,13 @@ export function Overview() {
     <Load from={overview}>
       {({ club, coverage, records, season, evidence }) => {
         const league = records.find((r) => r.category === "league");
-        const stored = records.reduce((n, r) => n + r.matches, 0);
         return (
           <>
             <section className="stadium hero">
               <Stadium />
               <div className="wrap">
                 <h1 tabIndex={-1}>{club}</h1>
-                <div className="gilt big">{count(stored, "match", "matches")} stored</div>
-                <p>
-                  {coverage.last_sync
-                    ? `Last complete sync ${time(coverage.last_sync)}.`
-                    : "Never synced completely."}{" "}
-                  {coverage.unattended_authorized
-                    ? "Unattended collection is authorized locally. Schedule status is unknown."
-                    : "New matches are stored only when someone runs the collector."}
-                </p>
+                <p>{coverage.last_sync ? `Last updated ${time(coverage.last_sync)}` : "Never updated completely"}</p>
               </div>
             </section>
             <div className="band">
