@@ -206,9 +206,10 @@ def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
     placed = get(browse(app_squad_last="bea, adam, nobody", app_hidden_players="501"), "/api/squad")
     assert [p["name"] for p in placed["members"]] == ["newcomer", "Bea", "adam"]
     assert placed["some_placed_last"] is True
+    # A name on the list proves no identity, so a number waits for the first stored match.
     numbered = browse(app_shirt_numbers="Adam: 9, newcomer:95")
     shirts = {p["name"]: p["shirt"] for p in get(numbered, "/api/squad")["members"]}
-    assert shirts == {"adam": 9, "Bea": None, "newcomer": 95, "Zelda": None}
+    assert shirts == {"adam": 9, "Bea": None, "newcomer": None, "Zelda": None}
     assert get(numbered, "/api/players/502")["player"]["shirt"] == 9
     for wrong in ("adam", "adam:0", "adam:100", "adam:9,", "9:adam"):
         with pytest.raises(ValidationError):
@@ -362,12 +363,50 @@ def test_a_name_that_could_be_two_people_links_to_neither(browse, archive, play)
     }  # fmt: skip
 
 
+def shirts(client):
+    return {p["id"]: p["shirt"] for p in get(client, "/api/players") if p["shirt"] is not None}
+
+
+def test_a_shirt_number_stays_with_the_person_and_never_with_a_reused_name(browse, archive, play):
+    by_name, by_id = browse(app_shirt_numbers="Adam:9"), browse(app_shirt_numbers="502:9")
+    play(members=["Zelda", "adam"])
+    assert shirts(by_name) == shirts(by_id) == {"502": 9}
+    # They change their name. The list still has the old one, so it may be someone else's by now.
+    play(match(4, players={"502": player("Fresh")}))
+    assert shirts(by_name) == {}
+    assert shirts(by_id) == {"502": 9}
+    assert [p["shirt"] for p in get(by_id, "/api/squad")["members"]] == [None, None]
+    play(members=["Zelda", "Fresh"])
+    assert shirts(by_name) == shirts(by_id) == {"502": 9}
+    # Someone else takes the old name, first on the list and then in a match.
+    play(members=["Zelda", "Fresh", "adam"])
+    assert shirts(by_name) == {}
+    play(match(5, players={"888": player("adam")}))
+    for client, expected in ((by_name, {}), (by_id, {"502": 9})):
+        assert shirts(client) == expected
+        squad = {p["name"]: p["shirt"] for p in get(client, "/api/squad")["members"]}
+        assert squad == {"adam": None, "Fresh": expected.get("502"), "Zelda": None}
+
+
+def test_a_shared_name_a_withdrawal_and_a_contradiction_give_no_number(browse, archive, play):
+    play(match(4, players={"888": player("ADAM")}), members=["adam", "Zelda", "Mia", "mia"])
+    assert shirts(browse(app_shirt_numbers="adam:9, Mia:7, Zelda:1")) == {"501": 1}
+    # An ID settles it.
+    assert shirts(browse(app_shirt_numbers="adam:9, 888:5, Zelda:1, 501:4")) == {"501": 4, "888": 5}
+    hidden = browse(app_shirt_numbers="501:1, 502:9", app_hidden_players="502")
+    assert shirts(hidden) == {"501": 1}
+    for twice in ("Zelda:1, zelda:2", "501:1,501:1"):
+        with pytest.raises(ValueError, match="two numbers") as error:
+            browse(app_shirt_numbers=twice)
+        assert "elda" not in str(error.value)
+
+
 def test_an_outdated_list_does_not_link_an_abandoned_name(browse, archive, play):
     play(members=["Zelda", "adam"])
     play(match(4, players={"502": player("Fresh")}))
     assert get(browse(), "/api/squad")["members"] == [
-        {"name": "adam", "id": None},
-        {"name": "Zelda", "id": "501"},
+        {"name": "adam", "id": None, "shirt": None},
+        {"name": "Zelda", "id": "501", "shirt": None},
     ]
 
 

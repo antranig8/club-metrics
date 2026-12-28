@@ -51,8 +51,7 @@ class Archive:
         self._withdrawn = _listed(settings.app_hidden_players)
         self._unmatched: int | None = None
         self._squad_last = {same(n): i for i, n in enumerate(_listed(settings.app_squad_last))}
-        shirts = (entry.rsplit(":", 1) for entry in _listed(settings.app_shirt_numbers))
-        self._shirts = {same(name): int(number) for name, number in shirts}
+        self._shirts = _shirt_numbers(settings.app_shirt_numbers)
 
     # --- Pages ---------------------------------------------------------------------------
 
@@ -186,6 +185,7 @@ class Archive:
             club = self._club(session)
             people = self._people(session, club)
             members = people.squad()
+            shirts = people.shirts(self._shirts)
             if not people.has_roster:
                 members = [
                     (p.name, p.id)
@@ -196,7 +196,7 @@ class Archive:
         members.sort(key=lambda m: (place.get(same(m[0]), -1), m[0].casefold(), m[0], m[1] or ""))
         return s.Squad(
             members=[
-                s.SquadMember(name=name, id=ea_id, shirt=self._shirts.get(same(name)))
+                s.SquadMember(name=name, id=ea_id, shirt=shirts.get(ea_id))
                 for name, ea_id in members
             ],
             some_placed_last=any(same(name) in place for name, _ in members),
@@ -284,6 +284,7 @@ class Archive:
     def _player_summaries(
         self, session: Session, club: Club, people: People
     ) -> dict[str, s.PlayerSummary]:
+        shirts = people.shirts(self._shirts)
         rows = session.execute(
             select(
                 Player,
@@ -312,7 +313,7 @@ class Archive:
                 last=last,
                 # The member list has names only. A shared name says nothing about this person.
                 current_member=None if people.shared(player.ea_player_id) else active,
-                shirt=self._shirts.get(same(_name(player))),
+                shirt=shirts.get(player.ea_player_id),
             )
             for player, active, count, first, last in rows
         }
@@ -512,6 +513,14 @@ def _category(gap: dict[str, Any]) -> str:
 
 def _listed(setting: str) -> list[str]:
     return [part.strip() for part in setting.split(",") if part.strip()]
+
+
+def _shirt_numbers(setting: str) -> dict[str, int]:
+    entries = [entry.rsplit(":", 1) for entry in _listed(setting)]
+    numbers = {same(who): int(number) for who, number in entries}
+    if len(numbers) != len(entries):
+        raise ValueError("APP_SHIRT_NUMBERS gives one person two numbers")
+    return numbers
 
 
 def _name(player: Player) -> str:

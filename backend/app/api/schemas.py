@@ -181,7 +181,7 @@ class SquadMember(_View):
     name: str
     # Null until a match of theirs is stored, and whenever the name could mean someone else.
     id: str | None
-    shirt: int | None  # From the squad, not from EA.
+    shirt: int | None  # From the squad, not from EA. Null without an ID.
 
 
 class Squad(_View):

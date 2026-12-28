@@ -7,7 +7,7 @@ who must not be shown, it is not shown.
 
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -122,6 +122,24 @@ class People:
             certain = used[key] == 1 and current is not None and same(current) == key
             members.append((name, ea_id if certain else None))
         return members
+
+    def shirts(self, numbers: Mapping[str, int]) -> dict[str, int]:
+        """Numbers by ID, given for an ID or a name. A name counts only while it can mean one
+        person, so whoever takes over a gamertag never takes over the number."""
+        used = Counter(same(name) for name in self._roster)
+        by_name: dict[str, set[int]] = defaultdict(set)
+        for name, number in numbers.items():
+            owners = self._owners.get(name, set())
+            if name in self._people or len(owners) != 1:
+                continue
+            [ea_id] = owners
+            # After a rename the old name still belongs to them, unless someone on the list has it.
+            is_current = same(self._people[ea_id].name or "") == name
+            if used[name] <= (1 if is_current else 0):
+                by_name[ea_id].add(number)
+        found = {ea_id: min(given) for ea_id, given in by_name.items() if len(given) == 1}
+        found |= {ea_id: numbers[ea_id] for ea_id in self._people.keys() & numbers.keys()}
+        return {ea_id: number for ea_id, number in found.items() if ea_id not in self.hidden}
 
     def _was_told(self, key: str, owners: set[str]) -> bool:
         # A visible owner has been told, although perhaps under an earlier name.

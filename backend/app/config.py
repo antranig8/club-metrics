@@ -120,7 +120,8 @@ class AppSettings(Settings):
     app_informed_at: AwareDatetime | None = None
     # Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order.
     app_squad_last: str = ""
-    # `gamertag:number` for each shirt, separated by commas. EA does not supply numbers.
+    # `ID:number` or `gamertag:number` for each shirt, separated by commas. EA does not supply
+    # numbers. A gamertag counts only while it can mean one person, an ID always.
     app_shirt_numbers: str = Field(
         default="", pattern=r"^\s*([^,:]+:\s*[1-9]\d?\s*(,[^,:]+:\s*[1-9]\d?\s*)*)?$"
     )
