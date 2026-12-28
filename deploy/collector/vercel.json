@@ -2,10 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
     "collect": {
-      "schedule": "*/30 * * * *",
+      "schedule": "0 * * * *",
       "root": "../..",
       "entrypoint": "Dockerfile",
-      "run": ["club-metrics", "collect", "--unattended"]
+      "run": ["sh", "-c", "club-metrics collect --unattended && club-metrics classify"]
     }
   },
   "git": { "deploymentEnabled": false }

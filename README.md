@@ -4,8 +4,8 @@ A Python worker collects EA SPORTS FC 27 Clubs matches, player performances and 
 into PostgreSQL. Further commands classify the stored matches, report what they can support
 and test what EA's statistics mean. Nothing scores or ranks players yet. Local backfill and
 repeat collection worked for the intended club. A private application shows the archive to its
-owner, locally or [on Vercel](docs/deployment.md). Scheduled collection is prepared and tested
-but not activated.
+owner, locally or [on Vercel](docs/deployment.md). Scheduled collection runs as
+[a trial](docs/deployment.md#the-trial) until 11 January 2027.
 
 | For | Read |
 |---|---|
@@ -68,7 +68,7 @@ All commands use `uv run club-metrics` followed by a command below.
 | `backup FOLDER` / `restore MANIFEST` | Copy the database, and prove the copy by [restoring it](docs/operations.md#backup-and-restore) into the empty `RESTORE_DATABASE_URL`. |
 | `status [--strict]` | Show sync times, latest run, match coverage, latest snapshot confirmations, suspected gaps, league matches missing from the archive, unresolved rejections and [what needs attention](docs/operations.md#knowing-when-something-is-wrong). |
 | `baseline FILE` | After collection, save private JSON as a `manual:in_game` snapshot. Its timestamp is the import time. See [in-game observations](#in-game-observations). |
-| `classify` | Classify stored matches offline after collection or baseline changes. Appends changes to conclusions, evidence or rule version. |
+| `classify` | Classify stored matches offline after collection or baseline changes. The hosted schedule runs it after each collection. Appends changes to conclusions, evidence or rule version. |
 | `validate [--template FILE [--match ID] [--statistics NAME ...]]` | Compare stored rows and recorded screens privately. With `--template`, write a blank form for one match, optionally limited to selected fields. |
 | `evidence [--policy FILE]` | Print private JSON on match context and per-player coverage under [the evidence policy](backend/app/judging/policy.toml) or your own copy. |
 
