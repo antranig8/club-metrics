@@ -192,7 +192,7 @@ first/last match dates agreed with the source records.
 | `currentSeasonLeaderboard/search` | Games, wins/losses/ties, promotions, relegations, division code and leaderboard points. Raw goals, clean sheets and playoff counts. No confirmed mapping to in-game division points or current phase. |
 | `club/playoffAchievements` | Four historical entries across three nonempty responses. Raw `seasonId`, `seasonName`, `bestDivision` and `bestFinishGroup` cannot date an individual match. |
 | `members/stats` and `members/career/stats` | 48 entries each, with names, games, goals, assists, rating average, MOTM, position, previous goals and position counts. The first also included profile details, passes/tackles made, success rates, red cards and clean sheets. No stable player ID observed. Keep the scopes separate. |
-| `clubs/overallStats` for opponents | Stored in `opponent_snapshots` for matches up to 24 hours old. Skill rating and totals may already include the match. |
+| `clubs/overallStats` for opponents | **Not requested since 2026-12-28**, because collection covers the intended club only. Earlier rows stay in `opponent_snapshots`. Their skill rating and totals may already include the match. |
 | `manual:in_game` | Optional owner-supplied JSON. Tested synthetically. No intended-club baseline was available. |
 
 ## Refresh on the intended club

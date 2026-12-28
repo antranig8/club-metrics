@@ -27,19 +27,42 @@ def unattended_cycle(
     collector: Collector,
     heartbeat_url: str | None,
     *,
+    follow_up: Callable[[], object] | None = None,
+    job_heartbeat_url: str | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> CycleResult:
     """One cycle nobody is watching. An outside monitor notices when the heartbeats stop,
-    which also covers a scheduler that never starts us. Nothing but the request is sent."""
+    which also covers a scheduler that never starts us. Nothing but the request is sent.
+
+    The first heartbeat says that matches were synced, which is urgent. The second says that the
+    whole job succeeded, `follow_up` included. `follow_up` also runs after a partial cycle,
+    because the matches that did arrive still need it.
+    """
     result = collector.run(unattended=True)
-    if result.matches_synced and heartbeat_url:
+    if result.matches_synced:
+        beat(heartbeat_url, transport)
+    if follow_up and result.status in ("success", "partial"):
         try:
-            with httpx.Client(transport=transport, timeout=10) as http:
-                http.get(heartbeat_url).raise_for_status()
-        except httpx.HTTPError as exc:
-            # The type only: the address is a secret.
-            log.warning("heartbeat failed: %s", type(exc).__name__)
+            follow_up()
+        except Exception as exc:
+            # The type only: database errors can quote row contents.
+            log.error("the step after collection failed: %s", type(exc).__name__)
+            result.follow_up_failed = True
+    if result.status == "success" and not result.follow_up_failed:
+        beat(job_heartbeat_url, transport)
     return result
+
+
+def beat(url: str | None, transport: httpx.BaseTransport | None = None) -> None:
+    """Tell an outside monitor that something worked. A failing monitor changes nothing."""
+    if not url:
+        return
+    try:
+        with httpx.Client(transport=transport, timeout=10) as http:
+            http.get(url).raise_for_status()
+    except httpx.HTTPError as exc:
+        # The type only: the address is a secret.
+        log.warning("heartbeat failed: %s", type(exc).__name__)
 
 
 def run_worker(

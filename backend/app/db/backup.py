@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -59,7 +60,7 @@ def create_backup(engine: Engine, folder: Path, now: datetime) -> Path:
                     "format": FORMAT,
                     "created_at": now.isoformat(),
                     "dump": dump.name,
-                    "sha256": _sha256(dump),
+                    "sha256": file_digest(dump),
                     "schema": schema,
                     "schema_version": version,
                     "tables": tables,
@@ -75,10 +76,11 @@ def create_backup(engine: Engine, folder: Path, now: datetime) -> Path:
 
 def restore_backup(engine: Engine, manifest: Path) -> dict[str, Any]:
     """Restore into an empty database and compare every table with the original."""
+    started = time.monotonic()
     try:
         expected = json.loads(manifest.read_text(encoding="utf-8"))
         dump = manifest.parent / Path(expected["dump"]).name
-        if expected["format"] != FORMAT or _sha256(dump) != expected["sha256"]:
+        if expected["format"] != FORMAT or file_digest(dump) != expected["sha256"]:
             raise BackupError("the dump does not match its manifest")
         tables, schema = expected["tables"], expected["schema"]
     except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -115,12 +117,40 @@ def restore_backup(engine: Engine, manifest: Path) -> dict[str, Any]:
             name for name in {*restored, *tables} if restored.get(name) != tables.get(name)
         )
         raise BackupError(f"restored tables differ from the original: {', '.join(different)}")
+    if behind := _exhausted_sequences(engine):
+        raise BackupError(f"new rows would reuse IDs in: {', '.join(behind)}")
     return {
         "restored": dump.name,
         "created_at": expected["created_at"],
         "schema_version": expected["schema_version"],
         "rows": {name: table["rows"] for name, table in tables.items()},
+        "seconds": round(time.monotonic() - started, 1),
     }
+
+
+def _exhausted_sequences(engine: Engine) -> list[str]:
+    """Tables whose next ID would collide with a restored row."""
+    with engine.connect() as connection:
+        owned = connection.execute(
+            text("""
+            select t.relname, a.attname, s.relname from pg_depend d
+            join pg_class s on s.oid = d.objid and s.relkind = 'S'
+            join pg_class t on t.oid = d.refobjid
+            join pg_attribute a on a.attrelid = t.oid and a.attnum = d.refobjsubid
+            where d.classid = 'pg_class'::regclass and d.deptype in ('a', 'i')
+            and t.relnamespace = current_schema()::regnamespace order by 1
+        """)
+        ).all()
+        return [
+            table
+            for table, column, sequence in owned
+            if connection.scalar(
+                text(
+                    "select last_value < highest or (last_value = highest and not is_called) "
+                    f'from "{sequence}", (select max("{column}") as highest from "{table}") as t'
+                )
+            )
+        ]
 
 
 def _tables(engine: Engine | Connection) -> list[str]:
@@ -186,6 +216,6 @@ def _run(engine: Engine, program: str, *arguments: str) -> None:
         raise BackupError(f"{program} failed: {reason}")
 
 
-def _sha256(path: Path) -> str:
+def file_digest(path: Path) -> str:
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()

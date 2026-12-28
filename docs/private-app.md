@@ -72,9 +72,10 @@ Open `http://127.0.0.1:8000`. For synthetic development only, run `npm run dev` 
 |---|---|
 | `APP_DATABASE_URL` | Required. Use the dedicated role in [reader_role.sql](../scripts/reader_role.sql). |
 | `APP_HOLD_AFTER` | Hide player statistics from this instant inclusive. Can start earlier than the [catalogue](data-inventory.md) declaration, never later. |
-| `APP_HIDDEN_PLAYERS` | EA player IDs, separated by commas, that appear nowhere. A member without a stored match has no ID, so use their gamertag. |
-| `APP_SHIRT_NUMBERS` | `gamertag:number` for each known shirt, separated by commas. EA does not supply numbers, so other shirts stay blank. |
-| `APP_SQUAD_LAST` | Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order. Everyone else is alphabetical. Never use it to express merit. |
+| `APP_HIDDEN_PLAYERS` | People who appear nowhere, separated by commas: an EA player ID, or any gamertag they use or used. See [withdrawal](#withdrawal-and-notice). |
+| `APP_INFORMED_AT` | Everyone in the club until this moment has been told about the archive. Whoever appears later is hidden until it is moved forward. Unset hides nobody. See [notice](#withdrawal-and-notice). |
+| `APP_SHIRT_NUMBERS` | `ID:number` or `gamertag:number` for each known shirt, separated by commas. EA does not supply numbers, so other shirts stay blank. Prefer the EA player ID, which is the end of the address of their page. A gamertag gives no number while it could mean two people or before their first stored match. |
+| `APP_SQUAD_LAST` | Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order. Everyone else is alphabetical, and the page says that some were placed last. Never use it to express merit. |
 | `APP_SHOW_EA_RATING` | `true` once decision 4 approves EA's rating and man of the match. Synthetic data always shows them. |
 
 ## Design
@@ -116,10 +117,31 @@ less. Page the overview's evidence count by period if real archives make it slow
   Keep credentials private and separate. Recheck after migrations, restores or role changes.
 - **The page loads only its own files.** Locally nothing leaves the computer and requests are not
   logged. Hosted, Neon holds the data and Vercel logs requested addresses, which contain player IDs.
-- **Withdrawal** hides the configured player IDs in the app. Restart after edits and check each
-  ID. A public site drops kept copies on each deployment. Original rows, backups, browser history and other people's recollection remain.
-  Loopback has no login. Other accounts and programs on this computer may reach the server.
+- **Locally there is no login.** Other accounts and programs on this computer may reach the server.
   Use a trusted single-user computer and stop the app when finished.
+
+### Withdrawal and notice
+
+[One rule](../backend/app/api/identity.py) decides who may be shown, and every page, link and count
+uses it.
+
+- **By ID or by name.** An entry of `APP_HIDDEN_PLAYERS` hides whoever has that ID and whoever is or
+  was called that, including their other names. Case, width and spacing do not matter. A name works
+  before someone's first match and keeps working after it. Prefer the ID once there is one, and leave
+  the name in place.
+- **When unsure, less is shown.** A name on EA's member list stays off if anyone hidden ever used it,
+  even if someone else uses it too. Two people with one name get no link, because the list has no IDs.
+- **Notice first.** With `APP_INFORMED_AT`, someone who joins later is counted as "not shown" until
+  the owner has told them and moved the time forward. A new gamertag of someone without a match
+  counts as a new person.
+- **Limits.** Someone who withdrew by name and was renamed before their first match can only be caught
+  by `APP_INFORMED_AT`. Original rows, backups, browser history, copies and other people's
+  recollection remain.
+
+To withdraw someone: add the entry, restart or deploy, and check as a visitor that their profile
+answers 404 and that their names are absent from the squad, the player list and their matches. The
+server logs how many entries match nobody. Expect that for someone without a match. Otherwise look for
+a typing error. On a public site, follow [these steps](deployment.md#when-someone-withdraws).
 
 ## Next slices
 
@@ -128,7 +150,7 @@ less. Page the overview's evidence count by period if real archives make it slow
 | 1. Real data, locally | Reader role on the private database, squad informed, one session of use | Decisions 1 and 2 |
 | 2. Reading aids | Date filter, progression over the season, export for the owner | Feedback from slice 1 |
 | 3. Player totals | Sums with the share of appearances they rest on | Decision 3 |
-| 4. Hosting | [Built](deployment.md), for the owner only | [What remains](deployment.md#before-private-data) |
+| 4. Hosting | [Built](deployment.md), and [public](deployment.md#who-can-open-it) since 2026-12-27 | [What remains](deployment.md#before-private-data) |
 
 Award pages could later use the same server, after
 [release](judging-methodology.md#prerequisites-for-scoring).
@@ -137,7 +159,7 @@ Award pages could later use the same server, after
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Use on the real archive, by the owner | **Approved 2026-12-27**, hosted behind Vercel's login |
-| 2 | The squad | Say what is shown and offer withdrawal before first use |
+| 1 | Use on the real archive, by the owner | **Approved 2026-12-27**, first behind Vercel's login and later that day publicly |
+| 2 | The squad | The owner reports that the squad agreed. Tell whoever joins and offer withdrawal, then move `APP_INFORMED_AT`. |
 | 3 | Totals per player, such as goals over a season | Not yet. Disputed counts affect some players far more than others, so sums would look like a ranking and favor whoever collects surplus. |
 | 4 | EA's rating and man of the match on match and player pages | Keep, labelled, never averaged |

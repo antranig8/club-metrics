@@ -9,6 +9,7 @@ import {
   Form,
   Legend,
   Load,
+  MatchLink,
   Pages,
   RecordFigures,
   Result,
@@ -137,14 +138,14 @@ function Latest() {
                 </div>
                 <Form matches={matches.toReversed()} />
               </section>
-              <a className="plate latest" href={`#/matches/${encodeURIComponent(latest.id)}`}>
+              <MatchLink className="plate latest" id={latest.id}>
                 <span className="soft">Latest match, {time(latest.played_at)}</span>
                 <Score of={latest} />
                 <h2>{latest.opponent ?? "Unknown opponent"}</h2>
                 <span className="soft">
                   <Result of={latest.result} /> <Conclusion of={latest.category} />
                 </span>
-              </a>
+              </MatchLink>
             </div>
             <Section
               title="Latest results"
@@ -279,7 +280,6 @@ export function Matches({ query }: { query: URLSearchParams }) {
                   key={m.key}
                   href={filtered(query, { month: m.key })}
                   aria-current={m.key === chosen?.key ? "true" : undefined}
-                  aria-label={m.long}
                 >
                   {m.short}
                 </a>

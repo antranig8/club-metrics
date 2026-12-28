@@ -4,6 +4,7 @@
 """
 
 import logging
+import traceback
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,7 +39,8 @@ HEADERS = {
     "X-Robots-Tag": "noindex, nofollow",  # Pages name people, so search engines stay out.
     "Cache-Control": "no-store",
 }
-# For a public site: visitors share an answer for five minutes instead of each waking the database.
+# For a public site: visitors share club-level answers for five minutes instead of each waking the
+# database. Answers that name people are never kept, so a withdrawal takes effect at once.
 SHARED = "public, max-age=0, s-maxage=300"
 
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
@@ -78,20 +80,28 @@ def create_app(
             return True  # Browsers always name the origin of a change.
         return request.headers.get("sec-fetch-site") in ("cross-site", "same-site")
 
+    # Without this check, any website could point its own name at this server and read it.
+    allowed = list(hosts or (HOST, "localhost"))
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed, www_redirect=False)
+
+    # Added last, so it is outermost: a refused host and a failure get the headers too.
     @app.middleware("http")
     async def protect(request: Request, call_next):
         if is_foreign(request):
             response = JSONResponse({"detail": "same-origin requests only"}, status_code=403)
         else:
-            response = await call_next(request)
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                place = traceback.extract_tb(exc.__traceback__)[-1]
+                # The message is left out, because it can quote rows.
+                log.error("%s at %s:%s", type(exc).__name__, place.filename, place.lineno)
+                response = JSONResponse({"detail": "something went wrong"}, status_code=500)
         response.headers.update(HEADERS)
-        if public and request.method == "GET" and response.status_code == 200:
+        shareable = getattr(request.state, "names_nobody", False)
+        if public and shareable and request.method == "GET" and response.status_code == 200:
             response.headers["Cache-Control"] = SHARED
         return response
-
-    # Without this check, any website could point its own name at this server and read it.
-    allowed = list(hosts or (HOST, "localhost"))
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed, www_redirect=False)
 
     @app.exception_handler(NotFoundError)
     def not_found(_request: Request, exc: NotFoundError) -> JSONResponse:
@@ -120,12 +130,27 @@ def create_app(
             check_database(engine)
             unchecked = False
 
+    def role(person: Person | None) -> Literal["owner", "member", "visitor"] | None:
+        if public:
+            return "visitor"
+        if access is None:
+            return "owner"
+        return person.role if person else None
+
+    def sees_individuals(person: Person | None) -> bool:
+        # A visitor may read what the owner made public. Anything more must name the owner alone.
+        return role(person) in ("owner", "visitor")
+
+    def names_nobody(request: Request) -> None:
+        """Marks the answers that may be kept. A new route is not kept until it says so."""
+        request.state.names_nobody = True
+
     def owner(person: Who) -> None:
-        if access and (person is None or person.role != "owner"):
+        if not sees_individuals(person):
             raise HTTPException(403, "only the owner can see individual players")
 
     # Every page's data belongs to one of these two, so none is reachable without a login.
-    club = APIRouter(prefix="/api", dependencies=[Depends(signed_in)])
+    club = APIRouter(prefix="/api", dependencies=[Depends(signed_in), Depends(names_nobody)])
     individuals = APIRouter(prefix="/api", dependencies=[Depends(signed_in), Depends(owner)])
 
     @club.get("/overview")
@@ -156,7 +181,7 @@ def create_app(
         return archive.players()
 
     @individuals.get("/squad")
-    def squad() -> list[schemas.SquadMember]:
+    def squad() -> schemas.Squad:
         return archive.squad()
 
     @individuals.get("/players/{player_id}")
@@ -166,12 +191,13 @@ def create_app(
     app.include_router(club)
     app.include_router(individuals)
 
-    @app.get("/api/session")
+    @app.get("/api/session", dependencies=[Depends(names_nobody)])
     def session(person: Who) -> schemas.Session:
         return schemas.Session(
             login=access is not None,
             name=person.name if person else None,
-            role="owner" if access is None else person.role if person else None,
+            role=role(person),
+            individuals=sees_individuals(person),
             synthetic=settings.ea_game_edition == SYNTHETIC,
         )
 

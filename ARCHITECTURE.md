@@ -55,9 +55,10 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
    after prior history are suspect. Overlap cannot prove continuity. Status compares EA's
    season counter with the stored league matches to find losses the window cannot show.
 4. Fetch `members/stats`, `members/career/stats` and `club/playoffAchievements` on their
-   slower schedule. Keep sources separate. Fetch `clubs/overallStats` once per opponent of
-   the last 24 hours, because EA only serves current totals. Finish the run with endpoint
-   outcomes and counts.
+   slower schedule. Keep sources separate. Finish the run with endpoint outcomes and counts.
+   **Every request concerns the configured club.** The client refuses any other club ID before
+   sending. Opponents are known only from our own matches. The season search takes our club's
+   name and only our own entry is kept.
 5. Retry transient failures with bounded jitter and honor `Retry-After`. A refusal or
    exhausted rate limit stops subsequent requests in that cycle. The worker backs off.
    Review persistent schema errors, blocks and stale snapshots before trusting coverage.
