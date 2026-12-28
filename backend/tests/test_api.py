@@ -78,7 +78,7 @@ def test_overview_separates_what_is_stored_from_what_ea_counted(browse, archive)
     assert (league["matches"], league["wins"], league["unknown"]) == (2, 2, 0)
     assert (friendly["clean_sheets"], league["clean_sheets"]) == (0, 0)
     assert overview["season"]["games"] == 40  # EA's own count, never merged with ours.
-    assert overview["coverage"]["up_to_date"] and not overview["coverage"]["unattended_authorized"]
+    assert overview["coverage"]["up_to_date"]
     assert sum(overview["evidence"]["states"].values()) == 6
 
 
@@ -194,16 +194,20 @@ def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
     clock.now += timedelta(days=1)
     collector.run()
     # Mia left. Bea and newcomer have no stored match, so there is no page to open.
-    assert get(browse(), "/api/squad") == [
-        {"name": "adam", "id": "502", "shirt": None},
-        {"name": "Bea", "id": None, "shirt": None},
-        {"name": "newcomer", "id": None, "shirt": None},
-        {"name": "Zelda", "id": "501", "shirt": None},
-    ]
-    placed = browse(app_squad_last="Bea, adam, nobody", app_hidden_players="501")
-    assert [p["name"] for p in get(placed, "/api/squad")] == ["newcomer", "Bea", "adam"]
+    assert get(browse(), "/api/squad") == {
+        "members": [
+            {"name": "adam", "id": "502", "shirt": None},
+            {"name": "Bea", "id": None, "shirt": None},
+            {"name": "newcomer", "id": None, "shirt": None},
+            {"name": "Zelda", "id": "501", "shirt": None},
+        ],
+        "some_placed_last": False,
+    }
+    placed = get(browse(app_squad_last="bea, adam, nobody", app_hidden_players="501"), "/api/squad")
+    assert [p["name"] for p in placed["members"]] == ["newcomer", "Bea", "adam"]
+    assert placed["some_placed_last"] is True
     numbered = browse(app_shirt_numbers="Adam: 9, newcomer:95")
-    shirts = {p["name"]: p["shirt"] for p in get(numbered, "/api/squad")}
+    shirts = {p["name"]: p["shirt"] for p in get(numbered, "/api/squad")["members"]}
     assert shirts == {"adam": 9, "Bea": None, "newcomer": 95, "Zelda": None}
     assert get(numbered, "/api/players/502")["player"]["shirt"] == 9
     for wrong in ("adam", "adam:0", "adam:100", "adam:9,", "9:adam"):
@@ -282,6 +286,118 @@ def test_a_withdrawn_player_appears_nowhere(browse, archive):
     assert not any("adam" in page or '"502"' in page for page in pages.values())
     get(client, "/api/players/502", 404)
     assert json.loads(pages["/api/matches/9000002"])["match"]["evidence"]["withdrawn"] == 1
+
+
+@pytest.fixture
+def play(collector, ea, engine, settings, clock):
+    """Collect again a day later, after changes to the matches or the member list."""
+
+    def collect(*matches, members=None):
+        if matches:
+            ea.responses[LEAGUE] = list(matches)
+        if members:
+            ea.responses["members/stats"] = {"members": [{"name": n} for n in members]}
+        clock.now += timedelta(days=1)
+        collector.run()
+        classify_club(engine, configured_club(engine, settings), clock.now)
+
+    return collect
+
+
+def names(client):
+    return [p["name"] for p in get(client, "/api/squad")["members"]]
+
+
+@pytest.mark.parametrize("entry", ["New One", "new  one", " NEW ONE ", "\uff2eew One"])
+def test_a_withdrawal_by_name_outlasts_the_first_match_and_a_rename(browse, archive, play, entry):
+    client = browse(app_hidden_players=entry)
+    play(members=["Zelda", "New One"])
+    assert names(client) == ["Zelda"]
+    # The first match gives them an ID, which used to bring the name back everywhere else.
+    squad = {"501": player("Zelda"), "777": player("NEW ONE")}
+    play(match(4, players=squad))
+    # Then a new name, on the list before any match and in a match after it.
+    squad["777"] = player("Other")
+    play(match(5, players=squad), match(4, players=squad), members=["zelda", "Other"])
+    for path, page in everything(client).items():
+        assert not any(word in page for word in ("777", "Other")) and "new one" not in page.lower()
+        assert "777" not in client.get(path).text
+    get(client, "/api/players/777", 404)
+    detail = get(client, "/api/matches/9000005")
+    assert detail["match"]["evidence"]["withdrawn"] == 1 and detail["match"]["people"] is None
+    assert get(client, "/api/overview")["evidence"]["withdrawn"] == 2
+
+
+def test_a_withdrawal_by_id_covers_every_name_they_used(browse, archive, play):
+    client = browse(app_hidden_players="502")
+    for listed in ("ADAM", "adam ", "\uff21dam"):
+        play(members=["Zelda", listed])
+        assert names(client) == ["Zelda"]
+    # EA corrects the match and the old name survives only in the replaced payload.
+    renamed = {"501": player("Zelda"), "502": player("Fresh")}
+    play(match(2, players=renamed), members=["adam", "Fresh", "Zelda"])
+    assert names(client) == ["Zelda"]
+
+
+def test_a_withdrawn_name_that_others_use_is_not_shown_for_anyone(browse, archive, play):
+    play(match(4, players={"888": player("adam")}), members=["adam", "Zelda"])
+    # By ID, the other adam keeps a page. The list cannot tell which adam it means.
+    client = browse(app_hidden_players="502")
+    assert names(client) == ["Zelda"]
+    assert get(client, "/api/players/888")["player"]["name"] == "adam"
+    # By name it may be either, so neither is shown.
+    client = browse(app_hidden_players="Adam")
+    assert names(client) == ["Zelda"]
+    for ea_id in ("502", "888"):
+        get(client, f"/api/players/{ea_id}", 404)
+
+
+def test_a_name_that_could_be_two_people_links_to_neither(browse, archive, play):
+    play(match(4, players={"888": player("ADAM")}), members=["adam", "Zelda", "Mia", "mia"])
+    client = browse()
+    squad = {(p["name"], p["id"]) for p in get(client, "/api/squad")["members"]}
+    assert squad == {("adam", None), ("Zelda", "501"), ("Mia", None), ("mia", None)}
+    assert {p["id"]: p["current_member"] for p in get(client, "/api/players")} == {
+        "501": True, "502": None, "503": None, "888": None,
+    }  # fmt: skip
+
+
+def test_an_outdated_list_does_not_link_an_abandoned_name(browse, archive, play):
+    play(members=["Zelda", "adam"])
+    play(match(4, players={"502": player("Fresh")}))
+    assert get(browse(), "/api/squad")["members"] == [
+        {"name": "adam", "id": None},
+        {"name": "Zelda", "id": "501"},
+    ]
+
+
+def test_nobody_is_shown_before_they_were_told(browse, archive, play, clock):
+    play(members=["Zelda", "adam", "Mia", "Waiting"])
+    told = clock.now
+    client = browse(app_informed_at=told)
+    assert names(client) == ["adam", "Mia", "Waiting", "Zelda"]
+    # One joins the list, one plays at once, and one who was told plays for the first time.
+    late = match(
+        4, players={"501": player("Zelda"), "777": player("Guest"), "778": player("Waiting")}
+    )
+    late["timestamp"] = int(clock.now.timestamp()) + 3600
+    play(late, members=["Zelda", "adam", "Mia", "Waiting", "Newcomer"])
+    assert names(client) == ["adam", "Mia", "Waiting", "Zelda"]
+    pages = "".join(everything(client).values())
+    assert not any(word in pages for word in ("Newcomer", "Guest", "777"))
+    get(client, "/api/players/777", 404)
+    assert get(client, "/api/players/778")["player"]["name"] == "Waiting"
+    # After telling them, the owner moves the time forward.
+    client = browse(app_informed_at=clock.now)
+    assert "Newcomer" in names(client) and get(client, "/api/players/777")
+
+
+def test_a_withdrawal_that_matches_nobody_is_logged_without_the_name(browse, archive, caplog):
+    client = browse(app_hidden_players="502, Zeldaa")
+    for _ in range(2):
+        get(client, "/api/players")
+    assert caplog.text.count("1 entries of APP_HIDDEN_PLAYERS match nobody") == 1
+    assert "Zeldaa" not in caplog.text
 
 
 def test_opposing_players_and_raw_payloads_are_never_sent(browse, archive):
@@ -454,14 +570,21 @@ def test_reader_rejects_column_writes_and_missing_grants(databases):
         drop_role(owner, role)
 
 
-def test_hidden_players_need_separate_ids():
-    with pytest.raises(ValueError):
-        AppSettings(
+def test_people_to_hide_are_separated_by_commas():
+    def configure(value):
+        return AppSettings(
             _env_file=None,
             APP_DATABASE_URL="postgresql://reader@h/d",
             ea_club_id=CLUB_ID,
-            app_hidden_players="501 502",
+            app_hidden_players=value,
         )
+
+    for wrong in ("501 502", "501; Some Name", "501\n502", "1, 2 3"):
+        with pytest.raises(ValueError, match="commas") as failure:
+            configure(wrong)
+        assert "Some Name" not in str(failure.value)
+    for right in ("", "501", " 501, Some Name ", "it's-me #1"):
+        configure(right)
 
 
 def test_reader_settings_are_separate_from_collection(monkeypatch):
