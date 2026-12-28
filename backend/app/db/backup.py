@@ -28,10 +28,14 @@ def create_backup(engine: Engine, folder: Path, now: datetime) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     name = f"clubmetrics-{now:%Y%m%dT%H%M%SZ}"
     dump, manifest = folder / f"{name}.dump", folder / f"{name}.json"
-    if dump.exists() or manifest.exists():
-        raise BackupError(f"{name} already exists")
     partial = dump.with_suffix(".partial")
     try:
+        partial.touch(exist_ok=False)
+    except FileExistsError:
+        raise BackupError(f"{name} already in progress") from None
+    try:
+        if dump.exists() or manifest.exists():
+            raise BackupError(f"{name} already exists")
         with engine.connect().execution_options(isolation_level="REPEATABLE READ") as connection:
             snapshot = connection.scalar(text("select pg_export_snapshot()"))
             tables = _fingerprints(connection)
@@ -79,8 +83,20 @@ def restore_backup(engine: Engine, manifest: Path) -> dict[str, Any]:
         tables, schema = expected["tables"], expected["schema"]
     except (OSError, KeyError, TypeError, ValueError) as exc:
         raise BackupError(f"unusable manifest or dump: {type(exc).__name__}") from None
-    if _tables(engine):
-        raise BackupError("the target database already has tables; restore into an empty one")
+    with engine.connect() as connection:
+        if schema != connection.scalar(text("select current_schema()")):
+            raise BackupError("the target schema differs from the source")
+        occupied = connection.scalar(
+            text("""
+            select exists (
+                select 1 from pg_class c join pg_namespace n on c.relnamespace = n.oid
+                where n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+                and c.relkind in ('r','p','f','m','v','S')
+            )
+        """)
+        )
+        if occupied:
+            raise BackupError("the target database already has tables; restore into an empty one")
     _run(
         engine,
         "pg_restore",
@@ -141,6 +157,11 @@ def _run(engine: Engine, program: str, *arguments: str) -> None:
         found = client[1] if client else "unknown"
         raise BackupError(f"{program} is version {found} but the server is {server}; set PG_BIN")
     url = engine.url
+    # SQLAlchemy can override the URL authority from the query string. Never send
+    # pg_restore to a different target from the connection checked for emptiness.
+    options = ("sslmode", "sslrootcert", "channel_binding")
+    if not url.database or "=" in url.database or set(url.query).difference(options):
+        raise BackupError("use a direct database URL with only supported TLS options")
     environment = os.environ | {
         "PGHOST": url.host or "",
         "PGPORT": str(url.port or 5432),
@@ -149,7 +170,7 @@ def _run(engine: Engine, program: str, *arguments: str) -> None:
         "PGDATABASE": url.database or "",
         "PGCONNECT_TIMEOUT": "15",
     }
-    for option in ("sslmode", "sslrootcert", "channel_binding"):
+    for option in options:
         if value := url.query.get(option):
             environment[f"PG{option.upper().replace('_', '')}"] = str(value)
     finished = subprocess.run(

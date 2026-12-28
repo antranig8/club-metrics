@@ -33,7 +33,17 @@ class DatabaseSettings(BaseSettings):
             raise ValueError("must be a valid PostgreSQL URL") from None
         # The collection lock belongs to a session. Transaction pooling hands the session to
         # someone else after each statement, so two collectors could both believe they hold it.
-        if "-pooler." in (parsed.host or "") or parsed.port == 6543:
+        if {
+            "host",
+            "hostaddr",
+            "port",
+            "service",
+            "dbname",
+            "user",
+            "password",
+        } & parsed.query.keys():
+            raise ValueError("specify the connection target only in the URL authority and path")
+        if "-pooler." in (parsed.host or "").lower() or parsed.port == 6543:
             raise ValueError("needs a direct or session connection, not a transaction pooler")
         return SecretStr(url)
 

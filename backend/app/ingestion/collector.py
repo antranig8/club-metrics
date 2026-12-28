@@ -50,7 +50,7 @@ OPPONENTS_PER_CYCLE = 10
 MAX_BACKOFF_SECONDS = 3600
 # Schedulers can deliver one run twice. EA caches for this long, so a repeat gains nothing.
 REPEAT_SECONDS = 300
-# The lock outlives the last request and its writes, then expires if the host froze.
+# Allow extra idle time for a slow response before PostgreSQL ends a frozen session.
 LEASE_MARGIN_SECONDS = 120
 
 
@@ -99,7 +99,6 @@ class Collector:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._engine = engine
-        self._sessions = sessionmaker(engine, expire_on_commit=False)
         self._client = client
         self._settings = settings
         self._now = clock
@@ -109,13 +108,30 @@ class Collector:
         """Run one cycle, unless another run covers it or EA asked us to wait."""
         budget = self._settings.cycle_budget_seconds
         lease = budget + LEASE_MARGIN_SECONDS
-        with advisory_lock(self._engine, f"club-metrics:{self._club_key}", lease) as acquired:
-            if not acquired:
+        with advisory_lock(self._engine, f"club-metrics:{self._club_key}", lease) as conn:
+            if conn is None:
                 log.warning("another worker is collecting this club; skipping this cycle")
                 return CycleResult(status="skipped")
+            # A late response cannot commit after PostgreSQL releases this session's lock.
+            self._sessions = sessionmaker(conn, expire_on_commit=False)
             if reason := self._reason_to_wait(unattended):
                 return CycleResult(status=reason)
-            self._client.start_budget(budget)
+
+            def check() -> None:
+                # Check the owning session even on a retry without an intervening write.
+                with conn.begin():
+                    conn.exec_driver_sql("SELECT 1")
+                if unattended and not self._settings.allows_unattended(self._now()):
+                    raise EAInterruptedError("unattended authorization expired")
+
+            def pause(seconds: float | None) -> None:
+                with self._sessions.begin() as session:
+                    run = session.get_one(IngestionRun, run_id)
+                    run.retry_at = self._retry_at(
+                        session, CycleResult(blocked=True, retry_after=seconds)
+                    )
+
+            self._client.start_budget(budget, check=check, pause=pause)
             run_id = self._start_run()
             result = CycleResult()
             try:
@@ -123,6 +139,9 @@ class Collector:
             except EAInterruptedError:
                 result.status = "interrupted"
             except Exception as exc:
+                if conn.invalidated:
+                    # Reconnecting would let a superseded worker overwrite the new run.
+                    raise
                 result.status = "failed"
                 result.matches_synced = False
                 # The type only: database errors can quote row contents.
@@ -137,7 +156,7 @@ class Collector:
         return (
             select(IngestionRun)
             .where(IngestionRun.club_key == self._club_key)
-            .order_by(IngestionRun.started_at.desc(), IngestionRun.id.desc())
+            .order_by(IngestionRun.id.desc())
         )
 
     def _reason_to_wait(self, unattended: bool) -> str | None:
@@ -202,7 +221,10 @@ class Collector:
             run.snapshots_inserted = result.snapshots_inserted
             run.endpoint_results = result.endpoint_results
             run.error_summary = "; ".join(problems) or None
-            run.retry_at = self._retry_at(session, result)
+            if result.blocked or (
+                not result.out_of_time and result.status in ("success", "partial")
+            ):
+                run.retry_at = self._retry_at(session, result)
         log.info(
             "run %s %s: %s new, %s updated, %s rejected matches; %s new snapshots; %s gaps",
             run_id,

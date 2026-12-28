@@ -17,7 +17,8 @@ from app.ingestion.continuity import Shortfall, interruptions, league_shortfalls
 from app.ingestion.status import collection_status
 from app.ingestion.worker import unattended_cycle
 from factories import BASE_TIME, match
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 LEAGUE = "clubs/matches:leagueMatch"
@@ -35,6 +36,8 @@ def runs(engine):
 
 
 def fresh_process(engine, ea, settings, clock, **options):
+    if settings.unattended_until is None:
+        settings = settings.model_copy(update={"unattended_until": clock.now + timedelta(days=1)})
     client = EAClient("common-gen5", transport=ea.transport, sleep=lambda _: None, **options)
     return Collector(engine, client, settings, clock=clock)
 
@@ -232,6 +235,8 @@ def test_heartbeat_is_sent_only_after_a_sync(engine, ea, settings, clock, caplog
         "postgresql://u:pw@ep-x-123-pooler.eu-central-1.aws.neon.tech/d",
         "postgresql://u:pw@aws-0-eu.pooler.supabase.com:6543/d",
         "postgresql://u:pw@h:notaport/d",
+        "postgresql://u:pw@h/d?host=other",
+        "postgresql://u:pw@EP-X-POOLER.eu.neon.tech/d",
     ],
 )
 def test_transaction_poolers_are_refused_without_leaking_the_password(url):
@@ -379,3 +384,72 @@ def test_three_unreliable_days_of_scheduled_runs(engine, ea, settings, clock, ou
     )
     assert reported == len(missing)
     assert bool(missing) == bool(outage_hours)
+
+
+def test_expiry_between_requests_stops_the_cycle(engine, ea, settings, clock):
+    settings = settings.model_copy(update={"unattended_until": clock.now + timedelta(seconds=1)})
+
+    def late(_):
+        clock.advance(2)
+        return httpx.Response(200, json={settings.ea_club_id: {"name": "Example"}})
+
+    ea.responses["clubs/info"] = late
+    result = fresh_process(engine, ea, settings, clock).run(unattended=True)
+    assert result.status == "interrupted"
+    assert ea.requests == ["clubs/info"]
+
+
+def test_expired_lock_cannot_write_a_late_response(engine, ea, settings, clock, monkeypatch):
+    monkeypatch.setattr("app.ingestion.collector.LEASE_MARGIN_SECONDS", 0)
+    settings = settings.model_copy(update={"cycle_budget_seconds": 1})
+
+    def frozen(_):
+        time.sleep(1.5)
+        ea.responses[LEAGUE] = [match(3)]
+        assert fresh_process(engine, ea, settings, clock).run().matches_synced
+        return httpx.Response(200, json=[match(4)])
+
+    ea.responses[LEAGUE] = frozen
+    with pytest.raises(DBAPIError):
+        fresh_process(engine, ea, settings, clock, monotonic=lambda: 0).run()
+    assert [r.status for r in runs(engine)] == ["interrupted", "success"]
+    with engine.connect() as conn:
+        assert conn.execute(text("select ea_match_id from matches")).scalars().all() == ["9000003"]
+
+
+def test_process_death_during_rate_limit_sleep_preserves_delay(engine, ea, settings, clock):
+    def kill(_):
+        raise KeyboardInterrupt
+
+    ea.responses["clubs/info"] = httpx.Response(429, headers={"Retry-After": "25"})
+    client = EAClient("common-gen5", transport=ea.transport, sleep=kill)
+    with pytest.raises(KeyboardInterrupt):
+        Collector(engine, client, settings, clock=clock).run()
+    assert fresh_process(engine, ea, settings, clock).run().status == "deferred"
+    assert ea.requests == ["clubs/info"]
+
+
+def test_never_successful_snapshot_and_zero_overlap(engine, ea, settings, clock):
+    ea.responses["members/stats"] = httpx.Response(500)
+    collect = fresh_process(engine, ea, settings, clock)
+    collect.run()
+    clock.advance(4 * 3600)
+    ea.responses[LEAGUE] = [match(i) for i in range(12, 2, -1)]
+    collect.run()
+    report = collection_status(engine, settings, clock.now)
+    assert "stale_snapshots" in report["attention"]
+    assert report["smallest_window_overlap_last_30_days"]["leagueMatch"] == 0
+
+
+def test_reconfirming_the_counter_does_not_move_a_loss_forward(engine, ea, settings, clock):
+    clock.now = datetime.fromtimestamp(BASE_TIME, UTC) + timedelta(hours=8)
+    collect = fresh_process(engine, ea, settings, clock)
+    collect.run()
+    clock.advance(3600)
+    ea.responses[SEASON][1]["gamesPlayed"] = "41"
+    collect.run()
+    clock.advance(8 * 86400)
+    collect.run()
+    report = collection_status(engine, settings, clock.now)
+    assert "new_league_shortfall" not in report["attention"]
+    assert report["league_matches_counted_by_ea_but_not_stored"][0]["missing"] == 1

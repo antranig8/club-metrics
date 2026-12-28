@@ -21,25 +21,34 @@ def make_engine(database_url: str, *, read_only: bool = False) -> Engine:
 
 
 @contextmanager
-def advisory_lock(engine: Engine, key: str, lease_seconds: int | None = None) -> Iterator[bool]:
-    """Yield whether this process got the lock for `key`.
+def advisory_lock(
+    engine: Engine, key: str, lease_seconds: int | None = None
+) -> Iterator[Connection | None]:
+    """Yield the lock-owning connection, or None on contention.
 
     The lock belongs to a dedicated session, so PostgreSQL releases it if the worker dies. A
-    host that freezes instead can leave that session open for hours. It stays idle while the
-    lock is held, so PostgreSQL ends it after `lease_seconds`, which must exceed the work.
+    host that freezes instead can leave that session open for hours. PostgreSQL ends idle sessions
+    after the lease. Collection must use this same connection for every transaction.
     Without a lease the lock is held until the process ends.
     """
     lock_id = func.hashtextextended(key, 0)
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-        _set_idle_timeout(connection, f"{lease_seconds or 0}s")
+    with engine.connect() as connection:
+        timeout = f"{lease_seconds or 0}s"
+        _set_idle_timeout(connection, timeout)
         acquired = bool(connection.scalar(select(func.pg_try_advisory_lock(lock_id))))
+        connection.commit()
         try:
-            yield acquired
+            yield connection if acquired else None
         finally:
             try:
-                if acquired:
+                connection.rollback()
+                if connection.invalidated:
+                    log.warning("collection lock lost")
+                elif acquired:
                     connection.execute(select(func.pg_advisory_unlock(lock_id)))
-                _set_idle_timeout(connection, "0")
+                if not connection.invalidated:
+                    _set_idle_timeout(connection, "0")
+                    connection.commit()
             except DBAPIError:
                 # Closing the connection releases the lock if the lease has not already. Never
                 # return a connection that may still hold it to the pool.
@@ -48,4 +57,9 @@ def advisory_lock(engine: Engine, key: str, lease_seconds: int | None = None) ->
 
 
 def _set_idle_timeout(connection: Connection, value: str) -> None:
-    connection.execute(select(func.set_config("idle_session_timeout", value, False)))
+    connection.execute(
+        select(
+            func.set_config("idle_session_timeout", value, False),
+            func.set_config("idle_in_transaction_session_timeout", value, False),
+        )
+    )
