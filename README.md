@@ -127,7 +127,7 @@ Environment variables override `.env`. See [the example](.env.example) for all d
 | `UNATTENDED_UNTIL` / `UNATTENDED_CLUB` | Unset. `worker` and `collect --unattended` refuse to run unless this time, with an offset, is in the future and the approved club, as `edition/platform/ID`, is the configured one. |
 | `HEARTBEAT_URL` | Unset. Requested after each successful unattended sync. See [monitoring](docs/operations.md#an-outside-monitor). |
 | `JOB_HEARTBEAT_URL` | Unset. Requested only when the run was complete and its matches were classified. |
-| `BACKUP_RECIPIENT` / `BACKUP_HEARTBEAT_URL` | Unset. With the first, `backup` writes [encrypted copies](docs/operations.md#encrypted-copies-outside-the-host) only. The second is requested after each clean `backup-check`. |
+| `BACKUP_RECIPIENT` / `BACKUP_HEARTBEAT_URL` | Unset. With the first, `backup` writes [encrypted copies](docs/operations.md#encrypted-copies-outside-the-host) only. `--receipts` requires it. The second is requested after each clean `backup-check`. |
 | `RESTORE_DATABASE_URL` / `PG_BIN` | Empty target for `restore`, and the folder of PostgreSQL's client programs if not on the path. |
 | `APP_DATABASE_URL` / `APP_HOLD_AFTER` / `APP_HIDDEN_PLAYERS` / `APP_INFORMED_AT` | The application's [settings](docs/private-app.md#run-it). |
 | `APP_PEOPLE` / `APP_SESSION_SECRET` / `APP_PRIVATE_APPROVED` | Read only by the [hosted application](docs/deployment.md#settings). |

@@ -11,7 +11,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import cast, func, select
+from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -35,6 +36,7 @@ class _Person:
     name: str | None  # The latest one.
     first_match: datetime
     names: set[str] = field(default_factory=set)  # Every one ever stored, compared by `same`.
+    entered_as: set[str] = field(default_factory=set)  # Those in their first match.
 
 
 class People:
@@ -53,20 +55,27 @@ class People:
             .where(ClubMatch.club_id == club.id)
             .group_by(Player.ea_player_id, Player.gamertag, used_name)
         )
+        used_at: list[tuple[str, str, datetime]] = []
         for ea_id, latest, used, first in rows:
             person = self._people.setdefault(ea_id, _Person(latest, first))
             person.first_match = min(person.first_match, first)
             person.names |= {same(name) for name in (latest, used) if name}
+            used_at.append((ea_id, same(used or ""), first))
         # A corrected match keeps its new names only. The replaced payload has the old ones.
-        for squad in session.scalars(
-            select(MatchRevision.raw["players"][club.ea_club_id])
+        for squad, played_at in session.execute(
+            select(MatchRevision.raw["players"][club.ea_club_id], Match.played_at)
             .join(ClubMatch, ClubMatch.match_id == MatchRevision.match_id)
+            .join(Match, Match.id == MatchRevision.match_id)
             .where(ClubMatch.club_id == club.id)
         ):
             for ea_id, raw in squad.items() if isinstance(squad, dict) else ():
                 name = raw.get("playername") if isinstance(raw, dict) else None
                 if ea_id in self._people and isinstance(name, str):
                     self._people[ea_id].names.add(same(name))
+                    used_at.append((ea_id, same(name), played_at))
+        for ea_id, name, at in used_at:
+            if at <= self._people[ea_id].first_match:
+                self._people[ea_id].entered_as.add(name)
 
         self._owners: dict[str, set[str]] = defaultdict(set)
         for ea_id, person in self._people.items():
@@ -83,18 +92,16 @@ class People:
             listed - {same(ea_id) for ea_id in self._people} - self._owners.keys()
         )
         self._roster = _member_names(session, club)
-        told = None
+        self._notice = None
         if informed_at is not None:
-            told = {same(name) for name in _member_names(session, club, informed_at)}
+            self._notice = _Notice(session, club, informed_at)
             self.hidden |= {
                 ea_id
                 for ea_id, person in self._people.items()
-                if person.first_match > informed_at
-                and not any(n in told and self._owners[n] == {ea_id} for n in person.names)
+                if person.first_match > informed_at and not self._entered_told(ea_id, person)
             }
         # A name someone hidden ever used stays off the list, even if others use it as well.
         self._withheld = listed | {n for ea_id in self.hidden for n in self._people[ea_id].names}
-        self._told = told
 
     @property
     def has_roster(self) -> bool:
@@ -141,19 +148,82 @@ class People:
         found |= {ea_id: numbers[ea_id] for ea_id in self._people.keys() & numbers.keys()}
         return {ea_id: number for ea_id, number in found.items() if ea_id not in self.hidden}
 
+    def _entered_told(self, ea_id: str, person: _Person) -> bool:
+        """Whether someone who first played after the notice was on the list it went to. Only the
+        name of their first match can say so. One they adopt later may have been someone else's."""
+        if len(person.entered_as) != 1:
+            return False
+        [name] = person.entered_as
+        return self._owners[name] == {ea_id} and self._notice.covers(name, person.first_match)
+
     def _was_told(self, key: str, owners: set[str]) -> bool:
-        # A visible owner has been told, although perhaps under an earlier name.
-        return self._told is None or key in self._told or bool(owners)
+        """Whether an entry of the latest list can only be someone who was told. Its owners are
+        visible, so they were."""
+        if self._notice is None:
+            return True
+        if self._notice.ambiguous(key):
+            return False
+        current = {same(self._people[ea_id].name or "") for ea_id in owners}
+        if key in current:
+            return True
+        # No match yet, or a name its owner gave up. The owner may be listed under the new one,
+        # and then this entry is somebody else.
+        listed = {same(name) for name in self._roster}
+        return not current & listed and self._notice.covers(key)
 
 
-def _member_names(session: Session, club: Club, before: datetime | None = None) -> list[str]:
-    """The names in EA's member list, now or as it was at one moment."""
-    query = select(PlayerStatSnapshot.raw).where(
-        PlayerStatSnapshot.club_id == club.id,
-        PlayerStatSnapshot.source_endpoint == "members/stats",
+class _Notice:
+    """The member list that was told about the archive, and every list since."""
+
+    def __init__(self, session: Session, club: Club, informed_at: datetime) -> None:
+        lists = (
+            PlayerStatSnapshot.club_id == club.id,
+            PlayerStatSnapshot.source_endpoint == "members/stats",
+        )
+        told = select(func.max(PlayerStatSnapshot.observed_at)).where(
+            *lists, PlayerStatSnapshot.observed_at <= informed_at
+        )
+        # The names alone. The totals next to them change with every match.
+        names = func.jsonb_path_query_array(
+            PlayerStatSnapshot.raw, cast("$.members[*].name", JSONPATH), type_=JSONB
+        )
+        rows = session.execute(
+            select(PlayerStatSnapshot.observed_at, names)
+            .where(
+                *lists,
+                PlayerStatSnapshot.observed_at
+                >= func.coalesce(told.scalar_subquery(), informed_at),
+            )
+            .order_by(PlayerStatSnapshot.observed_at, PlayerStatSnapshot.id)
+        )
+        self._lists = [(at, Counter(same(name) for name in found)) for at, found in rows]
+        # Without a list as old as the notice, no name can be shown to have been told.
+        self._known = bool(self._lists) and self._lists[0][0] <= informed_at
+
+    def ambiguous(self, name: str) -> bool:
+        """Whether two members shared this name at the notice or later."""
+        return any(used[name] > 1 for _, used in self._lists)
+
+    def covers(self, name: str, until: datetime | None = None) -> bool:
+        """Whether this name was told and has meant the same one member since. After a gap in the
+        lists somebody else may have it. After `until` they may leave."""
+        return (
+            bool(name)
+            and self._known
+            and not self.ambiguous(name)
+            and all(used[name] == 1 for at, used in self._lists if until is None or at <= until)
+        )
+
+
+def _member_names(session: Session, club: Club) -> list[str]:
+    """The names in EA's latest member list."""
+    latest = (
+        select(PlayerStatSnapshot.raw)
+        .where(
+            PlayerStatSnapshot.club_id == club.id,
+            PlayerStatSnapshot.source_endpoint == "members/stats",
+        )
+        .order_by(PlayerStatSnapshot.observed_at.desc(), PlayerStatSnapshot.id.desc())
     )
-    if before is not None:
-        query = query.where(PlayerStatSnapshot.observed_at <= before)
-    latest = query.order_by(PlayerStatSnapshot.observed_at.desc(), PlayerStatSnapshot.id.desc())
     roster = session.scalars(latest.limit(1)).first()
     return [member["name"] for member in roster["members"]] if roster else []

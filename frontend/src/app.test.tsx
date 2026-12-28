@@ -250,7 +250,7 @@ test("a member finds no way to pages about individuals, and none is requested", 
     expect(await screen.findByRole("heading", { name: "Only the owner can open this page" })).toBeTruthy();
     cleanup();
   }
-  expect(asked.filter((path) => /players|matches\/|squad/.test(path))).toEqual([]);
+  expect(asked.filter((path) => /players|matches\/|squad|roster/.test(path))).toEqual([]);
 });
 
 test("an ended session returns to the sign-in page", async () => {
@@ -279,13 +279,13 @@ test("the Ballon d'Or page shows the current squad and ranks nobody", async () =
   const answer = fetch;
   vi.stubGlobal("fetch", (path: string) => (asked.push(path), answer(path)));
   answers["/api/overview"] = overview;
-  answers["/api/squad"] = {
+  answers["/api/roster"] = {
     members: [{ id: "7", name: "Cy", shirt: 9 }, { id: null, name: "Bo", shirt: null }, { id: null, name: "Bo", shirt: null }], some_placed_last: true,
   } satisfies Schema["Squad"];
   open("#/ballon-dor");
   expect(await screen.findByRole("heading", { name: "Standings haven’t started" })).toBeTruthy();
   await screen.findByText("Playoff");
-  expect(asked.toSorted()).toEqual(["/api/overview", "/api/session", "/api/squad"]);
+  expect(asked.toSorted()).toEqual(["/api/overview", "/api/roster", "/api/session"]);
   // The order given, a name and nothing else on each plate.
   expect([...document.querySelectorAll(".person")].map((p) => p.textContent)).toEqual(["Cy9Cy", "BoBo", "BoBo"]);
   // Without a stored match there is no page to open.
