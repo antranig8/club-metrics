@@ -50,9 +50,14 @@ def create_sealed_backup(
         place.mkdir(parents=True, exist_ok=True)
     sealed = folder / f"clubmetrics-{now.astimezone(UTC):%Y%m%dT%H%M%SZ}{SUFFIX}"
     receipt, partial = receipts / f"{sealed.name}.sha256", sealed.with_suffix(".partial")
-    if sealed.exists() or receipt.exists():
-        raise BackupError(f"{sealed.name} already exists")
     try:
+        partial.touch(exist_ok=False)
+    except FileExistsError:
+        raise BackupError(f"{sealed.name} already in progress") from None
+    # From here on the partial file is this run's own, so only this run removes it.
+    try:
+        if sealed.exists() or receipt.exists():
+            raise BackupError(f"{sealed.name} already exists")
         # Readable copies exist only here, in a folder other accounts cannot open.
         with tempfile.TemporaryDirectory(prefix="clubmetrics-") as private:
             manifest = create_backup(engine, Path(private), now)
@@ -60,7 +65,7 @@ def create_sealed_backup(
             with tarfile.open(plain, "w") as bundle:
                 for part in (manifest.with_suffix(".dump"), manifest):
                     bundle.add(part, arcname=part.name)
-            with plain.open("rb") as source, partial.open("xb") as output:
+            with plain.open("rb") as source, partial.open("wb") as output:
                 age.encrypt_io(source, output, [key])
         digest = file_digest(partial)
         partial.rename(sealed)

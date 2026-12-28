@@ -387,6 +387,33 @@ def test_another_clubs_name_stops_the_cycle_before_anything_is_stored(
     assert "EA_CLUB_NAME" in rows(db, IngestionRun)[-1].error_summary
 
 
+@pytest.mark.parametrize("status", [403, 429, 500, 503])
+def test_a_known_mismatch_stays_closed_until_ea_confirms_the_name(
+    engine, ea, settings: Settings, db, clock, status
+):
+    def run(name):
+        client = EAClient("common-gen5", transport=ea.transport, sleep=lambda _: None)
+        named = settings.model_copy(update={"ea_club_name": name})
+        clock.advance(7200)
+        ea.requests.clear()
+        return Collector(engine, client, named, clock=clock).run()
+
+    assert run("").status == "success"
+    [stored] = rows(db, Club)
+    ea.responses["clubs/info"] = httpx.Response(status)
+    result = run("Someone Else")
+    assert set(ea.requests) == {"clubs/info"}
+    assert (result.status, result.matches_synced) == ("failed", False)
+    assert [club.name for club in rows(db, Club)] == [stored.name]
+    if status == 503:
+        # A club whose stored name is the intended one is still collected meanwhile.
+        result = run(stored.name)
+        assert (result.status, result.matches_synced) == ("partial", True)
+        # So is the renamed club, once EA answers with the new name.
+        ea.responses["clubs/info"] = {CLUB_ID: {"clubId": int(CLUB_ID), "name": "Someone Else"}}
+        assert run("Someone Else").status == "success"
+
+
 def test_only_the_intended_club_is_ever_requested(collector, ea, db, clock):
     """Every request of every kind of cycle, including retries after a failure."""
     clock.now = datetime.fromtimestamp(match(2)["timestamp"], UTC) + timedelta(minutes=5)

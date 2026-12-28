@@ -18,7 +18,7 @@ from app.ingestion.status import collection_status, overdue_after
 from app.ingestion.worker import unattended_cycle
 from app.judging.classification import classify_club
 from app.judging.evidence import configured_club
-from factories import BASE_TIME, match
+from factories import BASE_TIME, CLUB_ID, match
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -461,6 +461,54 @@ def test_matches_left_without_a_conclusion_are_noticed(engine, ea, settings, clo
     assert waiting() == 2
     classify(engine, settings, clock)
     assert waiting() == 0
+
+
+@pytest.mark.parametrize("interval", [300, 5400])
+def test_a_correction_that_was_not_classified_again_is_noticed(
+    engine, ea, settings, clock, interval
+):
+    """The heartbeats differ: matches arrived, the whole job failed. Status says so as well."""
+    settings = settings.model_copy(update={"poll_interval_seconds": interval})
+    beats = []
+
+    def cycle(follow_up):
+        beats.clear()
+        clock.advance(5400)
+        return unattended_cycle(
+            fresh_process(engine, ea, settings, clock),
+            "https://monitor.test/sync",
+            follow_up=follow_up,
+            job_heartbeat_url="https://monitor.test/job",
+            transport=httpx.MockTransport(
+                lambda request: beats.append(request.url.path) or httpx.Response(200)
+            ),
+        )
+
+    def fail():
+        raise RuntimeError
+
+    def waiting():
+        report = collection_status(engine, settings, clock.now)
+        count = report["matches_awaiting_classification"]
+        assert ("classification_behind" in report["attention"]) == bool(count)
+        return count
+
+    cycle(lambda: classify(engine, settings, clock))
+    clock.advance(3600)
+    assert (waiting(), beats) == (0, ["/sync", "/job"])
+    corrected = match(2)
+    corrected["clubs"][CLUB_ID]["matchType"] = "5"
+    ea.responses[LEAGUE] = [corrected, match(1)]
+    result = cycle(fail)
+    assert (result.matches_updated, result.follow_up_failed, beats) == (1, True, ["/sync"])
+    assert waiting() == 0  # The step after collection may still be running.
+    clock.advance(600)
+    assert waiting() >= 1
+    # Collecting again without anything new does not hide it. Classifying resolves it.
+    cycle(fail)
+    assert waiting() >= 1
+    cycle(lambda: classify(engine, settings, clock))
+    assert (waiting(), beats) == (0, ["/sync", "/job"])
 
 
 def test_the_end_of_an_authorization_is_announced(engine, settings, clock):

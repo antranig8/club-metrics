@@ -14,12 +14,13 @@ from app.db.models import (
     IngestionRun,
     Match,
     MatchClassification,
+    MatchRevision,
     PlayerStatSnapshot,
     RejectedMatch,
 )
 from app.ea.client import MATCH_TYPES, MAX_MATCHES
 from app.ingestion.continuity import interruptions, league_shortfalls
-from app.judging.classification import RULE_VERSION
+from app.judging.classification import RULE_VERSION, compare_classifications
 
 STALE_AFTER_INTERVALS = 3
 # A scheduled run may start 15 minutes late and take a few more. Beyond this one was missed, and
@@ -32,6 +33,8 @@ NEW_LOSS = timedelta(days=7)
 LOW_OVERLAP = 3
 NEW_LOW_OVERLAP = timedelta(days=1)
 REPEATED_REFUSALS = 3
+# Classification follows collection. New evidence may wait this long after the cycle's own limit.
+CLASSIFIED_WITHIN = timedelta(minutes=5)
 ENDING_SOON = timedelta(days=2)
 
 
@@ -117,21 +120,8 @@ def collection_status(
                 RejectedMatch.club_id == club_id, RejectedMatch.resolved_at.is_(None)
             )
         )
-        report["matches_awaiting_classification"] = session.scalar(
-            select(func.count())
-            .select_from(ClubMatch)
-            .join(Match, Match.id == ClubMatch.match_id)
-            .where(
-                ClubMatch.club_id == club_id,
-                Match.first_seen_at < now - max_age,
-                ~select(MatchClassification.id)
-                .where(
-                    MatchClassification.club_match_id == ClubMatch.id,
-                    MatchClassification.rule_version == RULE_VERSION,
-                )
-                .exists(),
-            )
-        )
+        grace = timedelta(seconds=settings.cycle_budget_seconds) + CLASSIFIED_WITHIN
+        report["matches_awaiting_classification"] = _awaiting(session, club_id, now - grace)
         report["repeatedly_refused"] = len(latest_refusals) == REPEATED_REFUSALS and all(
             run.retry_at for run in latest_refusals
         )
@@ -140,6 +130,47 @@ def collection_status(
         report |= _continuity(session, settings, club_id, now, max_age)
         report["attention"] = _attention(report, settings, now)
         return report
+
+
+def _awaiting(session: Session, club_id: int | None, settled: datetime) -> int:
+    """Matches whose conclusions are missing or no longer follow from the stored evidence.
+
+    Evidence newer than `settled` may still be on its way through classification. Until it is
+    older, only matches count that were stored before and never classified under these rules.
+    """
+    if club_id is None:
+        return 0
+    waiting = {match_id for match_id, _ in compare_classifications(session, club_id)[1]}
+    if not waiting:
+        return 0
+    of_club = ClubMatch.club_id == club_id
+    changes = (
+        select(func.max(Match.first_seen_at)).join(ClubMatch).where(of_club),
+        select(func.max(MatchRevision.replaced_at))
+        .join(ClubMatch, ClubMatch.match_id == MatchRevision.match_id)
+        .where(of_club),
+        select(func.max(ClubSnapshot.observed_at)).where(ClubSnapshot.club_id == club_id),
+        select(
+            func.max(func.greatest(RejectedMatch.first_seen_at, RejectedMatch.resolved_at))
+        ).where(RejectedMatch.club_id == club_id),
+    )
+    if all(at is None or at < settled for at in map(session.scalar, changes)):
+        return len(waiting)
+    never_classified = session.scalars(
+        select(ClubMatch.id)
+        .join(Match, Match.id == ClubMatch.match_id)
+        .where(
+            of_club,
+            Match.first_seen_at < settled,
+            ~select(MatchClassification.id)
+            .where(
+                MatchClassification.club_match_id == ClubMatch.id,
+                MatchClassification.rule_version == RULE_VERSION,
+            )
+            .exists(),
+        )
+    )
+    return len(waiting.intersection(never_classified))
 
 
 def _continuity(

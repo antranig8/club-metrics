@@ -68,7 +68,10 @@ def main(argv: list[str] | None = None) -> int:
     backup = commands.add_parser("backup", help="write a verified copy of the database")
     backup.add_argument("folder", type=Path)
     backup.add_argument(
-        "--receipts", type=Path, metavar="FOLDER", help="keep an encrypted copy's receipt apart"
+        "--receipts",
+        type=Path,
+        metavar="FOLDER",
+        help="keep an encrypted copy's receipt apart; needs BACKUP_RECIPIENT",
     )
     backup_key = commands.add_parser("backup-key", help="create the key that opens backups")
     backup_key.add_argument("file", type=Path, help="new file for the private half")
@@ -133,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         copying = args.command in ("backup", "restore")
         kinds = {"backup": DatabaseSettings, "restore": DatabaseSettings, "app": AppSettings}
         settings = kinds.get(args.command, Settings)()
-        recipient = BackupSettings().backup_recipient if args.command == "backup" else ""
+        recipient = BackupSettings().backup_recipient if args.command == "backup" else None
     except ValidationError as exc:
         for error in exc.errors():
             name = ".".join(str(part) for part in error["loc"]).upper()
@@ -296,7 +299,13 @@ def _check_copies(args: argparse.Namespace, settings: BackupSettings) -> int:
     return 0
 
 
-def _copy_database(args: argparse.Namespace, settings: DatabaseSettings, recipient: str) -> int:
+def _copy_database(
+    args: argparse.Namespace, settings: DatabaseSettings, recipient: str | None
+) -> int:
+    if args.command == "backup" and args.receipts and recipient is None:
+        # Only a copy that leaves this computer has a receipt, and it must never be readable.
+        print("--receipts needs BACKUP_RECIPIENT; nothing was written", file=sys.stderr)
+        return 2
     url = settings.database_url if args.command == "backup" else settings.restore_database_url
     if url is None:
         print("RESTORE_DATABASE_URL is not set", file=sys.stderr)
@@ -304,7 +313,7 @@ def _copy_database(args: argparse.Namespace, settings: DatabaseSettings, recipie
     engine = make_engine(url.get_secret_value())
     try:
         now = datetime.now(UTC)
-        if args.command == "backup" and recipient:
+        if args.command == "backup" and recipient is not None:
             report = create_sealed_backup(engine, args.folder, recipient, now, args.receipts)
         elif args.command == "backup":
             report = {"written": str(create_backup(engine, args.folder, now))}

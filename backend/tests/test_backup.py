@@ -314,6 +314,47 @@ def test_commands_for_encrypted_copies(source, databases, tmp_path, monkeypatch,
     assert cli.main([*arguments, report["sha256"]]) == 0
 
 
+@pytest.mark.parametrize("recipient", [None, "", "  ", " , ", "age1nonsense"])
+def test_a_copy_that_leaves_this_computer_is_never_readable(
+    source, key, tmp_path, monkeypatch, capsys, recipient
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DATABASE_URL", plain_url(source.url))
+    monkeypatch.delenv("BACKUP_RECIPIENT", raising=False)
+    if recipient is not None:
+        monkeypatch.setenv("BACKUP_RECIPIENT", recipient)
+    before = set(tmp_path.iterdir())
+    assert cli.main(["backup", "outbound", "--receipts", "receipts"]) != 0
+    assert "BACKUP_RECIPIENT" in capsys.readouterr().err
+    assert set(tmp_path.iterdir()) == before  # Not even a folder.
+    # A copy for this computer needs no key, but a key that was meant to be there does count.
+    assert (cli.main(["backup", "local"]) == 0) == (recipient is None)
+    assert (tmp_path / "local").exists() == (recipient is None)
+
+    monkeypatch.setenv("BACKUP_RECIPIENT", key[1])
+    assert cli.main(["backup", "outbound", "--receipts", "receipts"]) == 0
+    [copy] = (tmp_path / "outbound").iterdir()
+    assert copy.name.endswith(".tar.age") and b"PGDMP" not in copy.read_bytes()
+    assert [path.name for path in (tmp_path / "receipts").iterdir()] == [f"{copy.name}.sha256"]
+
+
+def test_a_run_removes_only_its_own_unfinished_copy(source, clock, tmp_path, key, monkeypatch):
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    busy = copies / f"clubmetrics-{clock.now:%Y%m%dT%H%M%SZ}.tar.partial"
+    busy.write_bytes(b"busy")
+    with pytest.raises(BackupError, match="in progress"):
+        create_sealed_backup(source, copies, key[1], clock.now)
+    assert [path.read_bytes() for path in copies.iterdir()] == [b"busy"]
+    busy.unlink()
+    # A finished copy survives a second run in the same second, and so does its receipt.
+    create_sealed_backup(source, copies, key[1], clock.now)
+    finished = {path: path.read_bytes() for path in copies.iterdir()}
+    with pytest.raises(BackupError, match="already exists"):
+        create_sealed_backup(source, copies, key[1], clock.now)
+    assert {path: path.read_bytes() for path in copies.iterdir()} == finished
+
+
 def test_recovery_drill(source, databases, ea, settings, clock, tmp_path, key):
     """From a copy alone to a working archive: logins, collection, application, privacy."""
     classify_club(source, configured_club(source, settings), clock.now)

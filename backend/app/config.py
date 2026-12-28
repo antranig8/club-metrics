@@ -21,7 +21,8 @@ class BackupSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     # The public half of the key from `backup-key`. With it, `backup` writes encrypted copies only.
-    backup_recipient: str = ""
+    # Set but blank is a mistake, never a request for a readable copy.
+    backup_recipient: str | None = None
     # Requested after each successful `backup-check`. The monitor alerts when it stops hearing.
     backup_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
 
