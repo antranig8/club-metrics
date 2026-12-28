@@ -5,7 +5,7 @@ goal is private, explainable annual and monthly awards that account for differen
 Ordinary collection must run independently of any player's console, presence or account.
 
 **Implemented scope** · One Python package, a synchronous polling worker, a CLI and
-PostgreSQL. See [operations](README.md), [verification and open decisions](docs/phase-1.md),
+PostgreSQL. See [commands](README.md), [operations](docs/operations.md), [verification and open decisions](docs/phase-1.md),
 [the statistical inventory](docs/data-inventory.md),
 [classification findings](docs/phase-2.md) and [statistics findings](docs/phase-2b.md).
 
@@ -27,9 +27,9 @@ flowchart LR
 |---|---|
 | [CLI](backend/app/main.py) and [settings](backend/app/config.py) | Validate configuration, select a command and manage worker shutdown. |
 | [EA adapter](backend/app/ea/) | Identify the client, fetch JSON, normalize strings and UTC timestamps, and preserve unknown fields. |
-| [Ingestion](backend/app/ingestion/) | Schedule work, isolate endpoint failures, coordinate transactions and report coverage. |
+| [Ingestion](backend/app/ingestion/) | Run bounded, repeatable cycles, isolate endpoint failures, coordinate transactions and report coverage and probable losses. |
 | [Judging](backend/app/judging/) | Classify stored matches, assess participation, define and test statistics, and report coverage under a versioned policy. Runs on demand, never calls EA and never changes source records. |
-| [Models](backend/app/db/models.py) and [migrations](backend/migrations/) | Define the relational schema, constraints, indexes and JSONB evidence. |
+| [Models](backend/app/db/models.py), [migrations](backend/migrations/) and [backup](backend/app/db/backup.py) | Define the relational schema, constraints, indexes and JSONB evidence. Copy it and prove the copy. |
 | [Tests](backend/tests/) | Synthetic HTTP responses, real PostgreSQL integration and a separate opt-in live contract check. |
 
 Source of requests is `https://proclubs.ea.com/api/fc/`, used by the
@@ -42,13 +42,16 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 
 1. Acquire a session advisory lock for edition, platform and club. Mark abandoned runs
    interrupted. The deployment needs session affinity and a second connection for writes.
+   The lock expires if a frozen host holds it past the cycle's time budget. A cycle keeps no
+   state in memory: a pause after a refusal is stored and binds later processes.
 2. Resolve `clubs/info` on first use and periodically thereafter. Fetch `clubs/overallStats`
    and the exact club ID from `currentSeasonLeaderboard/search` each cycle. Polling both
    independently preserves changes that arrive before or after the match listing.
 3. Retry quarantined matches, then request `clubs/matches` separately for league, playoff
    and friendly. Request ten per category. There is no known historical paging mechanism.
    Record disjoint newer windows before importing, then write oldest first. Empty results
-   after prior history are suspect. Overlap cannot prove continuity.
+   after prior history are suspect. Overlap cannot prove continuity. Status compares EA's
+   season counter with the stored league matches to find losses the window cannot show.
 4. Fetch `members/stats`, `members/career/stats` and `club/playoffAchievements` on their
    slower schedule. Keep sources separate. Fetch `clubs/overallStats` once per opponent of
    the last 24 hours, because EA only serves current totals. Finish the run with endpoint
@@ -74,13 +77,14 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
   The two observation times bound matching observations, without proving uninterrupted
   coverage. Store manual context separately. Do not conflate leaderboard and division points.
 - Keep the database, backups and reports private. Restrict access and obtain agreement
-  before sharing player data. Monitoring, backup and tested restore belong in deployment.
+  before sharing player data.
 
 ## Roadmap and decision boundaries
 
 | Phase | Scope |
 |---|---|
-| 1 · Collection | Local backfill and repeat verified on the intended club. Hosted continuity remains open. |
+| 1 · Collection | Local backfill and repeat verified on the intended club. |
+| A · Operation | Scheduled cycles, loss detection, monitoring and backups [prepared locally](docs/operations.md). EA access, hosting and activation need approval. |
 | 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings](docs/phase-2.md). |
 | 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
 | 3A · Methodology | [Approved policy and open decisions](docs/judging-methodology.md), backed by [synthetic comparisons](docs/phase-3a.md). No scoring. |

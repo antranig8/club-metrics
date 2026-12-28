@@ -34,7 +34,8 @@ as an import of this file. Change a rule at its source.
 | Change an earlier simulation or the readiness report | `scripts/*.py`, `backend/tests/test_scripts.py`, [Phase 3A](docs/phase-3a.md), [Phase 3B](docs/phase-3b.md) |
 | Change an endpoint or field | `backend/app/ea/{client,parsing}.py`, `backend/tests/{factories,test_client,test_parsing}.py` |
 | Trace a cycle or a write | `backend/app/ingestion/{collector,store}.py`, `backend/app/db/models.py`, `backend/tests/test_collector.py` |
-| Investigate freshness or retries | `backend/app/ingestion/{status,worker}.py`, `backend/tests/test_worker.py` |
+| Investigate freshness, retries or missing matches | [Operations](docs/operations.md), `backend/app/ingestion/{status,continuity,worker}.py`, `backend/tests/test_{operations,worker}.py` |
+| Change backup or restore | `backend/app/db/backup.py`, `backend/tests/test_backup.py` |
 
 ## Preserve these boundaries
 
