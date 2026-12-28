@@ -27,6 +27,7 @@ fits the approved policy but may still change. **Open** means nobody has decided
 | 10a | Ballon d'Or | One award for the FC 27 annual cycle, targeted for August–September 2027 | |
 | 10b | Player of the Month | The first window is 1–31 January 2027, then every calendar month. Evidence, method and release gates still apply. | A promised January winner. Monthly results adding to the Ballon d'Or. |
 | 10c | Historical evidence | The annual award uses all available FC 27 competitive evidence that is reliable and attributable, including the December 2026 archive. Cumulative totals are supporting context. | Rebuilding matches from totals. Claiming complete coverage. Matches before January in the January award. |
+| 10d | Interim standings | Cumulative annual standings, updated monthly as the Ballon d'Or monthly rankings. The top place is Rank 1 or Leader until the annual award is final. | Calling an interim leader the winner |
 | 11 | Work through ANY, the slot that controls AI teammates | Initial award scoring judges the reliably attributable actions of each person's own pro. Additional statistics from controlling other characters are kept apart, for research. | Credit or blame for what a person did through other characters. Reading the exclusion as poor or missing play. |
 
 **One match is set aside.** On 27 December 2026 the owner limited the
