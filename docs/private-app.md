@@ -17,22 +17,33 @@ evidence states. They describe the archive and opportunity. None measures how we
 
 ## Run it
 
-Create the role once, as the owner of the tables, and give it a password. Then set
-`APP_DATABASE_URL` to that role in `.env`.
+Use a dedicated local PostgreSQL 16 database with the current migrations in `public`.
+As the table owner with role creation rights, run the following once. Use a libpq URL
+(`postgresql://`, without `+psycopg`) from the shell. psql does not read the project's
+`.env`. The login is cluster-wide. For a new database in the same cluster, review the
+existing role and apply only the grants there.
 
 ```sh
-psql "$DATABASE_URL" -f scripts/reader_role.sql
-uv sync --extra app
-cd frontend && npm ci && npm run build && cd ..
-uv run club-metrics app
+psql -X -v ON_ERROR_STOP=1 -1 -f scripts/reader_role.sql -d "$DATABASE_URL"
+psql -X -d "$DATABASE_URL" -c '\password clubmetrics_reader'
 ```
 
-Open `http://127.0.0.1:8000`. For client work run `npm run dev` as well and use the address it prints.
+Set `APP_DATABASE_URL` to that role in `.env`. Use the same club, platform, edition and
+poll interval as the collector. For a private trial, build and run from the repository root.
+
+```sh
+uv sync --extra app
+cd frontend && npm ci && npm run build && cd ..
+uv run --extra app club-metrics app
+```
+
+Open `http://127.0.0.1:8000`. For synthetic development only, run `npm run dev` from
+`frontend/` as well and use the address it prints. Use the built client for a private trial.
 
 | Setting | Meaning |
 |---|---|
-| `APP_DATABASE_URL` | Required. A role that can change anything is refused. |
-| `APP_HOLD_AFTER` | Matches played later hide player statistics. By default this is when the [catalogue](data-inventory.md) was declared, since later matches still test it. |
+| `APP_DATABASE_URL` | Required. Use the dedicated role in [reader_role.sql](../scripts/reader_role.sql). |
+| `APP_HOLD_AFTER` | Hide player statistics from this instant inclusive. Can start earlier than the [catalogue](data-inventory.md) declaration, never later. |
 | `APP_HIDDEN_PLAYERS` | EA player IDs, separated by commas, that appear nowhere |
 
 ## Design
@@ -58,14 +69,24 @@ less. Page the overview's evidence count by period if real archives make it slow
 
 ## Protecting people and the pilot
 
-- **Hold.** Evidence tests need the in-game screens read before anyone sees EA's values. For later
-  matches the server sends only the name until a screen for that player in that match is stored.
-  Counts leave held rows out. `validate` and direct database access are not covered.
+- **Hold.** At and after the cutoff the server sends only the player ID and name for a held
+  appearance. A roster-matched screen with at least one catalogued count releases the whole
+  row. Finish all planned blind transcription before importing any part of that player's
+  screen. A withdrawal restores the hold. The app cannot prove blindness or completeness.
+  Team scores, stored appearance dates and held counts remain visible. A time-based headcount
+  is hidden if anyone is held or withdrawn. Missing time stays unknown. `validate` and direct
+  database access are outside this protection.
 - **Local only.** The address is fixed. The `Host` header is checked, no other origin gets access and
   no route writes.
-- **Two read-only layers.** The database role and each connection.
+- **Two read-only layers.** Startup checks the login, membership, grants and ownership in the
+  default schema. Connections default to read-only. New tables need explicit review. A database
+  login can still read private raw fields in allowed tables, including other clubs in them.
+  Keep credentials private and separate. Recheck after migrations, restores or role changes.
 - **Nothing leaves the computer.** The page may load only its own files. Requests are not logged.
-- **Withdrawal** hides a person everywhere and leaves only the number of people not shown.
+- **Withdrawal** hides the configured player IDs in the app. Restart after edits and check each
+  ID. Original rows, backups, browser history and other people's recollection remain.
+  Loopback has no login. Other accounts and programs on this computer may reach the server.
+  Use a trusted single-user computer and stop the app when finished.
 
 ## Next slices
 
@@ -76,10 +97,11 @@ less. Page the overview's evidence count by period if real archives make it slow
 | 3. Player totals | Sums with the share of appearances they rest on | Decision 3 |
 | 4. Hosting | Login, roles per person, security review, one region with the database | [Operations](operations.md), consent, separate approval |
 
-For slice 4, FastAPI runs on [Vercel](https://vercel.com/docs/frameworks/backend/fastapi) beside the
-collector, and its [deployment protection](https://vercel.com/docs/deployment-protection) can cover
-all addresses. That admits only people with access to our Vercel account, so sharing with the squad
-needs a login of our own. The fixed local address must then change, which is why it needs a review.
+For slice 4, [Vercel](https://vercel.com/docs/frameworks/backend/fastapi) is an option only.
+Standard [deployment protection](https://vercel.com/docs/deployment-protection) excludes
+production domains. Require authentication and authorization for every client and API URL,
+including previews and aliases, then test denial from outside. Separate the reader and
+collector secrets. Check quotas, private logs, retention and withdrawal before hosting.
 
 Award pages could later use the same server, after
 [release](judging-methodology.md#prerequisites-for-scoring).

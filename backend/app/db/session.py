@@ -11,7 +11,9 @@ log = logging.getLogger(__name__)
 
 
 def make_engine(database_url: str, *, read_only: bool = False) -> Engine:
-    options = "-c timezone=utc" + (" -c default_transaction_read_only=on" if read_only else "")
+    options = "-c timezone=utc" + (
+        " -c default_transaction_read_only=on -c search_path=public" if read_only else ""
+    )
     return create_engine(
         database_url,
         hide_parameters=True,

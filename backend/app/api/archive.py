@@ -9,7 +9,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.api import schemas as s
-from app.config import Settings
+from app.config import AppSettings
 from app.db.models import (
     Club,
     ClubMatch,
@@ -23,10 +23,10 @@ from app.db.models import (
 from app.ea.parsing import player_statistics
 from app.ingestion.status import collection_status
 from app.judging.classification import compare_classifications
-from app.judging.observations import usable_observation
 from app.judging.participation import assess, human_players, match_clock, measure
 from app.judging.policy import MatchKey
 from app.judging.statistics import CATALOGUE, DECLARED, FINGERPRINT, VERIFIED
+from app.judging.validation import resolve_screens
 
 # Other statistics have unproven meanings and appear only in the catalogue.
 SHOWN = {c.name for c in CATALOGUE if c.status in (VERIFIED, "named_only")}
@@ -38,17 +38,18 @@ class NotFoundError(LookupError):
 
 
 class Archive:
-    def __init__(self, engine: Engine, settings: Settings) -> None:
+    def __init__(self, engine: Engine, settings: AppSettings) -> None:
         self._engine = engine.execution_options(isolation_level="REPEATABLE READ")
         self._settings = settings
-        self._hold_after = settings.app_hold_after or DECLARED
+        self._hold_after = min(DECLARED, settings.app_hold_after or DECLARED)
         self._hidden = {p.strip() for p in settings.app_hidden_players.split(",") if p.strip()}
 
     # --- Pages ---------------------------------------------------------------------------
 
     def overview(self, now: datetime) -> s.Overview:
-        report = collection_status(self._engine, self._settings, now)
-        with Session(self._engine) as session:
+        # All panels must see the same ingest, even during a correction.
+        with self._engine.begin() as connection, Session(connection) as session:
+            report = collection_status(connection, self._settings, now)
             club = self._club(session)
             views = self._views(session, club)
             season = session.scalars(
@@ -68,7 +69,7 @@ class Archive:
                     last_sync=report["last_successful_sync"],
                     first_sync=report["first_successful_sync"],
                     up_to_date=report["healthy"],
-                    scheduled=self._settings.allows_unattended(now),
+                    unattended_authorized=self._settings.allows_unattended(now),
                     waiting_until=report["waiting_until"],
                     attention=report["attention"],
                     window_gaps=[
@@ -159,7 +160,11 @@ class Archive:
                 positions=dict(
                     sorted(Counter(a.position or "unknown" for a in visible if _played(a)).items())
                 ),
-                recorded_seconds=sum(a.recorded_seconds or 0 for a in visible),
+                recorded_seconds=sum(
+                    a.recorded_seconds for a in visible if a.recorded_seconds is not None
+                )
+                if any(a.recorded_seconds is not None for a in visible)
+                else None,
                 evidence=self._count(a for _, _, a in own),
                 offset=offset,
                 appearances=[
@@ -266,7 +271,10 @@ class Archive:
                 completion=conclusion(view, "completion"),
                 phase=conclusion(view, "phase"),
                 corrections=corrections.get(match.id, 0),
-                people=human_players(match.raw, club.ea_club_id),
+                # Otherwise subtraction can expose the one person with zero time.
+                people=human_players(match.raw, club.ea_club_id)
+                if all(a is not None and not a.held for a in shown[view.id])
+                else None,
                 evidence=self._count(shown[view.id]),
             )
             for view, match in views
@@ -276,8 +284,20 @@ class Archive:
         self, session: Session, club: Club, views, player: str | None = None
     ) -> dict[int, list[s.Appearance | None]]:
         """Our players per match. None stands for someone who withdrew."""
-        transcribed = self._transcribed(session, club)
         matches = {view.id: match for view, match in views}
+        current, rejected, _ = resolve_screens(
+            session, club.id, {m.ea_match_id: m for m in matches.values()}, club.ea_club_id
+        )
+        # A blank template, unrelated note or rejected correction cannot release a row.
+        known = {c.name for c in CATALOGUE}
+        transcribed = {
+            key
+            for key, (_, screen, _) in current.items()
+            if key not in rejected
+            and any(
+                name in known and value is not None for name, value in screen.statistics.items()
+            )
+        }
         query = (
             select(PlayerMatchStats, Player)
             .join(Player, Player.id == PlayerMatchStats.player_id)
@@ -293,7 +313,7 @@ class Archive:
                 found[stats.club_match_id].append(None)
                 continue
             held = (
-                match.played_at > self._hold_after
+                match.played_at >= self._hold_after
                 and (match.ea_match_id, person.ea_player_id) not in transcribed
             )
             appearance = s.Appearance(
@@ -307,25 +327,6 @@ class Archive:
                 else:
                     appearance.evidence = "removed_by_correction"
             found[stats.club_match_id].append(appearance)
-        return found
-
-    def _transcribed(self, session: Session, club: Club) -> set[tuple[str, str]]:
-        """Match and player of every screen read before EA's values were shown."""
-        found = set()
-        for raw in session.scalars(
-            select(ClubSnapshot.raw)
-            .where(
-                ClubSnapshot.club_id == club.id, ClubSnapshot.source_endpoint == "manual:in_game"
-            )
-            .order_by(ClubSnapshot.observed_at, ClubSnapshot.id)
-        ):
-            observation = usable_observation(raw)
-            for match_id, players in (observation.screens if observation else {}).items():
-                for player_id, screen in players.items():
-                    if screen is None:
-                        found.discard((match_id, player_id))
-                    elif screen.has_data():
-                        found.add((match_id, player_id))
         return found
 
     @staticmethod

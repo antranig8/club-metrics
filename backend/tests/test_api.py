@@ -11,7 +11,7 @@ from app import main as cli
 from app.api import server
 from app.api.schemas import Appearance, PlayerProfile
 from app.api.server import create_app, require_reader
-from app.config import AppSettings
+from app.config import AppSettings, Settings
 from app.db.session import make_engine
 from app.ingestion.collector import record_baseline
 from app.judging import classification
@@ -34,7 +34,13 @@ def browse(engine, settings, clock):
     """A client of the application, with settings that differ from the defaults."""
 
     def open_app(**changes):
-        app = create_app(engine, settings.model_copy(update=changes), clock=clock)
+        config = AppSettings(
+            _env_file=None,
+            APP_DATABASE_URL=settings.database_url,
+            ea_club_id=settings.ea_club_id,
+            **changes,
+        )
+        app = create_app(engine, config, clock=clock)
         return TestClient(app, base_url="http://127.0.0.1")
 
     return open_app
@@ -69,7 +75,7 @@ def test_overview_separates_what_is_stored_from_what_ea_counted(browse, archive)
     assert (friendly["category"], friendly["draws"], friendly["goals_for"]) == ("friendly", 1, 2)
     assert (league["matches"], league["wins"], league["unknown"]) == (2, 2, 0)
     assert overview["season"]["games"] == 40  # EA's own count, never merged with ours.
-    assert overview["coverage"]["up_to_date"] and not overview["coverage"]["scheduled"]
+    assert overview["coverage"]["up_to_date"] and not overview["coverage"]["unattended_authorized"]
     assert sum(overview["evidence"]["states"].values()) == 6
 
 
@@ -174,7 +180,7 @@ def test_held_values_never_leave_the_server(browse, archive, engine, settings, c
     ):
         assert counts["states"] == {} and counts["held"] > 0
     profile = get(client, "/api/players/502")
-    assert (profile["positions"], profile["recorded_seconds"]) == ({}, 0)
+    assert (profile["positions"], profile["recorded_seconds"]) == ({}, None)
 
     # A stored transcription releases that person's row in that match and nothing else.
     screen = {"screens": {"9000002": {"501": {"statistics": {"goals": 2}}, "502": {}}}}
@@ -233,7 +239,9 @@ def test_only_this_computer_is_served(browse, archive):
     for host in ("evil.example", "192.168.1.5", "127.0.0.1.evil.example"):
         assert client.get("/api/overview", headers={"Host": host}).status_code == 400
     response = client.get("/api/overview", headers={"Origin": "https://evil.example"})
+    assert response.status_code == 403
     assert not any(name.startswith("access-control") for name in response.headers)
+    assert client.get("/api/overview", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     assert "default-src 'self'" in response.headers["content-security-policy"]
     assert response.headers["cache-control"] == "no-store"
 
@@ -258,7 +266,7 @@ def test_an_unknown_club_is_explained(browse):
     assert get(browse(), "/api/overview", 404)["detail"] == "the club has not been collected yet"
 
 
-def test_the_reader_role_can_read_everything_and_change_nothing(databases, monkeypatch, capsys):
+def test_the_reader_role_has_only_the_required_tables(databases, monkeypatch, capsys):
     owner = databases()
     config = Config(ROOT / "alembic.ini")
     config.attributes["engine"] = owner
@@ -273,9 +281,15 @@ def test_the_reader_role_can_read_everything_and_change_nothing(databases, monke
             connection.exec_driver_sql(f"alter role {role} password 'synthetic'")
             connection.exec_driver_sql("create table added_later (id int)")
         require_reader(reader)
+        config = AppSettings(_env_file=None, APP_DATABASE_URL=url, ea_club_id=CLUB_ID)
+        client = TestClient(create_app(reader, config), base_url="http://127.0.0.1")
+        get(client, "/api/overview", 404)
         with reader.connect() as connection:
             assert connection.scalar(text("select count(*) from matches")) == 0
-            assert connection.scalar(text("select count(*) from added_later")) == 0
+            assert not connection.scalar(text("select has_table_privilege('added_later','SELECT')"))
+            assert not connection.scalar(
+                text("select has_table_privilege('opponent_snapshots','SELECT')")
+            )
         with pytest.raises(DBAPIError, match="permission denied"), reader.begin() as connection:
             connection.execute(text("delete from matches"))
 
@@ -301,3 +315,77 @@ def test_the_connection_itself_is_read_only(database_url):
     with pytest.raises(DBAPIError, match="read-only"), engine.begin() as connection:
         connection.execute(text("create table never (id int)"))
     engine.dispose()
+
+
+def test_hold_includes_declaration_and_hides_participation_counts(collector, ea, clock, browse):
+    clock.now = DECLARED + timedelta(minutes=30)
+    ea.responses[LEAGUE] = [match(1) | {"timestamp": int(DECLARED.timestamp())}]
+    collector.run()
+    for client in (browse(), browse(app_hold_after=DECLARED + timedelta(days=1))):
+        detail = get(client, "/api/matches/9000001")
+        assert all(a["held"] for a in detail["appearances"])
+        assert detail["match"]["people"] is None
+        assert get(client, "/api/matches")["matches"][0]["people"] is None
+
+
+def test_mismatched_screen_cannot_release_values(browse, archive, engine, settings, clock):
+    client = browse(app_hold_after=datetime(2020, 1, 1, tzinfo=UTC))
+    bad = {"player": "Wrong", "statistics": {"goals": 1}}
+    record_baseline(engine, settings, {"screens": {"9000002": {"501": bad}}}, clock.now)
+    assert all(a["held"] for a in get(client, "/api/matches/9000002")["appearances"])
+    assert all(a["appearance"]["held"] for a in get(client, "/api/players/501")["appearances"])
+
+
+def test_hidden_participation_is_not_revealed_by_difference(browse, archive):
+    client = browse(app_hidden_players="502")
+    assert get(client, "/api/matches/9000002")["match"]["people"] is None
+
+
+def test_reader_rejects_column_writes_and_missing_grants(databases):
+    owner = databases()
+    config = Config(ROOT / "alembic.ini")
+    config.attributes["engine"] = owner
+    command.upgrade(config, "head")
+    role = f"reader_{uuid4().hex[:8]}"
+    reader = make_engine(plain_url(owner.url.set(username=role, password="synthetic")))
+    try:
+        with owner.begin() as conn:
+            script = (ROOT / "scripts/reader_role.sql").read_text(encoding="utf-8")
+            conn.exec_driver_sql(script.replace("clubmetrics_reader", role))
+            conn.exec_driver_sql(f"alter role {role} password 'synthetic'")
+        require_reader(reader)
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"grant update (played_at) on matches to {role}")
+        with pytest.raises(PermissionError):
+            require_reader(reader)
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"revoke update (played_at) on matches from {role}")
+        require_reader(reader)
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"revoke select on matches from {role}")
+        with pytest.raises(PermissionError):
+            require_reader(reader)
+    finally:
+        reader.dispose()
+        with owner.begin() as conn:
+            conn.exec_driver_sql(f"drop owned by {role}")
+            conn.exec_driver_sql(f"drop role {role}")
+
+
+def test_hidden_players_need_separate_ids():
+    with pytest.raises(ValueError):
+        AppSettings(
+            _env_file=None,
+            APP_DATABASE_URL="postgresql://reader@h/d",
+            ea_club_id=CLUB_ID,
+            app_hidden_players="501 502",
+        )
+
+
+def test_reader_settings_are_separate_from_collection(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://owner@h/d")
+    monkeypatch.delenv("APP_DATABASE_URL", raising=False)
+    with pytest.raises(ValueError, match="APP_DATABASE_URL"):
+        AppSettings(_env_file=None, ea_club_id=CLUB_ID)
+    monkeypatch.setenv("APP_HIDDEN_PLAYERS", "501 502")
+    assert Settings(_env_file=None, ea_club_id=CLUB_ID).ea_club_id == CLUB_ID

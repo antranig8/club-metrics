@@ -138,12 +138,14 @@ with `docker compose exec db createdb -U clubmetrics clubmetrics_test`.
 
 ```sh
 export TEST_DATABASE_URL=postgresql://clubmetrics:clubmetrics@localhost:5432/clubmetrics_test
-uv run pytest
+uv sync --locked --all-extras
+uv run --extra app pytest
 uv run ruff check .
 uv run ruff format --check .
 ```
 
-`uv sync --all-extras` adds the application's tests. For its client, run `npm ci`, `npm test` and
+The full suite imports the optional app and tests its login with a role allowed to create roles.
+For the client, run `npm ci`, `npm test` and
 `npm run build` in `frontend/`. After changing the API, run `npm run types` and commit the result.
 
 Backup tests also need `pg_dump` and a user allowed to create databases. They remove only the

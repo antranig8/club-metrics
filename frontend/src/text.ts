@@ -11,7 +11,7 @@ export const STATISTICS: Record<string, string> = {
 };
 
 export const EVIDENCE: Record<string, [label: string, meaning: string]> = {
-  reconciled: ["Sources agree", "EA's two counts match, within a small tolerance for passes."],
+  reconciled: ["Within tolerance", "Comparable counts match or differ by up to two passes. Check each pair."],
   inflated: [
     "Surplus",
     "One of EA's counts is higher, passes included. The cause is unknown. It may include AI teammates.",
@@ -30,10 +30,10 @@ export const EVIDENCE: Record<string, [label: string, meaning: string]> = {
 };
 
 export const ATTENTION: Record<string, string> = {
-  no_recent_sync: "No complete sync recently. Matches played since then are not here yet.",
+  no_recent_sync: "No complete sync recently. Recent matches may be missing.",
   refused_by_ea: "EA refused a request. Collection is paused.",
-  new_window_gap: "A gap opened in the last week. Matches were probably lost.",
-  new_league_shortfall: "In the last week EA counted league matches that are not stored.",
+  new_window_gap: "A recent window had no overlap. Matches may be missing.",
+  new_league_shortfall: "EA’s counter suggests a recent league shortfall.",
   rejected_matches: "Some matches could not be read. They are kept and retried.",
   stale_snapshots: "Some of the season and member totals are out of date.",
 };
@@ -53,6 +53,7 @@ export const name = (value: string) => {
 
 const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const moment = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
   day: "numeric",
   month: "short",
   hour: "2-digit",
@@ -61,5 +62,5 @@ const moment = new Intl.DateTimeFormat(undefined, {
 
 export const date = (iso: string) => day.format(new Date(iso));
 export const time = (iso: string) => moment.format(new Date(iso));
-export const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
+export const minutes = (seconds: number) => seconds > 0 && seconds < 60 ? "<1 min" : `${Math.round(seconds / 60)} min`;
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

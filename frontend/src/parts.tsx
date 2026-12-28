@@ -52,7 +52,9 @@ export function Score({ of }: {
 }
 
 export function Conclusion({ of }: { of: Schema["Conclusion"] }) {
-  if (of.value === null) return <span className="quiet">Unknown</span>;
+  if (of.value === null) return (
+    <span className="quiet">{of.certainty === "ambiguous" ? "Ambiguous" : "Unknown"}</span>
+  );
   return (
     <>
       {name(of.value)}
@@ -122,7 +124,7 @@ export function Legend() {
         <b>12</b> both EA sources agree
       </span>
       <span>
-        <Statistic of={{ ...EXAMPLE, state: "disputed", named: 15, events: 10 }} /> they differ
+        <Statistic of={{ ...EXAMPLE, state: "disputed", named: 15, events: 10 }} /> counts differ or fail a consistency check
       </span>
       <span>
         <Statistic of={{ ...EXAMPLE, state: "one_source", named: 4, events: null }} /> only one source

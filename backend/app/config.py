@@ -65,12 +65,6 @@ class Settings(DatabaseSettings):
     # Requested after each successful unattended sync. The monitor alerts when it stops hearing.
     heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
 
-    # Matches played later show no player statistics until a screen for that player is stored.
-    # Unset holds everything that could still test the statistics catalogue.
-    app_hold_after: AwareDatetime | None = None
-    # EA player IDs, separated by commas, that the application never shows.
-    app_hidden_players: str = Field(default="", pattern=r"^[\w\s,-]*$")
-
     def allows_unattended(self, now: datetime) -> bool:
         return self.unattended_until is not None and now < self.unattended_until
 
@@ -79,3 +73,10 @@ class AppSettings(Settings):
     """The application reads through its own role, so it never needs the owner's address."""
 
     database_url: SecretStr = Field(validation_alias="APP_DATABASE_URL")
+    # May start the hold earlier than the catalogue declaration.
+    # Unset holds everything that could still test the statistics catalogue.
+    app_hold_after: AwareDatetime | None = None
+    # EA player IDs, separated by commas, that the application never shows.
+    app_hidden_players: str = Field(
+        default="", pattern=r"^\s*([\w-]{1,32}(\s*,\s*[\w-]{1,32})*)?\s*$"
+    )

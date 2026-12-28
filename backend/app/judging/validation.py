@@ -84,7 +84,7 @@ def validation_report(engine: Engine, club_id: int) -> dict[str, Any]:
     with Session(engine.execution_options(isolation_level="REPEATABLE READ")) as session:
         matches = _matches(session, club_id)
         own = session.scalar(select(Club.ea_club_id).where(Club.id == club_id))
-        screens, rejected, history = _screens(session, club_id, matches, own)
+        screens, rejected, history = resolve_screens(session, club_id, matches, own)
     # Combined checks must not treat a later mapping change as predeclared.
     cutoff = max(DECLARED, *(s.declared for s in CATALOGUE))
     cohorts = defaultdict(list, exploratory=[], fresh=[])
@@ -292,7 +292,7 @@ def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _screens(session: Session, club_id: int, matches: dict[str, Match], own: str):
+def resolve_screens(session: Session, club_id: int, matches: dict[str, Match], own: str):
     """Resolve corrections by our own roster only. Retain provenance for the current pairs."""
     current = {}
     rejected = {}

@@ -16,8 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import schemas
 from app.api.archive import Archive, NotFoundError, catalogue
-from app.config import AppSettings, Settings
-from app.db.models import Base
+from app.config import AppSettings
 from app.db.session import make_engine
 
 log = logging.getLogger(__name__)
@@ -40,7 +39,7 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 
 def create_app(
     engine: Engine,
-    settings: Settings,
+    settings: AppSettings,
     *,
     client: Path | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -51,7 +50,15 @@ def create_app(
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
-        response = await call_next(request)
+        origin = request.headers.get("origin")
+        site = request.headers.get("sec-fetch-site")
+        if (origin and origin != f"http://{request.headers.get('host')}") or site in (
+            "cross-site",
+            "same-site",
+        ):
+            response = JSONResponse({"detail": "local requests only"}, status_code=403)
+        else:
+            response = await call_next(request)
         response.headers.update(HEADERS)
         return response
 
@@ -100,21 +107,54 @@ def create_app(
     return app
 
 
+READ_TABLES = (
+    "clubs",
+    "players",
+    "club_memberships",
+    "matches",
+    "match_revisions",
+    "club_matches",
+    "player_match_stats",
+    "rejected_matches",
+    "club_snapshots",
+    "player_stat_snapshots",
+    "match_classifications",
+    "ingestion_runs",
+)
+
+
 def require_reader(engine: Engine) -> None:
-    """Refuse a role that could change anything, whatever this code intends to do."""
-    tables = [table.name for table in Base.metadata.sorted_tables]
+    """Check a dedicated login in the application's public schema before listening."""
     with engine.connect() as connection:
-        powerful = connection.scalar(
-            text(
-                "select rolsuper or exists (select from unnest(cast(:tables as text[])) as t "
-                "where has_table_privilege(t, 'INSERT, UPDATE, DELETE, TRUNCATE')) "
-                "from pg_roles where rolname = current_user"
-            ),
-            {"tables": tables},
+        unsafe = connection.scalar(
+            text("""
+                select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls
+                    or current_user <> session_user
+                    or current_schema() is distinct from 'public'
+                    or has_database_privilege(current_database(), 'CREATE')
+                    or has_schema_privilege('public', 'CREATE')
+                    or exists (select from pg_auth_members where member = r.oid)
+                    or exists (
+                        select from unnest(cast(:tables as text[])) t
+                        where not has_table_privilege(t, 'SELECT')
+                    )
+                    or exists (
+                        select from pg_class c where c.relnamespace = 'public'::regnamespace
+                        and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+                        and (c.relowner = r.oid
+                             or has_table_privilege(c.oid, 'DELETE, TRUNCATE, TRIGGER')
+                             or has_any_column_privilege(c.oid, 'INSERT, UPDATE, REFERENCES')
+                             or (c.relkind = 'S' and has_sequence_privilege(c.oid, 'USAGE, UPDATE'))
+                             or (c.relname <> all(cast(:tables as text[]))
+                                 and has_any_column_privilege(c.oid, 'SELECT')))
+                    )
+                from pg_roles r where rolname = current_user
+            """),
+            {"tables": list(READ_TABLES)},
         )
-    if powerful:
+    if unsafe is not False:
         raise PermissionError(
-            "APP_DATABASE_URL can change data; use the role from scripts/reader_role.sql"
+            "APP_DATABASE_URL needs a dedicated reader with the grants in scripts/reader_role.sql"
         )
 
 
@@ -126,6 +166,8 @@ def serve(settings: AppSettings, port: int) -> None:
         require_reader(engine)
         app = create_app(engine, settings, client=CLIENT)
         # Paths contain player IDs, so requests are not logged.
-        uvicorn.run(app, host=HOST, port=port, access_log=False, server_header=False)
+        uvicorn.run(
+            app, host=HOST, port=port, access_log=False, server_header=False, proxy_headers=False
+        )
     finally:
         engine.dispose()

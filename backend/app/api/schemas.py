@@ -60,7 +60,7 @@ class Coverage(_View):
     last_sync: datetime | None
     first_sync: datetime | None
     up_to_date: bool
-    scheduled: bool  # Whether unattended collection is currently authorized.
+    unattended_authorized: bool  # Whether unattended collection is currently authorized.
     waiting_until: datetime | None
     attention: list[str]
     window_gaps: list[Gap]
@@ -168,7 +168,7 @@ class PlayerProfile(_View):
 
     player: PlayerSummary
     positions: dict[str, int]
-    recorded_seconds: int
+    recorded_seconds: int | None
     evidence: EvidenceCounts
     offset: int
     appearances: list[PlayerAppearance]

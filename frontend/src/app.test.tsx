@@ -36,7 +36,7 @@ const match: Schema["MatchDetail"] = {
 const overview: Schema["Overview"] = {
   club: "Example FC", records: [], season: null, evidence: none,
   coverage: {
-    last_sync: null, first_sync: null, up_to_date: false, scheduled: false, waiting_until: null,
+    last_sync: null, first_sync: null, up_to_date: false, unattended_authorized: false, waiting_until: null,
     attention: ["no_recent_sync"], window_gaps: [], interruptions: [], rejected_matches: 0,
     league_shortfalls: [{ start: at, end: at, missing: 2 }],
   },
@@ -95,7 +95,7 @@ test("match history flags what is uncertain", async () => {
   answers["/api/matches"] = { total: 60, offset: 25, matches: [summary] };
   open("#/matches?offset=25");
   expect(await screen.findByText("corrected by EA, 1 disputed, 1 held back")).toBeTruthy();
-  expect(screen.getByText("Unknown")).toBeTruthy();
+  expect(screen.getByText("Ambiguous")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Older" }).getAttribute("href")).toBe("#/matches?offset=50");
   expect(screen.getByRole("link", { name: "Newer" }).getAttribute("href")).toBe("#/matches?offset=0");
 });
@@ -105,7 +105,7 @@ test("an empty archive is explained and losses are stated", async () => {
   open("");
   expect(await screen.findByText("No matches are stored yet.")).toBeTruthy();
   expect(screen.getByText(/No complete sync recently/)).toBeTruthy();
-  expect(screen.getByText("2 league matches counted by EA and not stored")).toBeTruthy();
+  expect(screen.getByText("2 league matches possibly missing based on EA’s counter")).toBeTruthy();
 });
 
 test("a failure says what happened and can be retried", async () => {
@@ -120,4 +120,15 @@ test("a failure says what happened and can be retried", async () => {
 test("an unknown match gives the server's reason", async () => {
   open("#/matches/404");
   expect(await screen.findByText("The server answered: no such match.")).toBeTruthy();
+});
+
+
+test("a held profile makes no claim of zero time", async () => {
+  answers["/api/players/2"] = {
+    player: { id: "2", name: "Bo", appearances: 1, first: at, last: at, current_member: null },
+    positions: {}, recorded_seconds: null, appearances: [], offset: 0, evidence: { ...none, held: 1 },
+  } satisfies Schema["PlayerProfile"];
+  open("#/players/2");
+  expect(await screen.findByText(/No playing time available/)).toBeTruthy();
+  expect(screen.getByText(/EA's opinion/)).toBeTruthy();
 });

@@ -30,7 +30,9 @@ export function Overview() {
               {coverage.last_sync
                 ? `Last complete sync ${time(coverage.last_sync)}.`
                 : "Never synced completely."}{" "}
-              {!coverage.scheduled && "Collection is started by hand."}
+              {coverage.unattended_authorized
+                ? "Unattended collection is authorized locally. Schedule status is unknown."
+                : "Unattended collection is disabled in this configuration."}
             </p>
             {coverage.attention.length > 0 && (
               <ul className="notice" aria-label="Needs attention">
@@ -44,7 +46,7 @@ export function Overview() {
             {records.length ? (
               <Table
                 caption="Stored matches only"
-                head={["Category", "Matches", "Won", "Drawn", "Lost", "Goals", "Period"]}
+                head={["EA endpoint", "Matches", "Won", "Drawn", "Lost", "Unknown", "Goals", "Period"]}
               >
                 {records.map((r) => (
                   <tr key={r.category}>
@@ -55,9 +57,10 @@ export function Overview() {
                     <td className="number">{r.wins}</td>
                     <td className="number">{r.draws}</td>
                     <td className="number">{r.losses}</td>
+                    <td className="number">{r.unknown}</td>
                     <td className="number">
-                      <Score of={r} />
-                      {r.matches_with_score < r.matches && ` in ${r.matches_with_score}`}
+                      {r.matches_with_score ? <Score of={r} /> : "Unknown"}
+                      {r.matches_with_score > 0 && r.matches_with_score < r.matches && ` in ${r.matches_with_score}`}
                     </td>
                     <td>
                       {date(r.first)} to {date(r.last)}
@@ -72,7 +75,7 @@ export function Overview() {
             <h2>What is missing</h2>
             {season && (
               <p>
-                EA counts {count(season.games, "league match", "league matches")} this season, as of{" "}
+                EA’s last season reading counted {count(season.games, "league match", "league matches")} as of{" "}
                 {time(season.last_confirmed)}. The archive holds {league?.matches ?? 0} league
                 matches, which may span more than one season.
               </p>
@@ -92,11 +95,11 @@ function Missing({ of }: { of: Schema["Coverage"] }) {
   const rows = [
     ...of.league_shortfalls.map((s) => ({
       ...s,
-      what: `${count(s.missing, "league match", "league matches")} counted by EA and not stored`,
+      what: `${count(s.missing, "league match", "league matches")} possibly missing based on EA’s counter`,
     })),
     ...of.window_gaps.map((g) => ({
       ...g,
-      what: `Unknown number of ${g.category} matches. EA's list had already moved on.`,
+      what: `Possible gap in ${g.category} matches. The windows did not overlap.`,
     })),
   ].sort((a, b) => b.end.localeCompare(a.end));
   return (
@@ -117,7 +120,7 @@ function Missing({ of }: { of: Schema["Coverage"] }) {
           <summary>
             {count(of.interruptions.length, "long pause")} between syncs in the last 30 days
           </summary>
-          <p>A pause alone loses nothing. Losses found afterwards are listed above.</p>
+          <p>A pause can hide matches even when no gap was detected.</p>
           <ul>
             {of.interruptions.toReversed().map((i) => (
               <li key={i.start}>
@@ -139,7 +142,7 @@ function Missing({ of }: { of: Schema["Coverage"] }) {
 export function Matches({ query }: { query: URLSearchParams }) {
   const offset = Number(query.get("offset")) || 0;
   const category = query.get("category") ?? "";
-  const filter = category && `&category=${category}`;
+  const filter = category && `&category=${encodeURIComponent(category)}`;
   const page = useApi<Schema["MatchPage"]>(`/api/matches?offset=${offset}&limit=${SIZE}${filter}`);
   return (
     <>
@@ -168,7 +171,7 @@ export function Matches({ query }: { query: URLSearchParams }) {
                 {matches.map((m) => (
                   <tr key={m.id}>
                     <td>
-                      <a href={`#/matches/${m.id}`}>{time(m.played_at)}</a>
+                      <a href={`#/matches/${encodeURIComponent(m.id)}`}>{time(m.played_at)}</a>
                     </td>
                     <td>{m.opponent ?? "Unknown"}</td>
                     <td className="number">
@@ -205,6 +208,7 @@ function notes(m: Schema["MatchSummary"]) {
   const uncertain = inflated + conflicting + withheld;
   return [
     m.completion.value && m.completion.value !== "completed" && name(m.completion.value),
+    m.result_from_score && "result from score",
     m.corrections > 0 && "corrected by EA",
     uncertain > 0 && `${uncertain} disputed`,
     m.evidence.held > 0 && `${m.evidence.held} held back`,
@@ -217,13 +221,13 @@ function AppearanceCells({ of }: { of: Schema["Appearance"] }) {
   return (
     <>
       <td>{of.position ? name(of.position) : ""}</td>
-      <td className="number">{of.recorded_seconds ? minutes(of.recorded_seconds) : ""}</td>
+      <td className="number">{of.recorded_seconds != null ? minutes(of.recorded_seconds) : ""}</td>
       <StatisticCells of={of} />
       <td>
         <Evidence state={of.held ? "held" : (of.evidence ?? "unknown")} />
       </td>
       <td className="number quiet">
-        {of.ea_rating?.toFixed(1)}
+        {of.ea_rating?.toFixed(2)}
         {of.ea_man_of_the_match && " MOTM"}
       </td>
     </>
@@ -269,7 +273,7 @@ export function Match({ id }: { id: string }) {
             {appearances.map((a) => (
               <tr key={a.player_id}>
                 <th scope="row">
-                  <a href={`#/players/${a.player_id}`}>{a.player}</a>
+                  <a href={`#/players/${encodeURIComponent(a.player_id)}`}>{a.player}</a>
                 </th>
                 <AppearanceCells of={a} />
               </tr>
@@ -292,6 +296,7 @@ export function Players() {
   return (
     <>
       <h1 tabIndex={-1}>Players</h1>
+      <p className="quiet">Membership is a name match only. Names can change or be shared.</p>
       <Load from={players}>
         {(found) =>
           found.length === 0 ? (
@@ -299,12 +304,12 @@ export function Players() {
           ) : (
             <Table
               caption="In alphabetical order"
-              head={["Player", "Stored appearances", "First", "Latest", "Member now"]}
+              head={["Player", "Stored appearances", "First", "Latest", "Name on last roster"]}
             >
               {found.map((p) => (
                 <tr key={p.id}>
                   <th scope="row">
-                    <a href={`#/players/${p.id}`}>{p.name}</a>
+                    <a href={`#/players/${encodeURIComponent(p.id)}`}>{p.name}</a>
                   </th>
                   <td className="number">{p.appearances}</td>
                   <td>{date(p.first)}</td>
@@ -331,9 +336,12 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
           <h1 tabIndex={-1}>{player.name}</h1>
           <p className="lead">
             {count(player.appearances, "stored appearance")}, {date(player.first)} to{" "}
-            {date(player.last)}. {Math.round(recorded_seconds / 3600)} hours of recorded match time.
+            {date(player.last)}.{" "}
+            {recorded_seconds == null
+              ? "No playing time available."
+              : `${minutes(recorded_seconds)} across visible rows with recorded time.`}
           </p>
-          <h2>Positions played</h2>
+          <h2>Positions in visible appearances with playing time</h2>
           {Object.keys(positions).length ? (
             <ul className="inline">
               {Object.entries(positions).map(([position, n]) => (
@@ -351,7 +359,7 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
             {appearances.map((a) => (
               <tr key={a.match_id}>
                 <th scope="row">
-                  <a href={`#/matches/${a.match_id}`}>{time(a.played_at)}</a>
+                  <a href={`#/matches/${encodeURIComponent(a.match_id)}`}>{time(a.played_at)}</a>
                 </th>
                 <td>{a.opponent ?? "Unknown"}</td>
                 <td className="number">
@@ -365,8 +373,9 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
             offset={offset}
             size={SIZE}
             total={player.appearances}
-            link={(to) => `#/players/${id}?offset=${to}`}
+            link={(to) => `#/players/${encodeURIComponent(id)}?offset=${to}`}
           />
+          <p className="quiet">The rating and MOTM are EA's opinion.</p>
           <h2>Evidence behind these numbers</h2>
           <EvidenceTable of={evidence} caption="This player's appearances" />
         </>
@@ -381,7 +390,7 @@ export function Statistics() {
     <>
       <h1 tabIndex={-1}>What the numbers mean</h1>
       <p className="lead">
-        EA explains none of its statistics. Match pages show only those whose meaning is established.
+        Match pages show counts we can cross-check and fields EA names directly. Individual credit remains unverified.
       </p>
       <Load from={catalogue}>
         {({ statistics }) => (
