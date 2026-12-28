@@ -203,8 +203,6 @@ export interface components {
             first_sync: string | null;
             /** Up To Date */
             up_to_date: boolean;
-            /** Unattended Authorized */
-            unattended_authorized: boolean;
             /** Waiting Until */
             waiting_until: string | null;
             /** Attention */
@@ -235,7 +233,8 @@ export interface components {
         };
         /**
          * EvidenceCounts
-         * @description How many of our appearances have which kind of evidence.
+         * @description How many of our appearances have which kind of evidence. `withdrawn` counts everyone who
+         *     may not be shown, which includes people who have not been told yet.
          */
         EvidenceCounts: {
             /** States */
@@ -473,7 +472,9 @@ export interface components {
             /** Name */
             name: string | null;
             /** Role */
-            role: ("owner" | "member") | null;
+            role: ("owner" | "member" | "visitor") | null;
+            /** Individuals */
+            individuals: boolean;
             /** Synthetic */
             synthetic: boolean;
         };
@@ -496,6 +497,16 @@ export interface components {
         SignIn: {
             /** Key */
             key: string;
+        };
+        /**
+         * Squad
+         * @description EA's member list without those who may not be shown. Its order says nothing about merit.
+         */
+        Squad: {
+            /** Members */
+            members: components["schemas"]["SquadMember"][];
+            /** Some Placed Last */
+            some_placed_last: boolean;
         };
         /** SquadMember */
         SquadMember: {
@@ -693,7 +704,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SquadMember"][];
+                    "application/json": components["schemas"]["Squad"];
                 };
             };
         };

@@ -27,8 +27,16 @@ project of its own, and the application's project never holds a login that can w
 | Database login | Can | Lives in |
 |---|---|---|
 | Owner | Migrate, create logins | A private file of whoever migrates. Never at Vercel. |
-| [`clubmetrics_collector`](../scripts/collector_role.sql) | Read, add and correct records. Not delete, not change tables. | The collector's project |
+| [`clubmetrics_collector`](../scripts/collector_role.sql) | Read and add records, and correct the columns the script names. Not delete, not change tables, not touch replaced payloads, conclusions or in-game observations. | The collector's project |
 | [`clubmetrics_reader`](../scripts/reader_role.sql) | Read the twelve reviewed tables | The application's project |
+| [`clubmetrics_backup`](../scripts/backup_role.sql) | Read every table and sequence | Wherever [copies](operations.md#encrypted-copies-outside-the-host) are made. Never at Vercel. |
+
+The collector and the application each check their own login's grants before using it and refuse one
+that can do more or less. Observations made in the game share a table with EA's answers, so a trigger
+reserves them for the owner: run `baseline` with the owner's login.
+
+A migration can add grants. Deploy a collector only after migrating and running its role script again,
+in that order, with the schedule paused.
 
 ## Who can open it
 
@@ -39,6 +47,20 @@ synthetic site and both databases stay closed. Visitors see gamertags, EA player
 which match and when. Holds, withdrawals and the field list apply to them too. Search engines are asked
 to stay away. To close it again, set protection to All Deployments and `APP_LOGIN=vercel`, then deploy.
 
+### When someone withdraws
+
+1. If it is urgent, close the site first: set protection to All Deployments. That takes effect at once.
+2. Add them to `APP_HIDDEN_PLAYERS` as [described](private-app.md#withdrawal-and-notice) and deploy.
+   A deployment also drops the kept answers, which name nobody.
+3. Signed out, in a private window, open their profile's old address on every address of the project.
+   It must answer 404. Look for every name they used in `/api/squad`, `/api/players` and the pages of
+   their matches.
+4. Open the site again. Never roll back to, or promote, a deployment from before the change, because
+   it has the old settings. Delete those deployments.
+5. Copy the new value to where the [recovery settings](operations.md#recovery-drill) are kept.
+
+Pages that people have open, saved or copied cannot be recalled.
+
 **Vercel Authentication on all deployments** covers every address, including production, previews
 and old deployments. [Free on every plan](https://vercel.com/changelog/protect-production-deployments-for-free-on-every-plan)
 since December 2026. On the free plan it admits the owner and
@@ -48,7 +70,7 @@ since December 2026. On the free plan it admits the owner and
 
 | `APP_LOGIN` | Meaning |
 |---|---|
-| `public` | **Used now by the private archive's application.** No login. Vercel keeps each answer for up to five minutes, so visitors rarely wake the database. |
+| `public` | **Used now by the private archive's application.** No login. Vercel keeps the overview, the match list and the statistics for up to five minutes. Pages that name people are never kept. |
 | `vercel` | No second login. Whoever passes Vercel sees everything. |
 | `key` (default) | One key per person, made by `club-metrics key NAME --role owner`. Use it before anyone else gets access. |
 
@@ -63,6 +85,7 @@ scripts and other sites cannot use.
 | Role | Sees |
 |---|---|
 | `owner` | Everything the application shows |
+| visitor | The same, on a `public` site only. A separate role, so that anything added for the owner alone stays closed to visitors. |
 | `member` | Overview, match list, statistics catalogue. No individual player, and no single match, because it lists them. |
 
 The member role is a cautious default, not a decision about the squad. The rule is in one place,
@@ -79,14 +102,16 @@ login can do more than read. The local command `club-metrics app` is unchanged a
 | Variable | Project | Value |
 |---|---|---|
 | `APP_DATABASE_URL` | Application | The reader's direct address with `sslmode=require&channel_binding=require` |
-| `APP_LOGIN` | Application | `vercel` or `key`, as [above](#who-can-open-it) |
+| `APP_LOGIN` | Application | `public`, `vercel` or `key`, as [above](#who-can-open-it) |
 | `APP_PEOPLE` | Application, with `key` | `name:role:digest` for each person, separated by spaces |
 | `APP_SESSION_SECRET` | Application, with `key` | At least 32 random characters. Changing it signs everyone out. |
 | `EA_CLUB_ID`, `EA_GAME_EDITION`, `POLL_INTERVAL_SECONDS` | Both | The same in both |
 | `APP_PRIVATE_APPROVED` | Private application only | The date hosting was approved. Without it only synthetic data is served. |
-| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_SHOW_EA_RATING`, `APP_SQUAD_LAST` | Application | As in [the application's settings](private-app.md#run-it) |
+| `APP_HOLD_AFTER`, `APP_HIDDEN_PLAYERS`, `APP_INFORMED_AT`, `APP_SHOW_EA_RATING`, `APP_SQUAD_LAST` | Application | As in [the application's settings](private-app.md#run-it). A public site refuses to start on real data unless `APP_HIDDEN_PLAYERS`, or the word `none`, and `APP_INFORMED_AT` are set. |
 | `DATABASE_URL` | Collector | The collector's direct address |
-| `UNATTENDED_UNTIL` | Collector | The approved end of [the trial](#the-trial). Unset means no collection. |
+| `UNATTENDED_UNTIL`, `UNATTENDED_CLUB` | Collector | The approved end of [the trial](#the-trial), and the approved club as `edition/platform/ID`. Without both there is no collection. |
+| `EA_CLUB_NAME` | Collector | The club's name at EA. A run stops at any other name before it reads or stores a match. |
+| `HEARTBEAT_URL`, `JOB_HEARTBEAT_URL` | Collector | The two [monitor addresses](operations.md#an-outside-monitor) |
 
 Store each as a Secret for the Production environment only. Previews then have no settings and refuse
 to start.
@@ -97,7 +122,7 @@ Install the CLI, run `vercel login`, and create both projects on the free Hobby 
 deployment, open each project's **Deployment Protection** and set Vercel Authentication to **All Deployments**.
 Set the collector project's root directory to `deploy/collector` and allow files outside it.
 
-1. As the owner, migrate, run both role scripts, and set their passwords
+1. As the owner, migrate, run the role scripts, and set their passwords
    [as described for Neon](private-app.md#run-it).
 2. For synthetic data only, fill the database with the collector's login:
    `uv run python scripts/synthetic_archive.py`.
@@ -124,12 +149,16 @@ same-origin rule would each need an exception.
 ## The scheduler
 
 [`deploy/collector`](../deploy/collector/vercel.json) runs the existing image every hour. It calls
-`club-metrics collect --unattended`, then `club-metrics classify` if that succeeded, because a match
-has no category until it is classified. It has no public address and needs no adapter.
+`club-metrics collect --unattended --classify`, because a match has no category until it is
+classified. It has no public address and needs no adapter.
 
-**Deploying to production activates a new schedule.** Without `UNATTENDED_UNTIL` each run exits 3 and
-never contacts EA. Also disable it: `vercel schedules disable collect`. That choice survives later
-deployments. Renaming the schedule or rolling back past it creates a new, active one.
+Set its [settings](#settings) before deploying.
+
+**Deploying to production activates a schedule it has not seen before**, in the synthetic collector's
+project too. Without `UNATTENDED_UNTIL` each run exits 3 and never contacts EA. Disable every schedule
+that should not run, by name: `vercel schedules disable collect`. That choice survives later
+deployments. Renaming the schedule or rolling back past it creates a new, active one, so check
+`vercel schedules list` after each deployment.
 
 ### The trial
 
@@ -148,10 +177,20 @@ Extending it needs a new decision. Review lateness, overlap and compute use firs
 Vercel does not retry a failed run, can deliver one twice, and on the free plan starts it up to 15 minutes
 late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cover each case.
 
+## Addresses
+
+Give people one address only, the project's production domain. The application answers to that name and to
+the deployment's own, and refuses any other with 400, so nobody can point a different name at it.
+
+Vercel also gives a project further production names, which `vercel inspect` lists. There the page's
+frame loads while its data is refused. Remove such a name in the project's **Domains**, or redirect
+it to the main one. Do not add it to the accepted names.
+
 ## Checks after each deployment
 
 | Check | Expected |
 |---|---|
+| The names that `vercel inspect` lists | One address in use. Every other is removed, redirects or refuses. |
 | Open `/`, `/api/overview` and `/api/session` on every address, signed out of Vercel | Redirect to Vercel's login, except the public production address |
 | Signed in to Vercel, `APP_LOGIN=vercel` | The overview at once. `/api/session` answers `"login":false`. |
 | Signed in to Vercel, `APP_LOGIN=key`, without a key | Sign-in page. `/api/overview` answers 401. |
@@ -163,7 +202,7 @@ late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cov
 
 ## Before private data
 
-Done on 2026-12-27 for the owner's own use:
+Done on 2026-12-27, before the site was public:
 
 - The test branch in Neon has its own owner password. Branches copy their parent's.
 - The local archive was copied in one transaction, with every table compared before the commit.

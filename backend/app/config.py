@@ -1,5 +1,6 @@
 """Runtime configuration, read from environment variables or a local .env file."""
 
+import re
 from datetime import date, datetime
 from typing import Literal, Self
 
@@ -14,6 +15,15 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 from sqlalchemy.exc import ArgumentError
+
+
+class BackupSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    # The public half of the key from `backup-key`. With it, `backup` writes encrypted copies only.
+    backup_recipient: str = ""
+    # Requested after each successful `backup-check`. The monitor alerts when it stops hearing.
+    backup_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
 
 
 class DatabaseSettings(BaseSettings):
@@ -68,13 +78,26 @@ class Settings(DatabaseSettings):
     # Collection without a person starting it is refused unless this lies in the future. It
     # records the owner's approval, ends a trial and stops before EA moves to a new edition.
     unattended_until: AwareDatetime | None = None
+    # The club that approval covers, as edition/platform/ID. Anything else is refused before the
+    # first request, so a changed EA_CLUB_ID cannot carry the approval to another club.
+    unattended_club: str = ""
     # No request starts after this. Hosts stop a run without warning, commonly after 300 seconds.
     cycle_budget_seconds: int = Field(default=240, ge=60, le=900)
     # Requested after each successful unattended sync. The monitor alerts when it stops hearing.
     heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
+    # Requested only when the whole scheduled job succeeded, classification included.
+    job_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
+
+    @property
+    def club_key(self) -> str:
+        return f"{self.ea_game_edition}/{self.ea_platform}/{self.ea_club_id}"
 
     def allows_unattended(self, now: datetime) -> bool:
-        return self.unattended_until is not None and now < self.unattended_until
+        return (
+            self.unattended_until is not None
+            and now < self.unattended_until
+            and self.unattended_club == self.club_key
+        )
 
 
 SYNTHETIC = "synthetic"  # The edition of invented data, so real and invented records never mix.
@@ -89,13 +112,28 @@ class AppSettings(Settings):
     app_hold_after: AwareDatetime | None = None
     # EA's rating and man of the match. Invented players always show them.
     app_show_ea_rating: bool = False
-    # EA player IDs, separated by commas, that the application never shows. A member without a
-    # stored match has no ID, so their gamertag works too.
-    app_hidden_players: str = Field(
-        default="", pattern=r"^\s*([\w-]{1,32}(\s*,\s*[\w-]{1,32})*)?\s*$"
-    )
+    # People the application never shows, separated by commas: EA player IDs, or any gamertag
+    # they use or used. A name keeps working once their first match gives them an ID.
+    app_hidden_players: str = ""
+    # Everyone in the club until this moment has been told about the archive. Whoever appears
+    # later is not shown until it is moved forward. Unset shows everyone who did not withdraw.
+    app_informed_at: AwareDatetime | None = None
     # Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order.
     app_squad_last: str = ""
+
+    @field_validator("app_hidden_players")
+    @classmethod
+    def _separates_people(cls, value: str) -> str:
+        """A gamertag may contain spaces. Anything that looks like a list without commas would
+        hide nobody, so it is refused. The word none says that nobody withdrew."""
+        if value.strip().casefold() == "none":
+            return ""
+        for entry in value.split(","):
+            if re.search(r"[;|\n\r\t]", entry.strip()) or re.fullmatch(
+                r"\d+(\s+\d+)+", entry.strip()
+            ):
+                raise ValueError("separate people with commas")
+        return value
 
 
 class HostedSettings(AppSettings):
@@ -105,7 +143,7 @@ class HostedSettings(AppSettings):
 
     # "key" asks everyone for their own key. "vercel" relies on Vercel's login alone, so whoever
     # passes it sees everything. The application cannot tell whether that login is switched on.
-    # "public" says that everyone may see everything, so Vercel's servers may keep copies.
+    # "public" lets everyone read what the application shows, without a login.
     app_login: Literal["key", "vercel", "public"] = "key"
     # One name:role:digest per person, as `club-metrics key` prints them.
     app_people: SecretStr | None = None
@@ -132,6 +170,12 @@ class HostedSettings(AppSettings):
             raise ValueError("private data needs APP_PRIVATE_APPROVED, in production only")
         if self.app_login == "key" and not (self.app_people and self.app_session_secret):
             raise ValueError("signing in by key needs APP_PEOPLE and APP_SESSION_SECRET")
+        if self.app_login == "public" and self.ea_game_edition != SYNTHETIC:
+            # Both start empty after a recovery or in a new project. Nobody may reappear by that.
+            if "app_hidden_players" not in self.model_fields_set:
+                raise ValueError("a public site needs APP_HIDDEN_PLAYERS, or the word none")
+            if self.app_informed_at is None:
+                raise ValueError("a public site needs APP_INFORMED_AT")
         query = make_url(self.database_url.get_secret_value()).query
         # Encryption alone would accept any server. Either of these proves which one answers.
         if query.get("sslmode") != "verify-full" and not (
