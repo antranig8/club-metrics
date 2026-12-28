@@ -126,6 +126,11 @@ CLEAR = noisy("a", 1.5, 20, 1) + noisy("b", 0, 20, 2) + noisy("c", -0.2, 20, 3)
 # Boundaries.
 
 
+def test_the_report_describes_this_version():
+    report = Path(__file__).parents[2] / "docs" / "phase-3c.md"
+    assert f"Candidate `{method.METHOD_VERSION}`" in report.read_text(encoding="utf-8")
+
+
 def test_every_open_number_must_be_supplied_and_none_can_be_approved():
     for name in Rules.model_fields:
         assert Rules.model_fields[name].is_required()

@@ -112,7 +112,7 @@ as a proposal, or what is still missing.
 | 9. Add cover and achievement | Small, bounded, tied to what the player did, without repeating credit from steps 4–8 | Average quality of numbered actions, not the number of occasions. An action a statistic already counts earns nothing more. One shared limit with context. |
 | 10. Assess the evidence | Separate from merit, per field, role and session | A person's own independent playing time and the readable part of their role. Nothing is borrowed from teammates. |
 | 11. Stress the result | Plausible values for every gap, for the leader and all rivals together. Neither EA source is assumed correct. | A wholly lost match could have been anything up to the cap, and still counts in the role it was played in. Plausible ranges for single statistics need validation. |
-| 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | Highest merit first, then evidence, then the margin for errors in the record |
+| 12. Resolve | The [outcomes](#outcomes) below, all rivals at once, independent of names or order | Highest merit first, then evidence, then the margin for errors in the record and the role references |
 | 13. Record | Contributions, evidence, gaps, exclusions, context, alternatives, versions and fingerprints. The file saved before kickoff shows when stakes were recorded. | |
 
 **Alternatives are tests, not votes.** Freeze a short list of defensible rule variations first.
