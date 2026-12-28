@@ -23,6 +23,13 @@ python -m http.server 8791 --bind 127.0.0.1 --directory docs/awards-center/mocku
 `support.js` is a small preview runtime. Fonts load from Google Fonts, so the preview needs a
 connection for the right lettering.
 
+## Where the artwork comes from
+
+The shirts, rock, ball and ClubMetrics mark were drawn for this project. No photo, official logo or
+trophy image is used. The composition closely follows a published Ballon d'Or ranking graphic that
+the owner supplied as a reference. That graphic belongs to others and is not stored here. The award
+name does too, so review the name and the resemblance before showing any of this publicly as a product.
+
 ## What to call things
 
 - **Ballon d'Or monthly rankings**: the annual award's cumulative standings, updated each month.
