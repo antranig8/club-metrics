@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Monthly rankings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&family=Hanken+Grotesk:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+body{margin:0;background:#0a162b}
+a{color:#ecd6a6}a:hover{color:#fff3d6}
+.cm{container-type:inline-size;font-family:'Hanken Grotesk',system-ui,sans-serif;font-size:16px;line-height:1.45;color:#eef1f5;background:#0a162b;overflow:clip}
+.cm *{box-sizing:border-box;min-width:0}.cm button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+.cm :focus-visible{outline:2px solid #f0d9a8;outline-offset:3px}.pale :focus-visible{outline-color:#0d1b33}
+.se{font-family:'Bodoni Moda',Didot,'Times New Roman',serif;font-variation-settings:'opsz' 15}.gold{background:linear-gradient(100deg,#fff4d8 0%,#e3c288 38%,#b98d4c 72%,#f0d9a8 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.in{max-width:1280px;margin:0 auto;padding-left:32px;padding-right:32px}
+.sh{position:relative;aspect-ratio:1;container-type:inline-size;filter:drop-shadow(0 6px 10px rgba(3,10,24,.45))}.sh.dsp{display:block;text-align:center}.sh img{position:absolute;inset:0;width:100%;height:100%}.sh>span{position:absolute;left:0;right:0;text-align:center;color:#13274a;font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:700;line-height:1}.sh>.sn{top:22%;font-size:9.6cqw;text-transform:uppercase;letter-spacing:.02em}.sh>.sd{top:32%;font-size:39cqw}.sh>.sp{top:71%;font-size:9.5cqw;font-weight:600}
+.months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin:26px 0 34px}
+.top{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px}
+.vert{writing-mode:vertical-rl;transform:rotate(180deg);font-size:176px;line-height:.9;white-space:nowrap;letter-spacing:-.01em;margin-left:-14px}
+.plates{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 20px}.pl{position:relative;grid-column:1/-1}.pl .g{position:relative;display:grid;grid-template-rows:100%;align-items:center;height:100%}
+.cut{align-self:end;overflow:hidden;position:relative}.cut .sh{position:absolute;top:0;left:0;width:100%}.num{font-style:italic;line-height:1;white-space:nowrap}
+.who{display:block;min-height:44px}.who span{display:block}.ign{font-style:italic;line-height:1.2}.nm{text-transform:uppercase;font-weight:500;line-height:1.08}.po{font-size:15px;margin-top:3px}.tag{font-weight:700;font-size:16px;line-height:1.3}.mv{justify-self:end;display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:20px;padding-right:28px;white-space:nowrap}
+.lead{height:250px}.lead .g{grid-template-columns:300px 150px minmax(0,1fr) auto}.lead .cut{height:278px;margin-left:26px}.lead .num{font-size:250px;margin-left:-34px}.lead .nm{font-size:62px}.lead .ign{font-size:27px}.lead .mv{font-size:28px;padding-right:44px}
+.pair{height:176px;grid-column:auto}.pair .g{grid-template-columns:166px 74px minmax(0,1fr) auto}.pair .cut{height:194px;margin-left:12px}.pair .num{font-size:142px;margin-left:-38px}.pair .nm{font-size:22px}.pair .ign{font-size:17px}.pair .mv{padding-right:16px;font-size:18px;gap:6px}
+.row{height:106px}.row .g{grid-template-columns:160px 112px minmax(0,1fr) 270px 120px}.row .cut{height:122px;margin-left:24px}.row .num{font-size:92px;margin-left:-26px;padding:0 8px 6px 4px}.row .nm{font-size:28px}.row .ign{font-size:17px}.trail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));text-align:center}
+.hist{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;align-items:start}.plot{margin-right:136px}.end{width:124px}.leads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 20px}
+.ball{position:absolute;width:570px;left:-290px;top:-225px}.rock{position:absolute;width:520px;left:-150px;bottom:-30px;transform:scaleX(-1);-webkit-mask-image:linear-gradient(180deg,#000 66%,transparent 96%);mask-image:linear-gradient(180deg,#000 66%,transparent 96%)}
+@container (min-width:1281px){.ball{left:calc(50% - 930px)}.rock{left:calc(50% - 860px)}}
+@container (max-width:1080px){.top{grid-template-columns:120px minmax(0,1fr);gap:20px}.vert{font-size:112px}.ball{width:340px;left:-182px;top:-140px}.lock{padding-top:220px!important}.months{display:flex;overflow-x:auto;scrollbar-width:none}.months>*{flex:0 0 74px}.rock{width:330px}.lead .g{grid-template-columns:216px 84px minmax(0,1fr) auto}.lead{height:200px}.lead .cut{height:222px}.lead .num{font-size:190px}.lead .nm{font-size:37px}.lead .mv{padding-right:24px;font-size:22px}.pair{grid-column:1/-1;height:136px}.pair .g{grid-template-columns:160px 100px minmax(0,1fr) auto}.pair .cut{height:154px}.pair .nm{font-size:32px}.row .g{grid-template-columns:140px 104px minmax(0,1fr) auto}.trail{display:none}.hist{grid-template-columns:minmax(0,1fr)}.big{font-size:68px!important}.lock .tx{display:none}}
+@container (max-width:680px){.in{padding-left:12px;padding-right:12px}.top{grid-template-columns:50px minmax(0,1fr);gap:10px}.vert{font-size:66px;margin-left:-4px}.ball{width:250px;left:-128px;top:-118px}.rock{width:150px;left:-74px;bottom:0}.nav{display:none!important}.lock{padding-top:150px!important}.mn{font-size:17px!important}.ttl{padding-top:22px!important}.big{font-size:54px!important}.months{margin:18px 0 24px}.months>*{flex:0 0 70px}
+.plates{gap:20px}.lead{height:150px}.lead .g{grid-template-columns:104px 40px minmax(0,1fr) auto}.lead .cut{height:134px;margin-left:12px;align-self:end}.lead .num{font-size:120px;margin-left:-24px}.lead .nm{font-size:21px}.lead .ign{font-size:16px}.lead .mv{font-size:18px;padding-right:12px}
+.pair{height:104px}.pair .g,.row .g{grid-template-columns:94px 44px minmax(0,1fr) auto}.pair .cut,.row .cut{height:96px;margin-left:10px}.pair .num{font-size:86px;margin-left:-20px}.pair .nm,.row .nm{font-size:18px}.pair .ign,.row .ign{font-size:14px}.pair .mv,.row .mv{font-size:16px;padding-right:12px;gap:5px}.row{height:92px}.row .cut{height:88px}.row .num{font-size:62px;margin-left:-20px;padding:0 4px 4px 2px}.ten .num{font-size:44px;margin-left:-22px}.po{font-size:13px}.mv svg{width:13px;height:13px}
+.plot{margin-right:92px}.end{width:84px;font-size:13px!important}.leads{grid-template-columns:minmax(0,1fr)}.foot{flex-direction:column}}
+</style>
+</helmet>
+<div class="cm">
+
+<div ref="{{ top }}" style="position: relative; overflow: clip; background: {{ sky }}">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(rgba(160,185,215,.16), rgba(160,185,215,.16)) 82% 0 / 1px 100% no-repeat, linear-gradient(rgba(160,185,215,.16), rgba(160,185,215,.16)) 0 92px / 100% 1px no-repeat, linear-gradient(rgba(160,185,215,.16), rgba(160,185,215,.16)) 0 46% / 100% 1px no-repeat"></div>
+<sc-if value="{{ released }}" hint-placeholder-val="{{ true }}"><img class="rock" src="rock.webp" alt=""></sc-if>
+<img class="ball" src="goldball.webp" alt="">
+<div class="in top" style="position: relative">
+<div>
+<div class="lock" style="padding-top: 378px; display: flex; align-items: center; gap: 12px">
+<svg width="40" height="40" viewBox="0 0 34 34" role="img" aria-label="ClubMetrics" style="flex: none"><path d="M17 1 33 12.6 26.9 31.5H7.1L1 12.6Z" fill="#e6c78d"></path><path d="M9.6 25.5v-5.6h4.6v-7.4h5.6v4.4h4.6v8.6Z" fill="#0b1830"></path></svg>
+<span class="se tx" style="font-size: 24px; line-height: 1.05">Club<br>Metrics</span>
+</div>
+<sc-if value="{{ released }}" hint-placeholder-val="{{ true }}"><div class="se gold vert" aria-hidden="true" style="margin-top: 26px; padding: 10px 0">RANKING</div></sc-if>
+<div class="se mn" aria-label="Month {{ mNo }} of 12" style="margin-top: 14px; font-style: italic; font-size: 24px; color: #ecd6a6; white-space: nowrap">{{ mNo }} | 12</div>
+</div>
+<div>
+<header style="display: flex; justify-content: flex-end; align-items: center; gap: 30px; height: 92px">
+<nav class="nav" aria-label="Main" style="display: flex; gap: 28px; font-weight: 500; margin-right: auto"><a href="#rankings" aria-current="page" style="color: #f0d9a8; text-decoration: none; padding: 11px 0">Rankings</a><a href="#season" style="color: #c4cedc; text-decoration: none; padding: 11px 0">Season</a><a href="#leaders" style="color: #c4cedc; text-decoration: none; padding: 11px 0">Leaders</a></nav>
+<span style="font-size: 14px; color: #c4cedc">Concept, fictional data</span>
+</header>
+<main id="rankings">
+<div class="ttl" style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 24px; padding-top: 30px">
+<div><h1 class="se" style="margin: 0; font-size: 28px; line-height: 1.15; font-weight: 400">Ballon d’Or monthly rankings</h1>
+<div class="se gold big" aria-live="polite" style="font-size: 92px; line-height: 1.12; font-style: italic; margin-left: -6px; padding: 0 12px 0 6px; white-space: nowrap; width: fit-content">{{ monthName }} 2031</div>
+<p style="margin: 2px 0 0; color: #d5dce7">{{ stage }}</p></div>
+<div style="display: flex; gap: 10px; padding-bottom: 14px">
+<button type="button" aria-label="Previous month" disabled="{{ noPrev }}" onClick="{{ prev }}" style="width: 46px; height: 46px; border: 1px solid rgba(230,199,141,.55); display: grid; place-items: center; opacity: {{ prevO }}"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#f0d9a8" stroke-width="1.8" aria-hidden="true"><path d="M11.5 3 5.5 9l6 6"></path></svg></button>
+<button type="button" aria-label="Next month" disabled="{{ noNext }}" onClick="{{ next }}" style="width: 46px; height: 46px; border: 1px solid rgba(230,199,141,.55); display: grid; place-items: center; opacity: {{ nextO }}"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#f0d9a8" stroke-width="1.8" aria-hidden="true"><path d="m6.500 3 6 6-6 6"></path></svg></button>
+<sc-if value="{{ released }}" hint-placeholder-val="{{ true }}"><a href="ShareRanking.dc.html" style="display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; background: #ecd2a0; color: #0b1830; font-weight: 600; text-decoration: none"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#0b1830" stroke-width="1.7" aria-hidden="true"><path d="M9 11.500V2M5.500 5 9 1.800 12.500 5M3 9.500V16h12V9.500"></path></svg>Share graphic</a></sc-if>
+</div></div>
+<div ref="{{ strip }}" class="months" role="group" aria-label="Choose a month" style="border-top: 1px solid rgba(230,199,141,.35)">
+<sc-for list="{{ months }}" as="m" hint-placeholder-count="12"><button type="button" disabled="{{ m.off }}" aria-pressed="{{ m.on }}" onClick="{{ m.pick }}" style="height: 62px; padding: 9px 4px 0; border-top: 3px solid {{ m.bar }}; margin-top: -2px; color: {{ m.ink }}; cursor: {{ m.cur }}"><span style="display: block; font-weight: 600">{{ m.short }}</span><span style="display: block; font-size: 13px">{{ m.note }}</span></button></sc-for>
+</div>
+<sc-if value="{{ released }}" hint-placeholder-val="{{ true }}">
+<ol class="plates">
+<sc-for list="{{ first }}" as="p" hint-placeholder-count="1">
+<li class="pl lead">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: {{ p.edge }}; clip-path: polygon(0 50%, 70px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 70px 100%)"></div>
+<div aria-hidden="true" style="position: absolute; inset: 1.5px; background: {{ p.fill }}; clip-path: polygon(0 50%, 70px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 70px 100%)"></div>
+<div class="g">
+<div class="cut"><div class="sh" role="img" aria-label="Shirt: {{ p.name }}, number {{ p.no }}, {{ p.pos }}" style=""><img src="{{ p.kit }}" alt=""><span class="sn">{{ p.name }}</span><span class="sd">{{ p.no }}</span><span class="sp">{{ p.ab }}</span></div></div>
+<div class="se num" style="{{ p.num }}">{{ p.rank }}</div>
+<button type="button" class="who" aria-label="Follow {{ p.name }} through the season" onClick="{{ p.follow }}" style="color: {{ p.ink }}"><span class="tag" style="color: {{ p.soft }}">Leader</span><span class="se ign" style="color: {{ p.soft }}">{{ p.ign }}</span><span class="se nm">{{ p.name }}</span><span class="po" style="color: {{ p.soft }}">{{ p.pos }}</span></button>
+<span class="mv" role="img" aria-label="{{ p.mv.aria }}" style="color: {{ p.mv.ink }}"><svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="{{ p.mv.d }}" fill="currentColor"></path></svg>{{ p.mv.text }}</span>
+</div>
+</li>
+</sc-for>
+<sc-for list="{{ next2 }}" as="q" hint-placeholder-count="2">
+<li class="pl pair">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: {{ q.edge }}; clip-path: polygon(0 50%, 44px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 44px 100%)"></div>
+<div aria-hidden="true" style="position: absolute; inset: 1.5px; background: {{ q.fill }}; clip-path: polygon(0 50%, 44px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 44px 100%)"></div>
+<div class="g">
+<div class="cut"><div class="sh" role="img" aria-label="Shirt: {{ q.name }}, number {{ q.no }}, {{ q.pos }}" style=""><img src="{{ q.kit }}" alt=""><span class="sn">{{ q.name }}</span><span class="sd">{{ q.no }}</span><span class="sp">{{ q.ab }}</span></div></div>
+<div class="se num" style="{{ q.num }}">{{ q.rank }}</div>
+<button type="button" class="who" aria-label="Follow {{ q.name }} through the season" onClick="{{ q.follow }}" style="color: {{ q.ink }}"><span class="se ign" style="color: {{ q.soft }}">{{ q.ign }}</span><span class="se nm">{{ q.name }}</span><span class="po" style="color: {{ q.soft }}">{{ q.pos }}</span></button>
+<span class="mv" role="img" aria-label="{{ q.mv.aria }}" style="color: {{ q.mv.ink }}"><svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="{{ q.mv.d }}" fill="currentColor"></path></svg>{{ q.mv.text }}</span>
+</div>
+</li>
+</sc-for>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+<li class="pl row {{ r.ten }}">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: {{ r.edge }}; clip-path: polygon(0 50%, 34px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 34px 100%)"></div>
+<div aria-hidden="true" style="position: absolute; inset: 1.5px; background: {{ r.fill }}; clip-path: polygon(0 50%, 34px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 34px 100%)"></div>
+<div class="g">
+<div class="cut"><div class="sh" role="img" aria-label="Shirt: {{ r.name }}, number {{ r.no }}, {{ r.pos }}" style=""><img src="{{ r.kit }}" alt=""><span class="sn">{{ r.name }}</span><span class="sd">{{ r.no }}</span><span class="sp">{{ r.ab }}</span></div></div>
+<div class="se num" style="{{ r.num }}">{{ r.rank }}</div>
+<button type="button" class="who" aria-label="Follow {{ r.name }} through the season" onClick="{{ r.follow }}" style="color: {{ r.ink }}"><span class="se ign" style="color: {{ r.soft }}">{{ r.ign }}</span><span class="se nm">{{ r.name }}</span><span class="po" style="color: {{ r.soft }}">{{ r.pos }}</span></button>
+<div class="trail" role="img" aria-label="{{ r.trailAria }}"><sc-for list="{{ r.trail }}" as="t" hint-placeholder-count="6"><span style="color: {{ t.ink }}"><span style="display: block; font-size: 13px">{{ t.m }}</span><span class="se" style="display: block; font-size: 20px; line-height: 1.3">{{ t.v }}</span></span></sc-for></div>
+<span class="mv" role="img" aria-label="{{ r.mv.aria }}" style="color: {{ r.mv.ink }}"><svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="{{ r.mv.d }}" fill="currentColor"></path></svg>{{ r.mv.text }}</span>
+</div>
+</li>
+</sc-for>
+</ol>
+</sc-if>
+<sc-if value="{{ withheld }}" hint-placeholder-val="{{ false }}">
+<div style="position: relative; margin: 20px 0 0">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(90deg, #ecd2a0, rgba(160,185,215,.3)); clip-path: polygon(0 50%, 44px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 44px 100%)"></div>
+<div aria-hidden="true" style="position: absolute; inset: 1.5px; background: linear-gradient(90deg, #1e3c66, #11233f); clip-path: polygon(0 50%, 44px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 44px 100%)"></div>
+<div style="position: relative; padding: 56px 32px 56px 64px; max-width: 700px"><h2 class="se" style="margin: 0; font-size: 36px; line-height: 1.1; font-weight: 400">No update for {{ monthName }}</h2><p style="margin: 14px 0 0; font-size: 17px; color: #d5dce7">The standings after March could not be separated with confidence, so no update was released. The February standings remain the latest, and April measures movement from them.</p></div>
+</div>
+<div aria-hidden="true" style="height: 250px"></div>
+</sc-if>
+<sc-if value="{{ released }}" hint-placeholder-val="{{ true }}"><p style="margin: 26px 0 0; padding-bottom: 76px; color: #22324b; max-width: 640px">{{ basis }} {{ leavers }}</p></sc-if>
+</main>
+</div>
+</div>
+</div>
+
+<section class="pale" id="season" ref="{{ season }}" style="background: #f1f1ee; color: #0d1b33; padding: 20px 0 80px">
+<div class="in">
+<h2 class="se" style="margin: 0; font-size: 48px; line-height: 1.08; font-weight: 400">Standings through the year</h2>
+<p style="margin: 10px 0 28px; max-width: 560px; color: #35455e">The annual standings after each monthly update in 2031. Choose a player to follow their line, or a month to open its standings.</p>
+<div class="hist">
+<div>
+<div class="plot" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); text-align: center">
+<sc-for list="{{ cols }}" as="c" hint-placeholder-count="6">
+<button type="button" aria-label="Open {{ c.name }}" onClick="{{ c.pick }}" style="height: 44px; text-align: center; font-weight: {{ c.w }}; color: #0d1b33; border-bottom: 3px solid {{ c.bar }}">{{ c.short }}</button>
+</sc-for>
+</div>
+<div style="position: relative; height: 480px; margin-top: 10px">
+<div class="plot" style="position: relative; height: 480px">
+<div aria-hidden="true" style="position: absolute; top: 0; bottom: 0; left: {{ selL }}; width: 16.667%; background: rgba(201,160,90,.20)"></div>
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="12">
+<svg aria-hidden="true" viewBox="0 0 600 480" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%; z-index: {{ l.z }}"><path d="{{ l.d }}" fill="none" stroke="{{ l.c }}" stroke-width="{{ l.w }}" vector-effect="non-scaling-stroke"></path></svg>
+</sc-for>
+<div style="position: absolute; top: 0; bottom: 0; left: 33.333%; width: 16.667%; z-index: 4; display: grid; place-items: center; background: rgba(238,240,239,.86)"><span style="writing-mode: vertical-rl; transform: rotate(180deg); font-size: 14px; color: #35455e">No update released</span></div>
+<sc-for list="{{ nodes }}" as="n" hint-placeholder-count="50">
+<span class="se" aria-hidden="true" style="position: absolute; left: {{ n.x }}; top: {{ n.y }}; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 600; z-index: {{ n.z }}; background: {{ n.bg }}; color: {{ n.ink }}; border: 1px solid {{ n.bd }}">{{ n.v }}</span>
+</sc-for>
+</div>
+<sc-for list="{{ ends }}" as="e" hint-placeholder-count="10">
+<button type="button" aria-pressed="{{ e.on }}" aria-label="{{ e.aria }}" onClick="{{ e.pick }}" class="end" style="position: absolute; right: 0; top: {{ e.y }}; height: 44px; margin-top: -22px; font-weight: {{ e.w }}; color: {{ e.ink }}; white-space: nowrap; text-align: left; font-size: 15px">{{ e.name }}</button>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 16px; color: #35455e">Not placed in June:
+<sc-for list="{{ others }}" as="e" hint-placeholder-count="2">
+<button type="button" aria-pressed="{{ e.on }}" onClick="{{ e.pick }}" style="height: 44px; color: {{ e.ink }}; font-weight: {{ e.w }}; text-decoration: underline; text-underline-offset: 4px">{{ e.name }}</button>
+</sc-for>
+</div>
+</div>
+<aside aria-live="polite" style="position: relative; background: linear-gradient(170deg, #1f3c63, #0b1830 75%); color: #eef1f5; padding: 0 24px 26px; overflow: hidden">
+<div class="sh" role="img" aria-label="Shirt: {{ f.name }}, number {{ f.no }}, {{ f.pos }}" style="width: 230px; margin: 14px auto 0"><img src="{{ f.kit }}" alt=""><span class="sn">{{ f.name }}</span><span class="sd">{{ f.no }}</span><span class="sp">{{ f.ab }}</span></div>
+<div class="se" style="font-style: italic; font-size: 19px; color: #ecd6a6; margin-top: 8px">{{ f.ign }}</div>
+<h3 class="se" style="margin: 0; font-size: 32px; line-height: 1.1; font-weight: 500; text-transform: uppercase">{{ f.name }}</h3>
+<div style="color: #c4cedc; margin-top: 4px">{{ f.pos }}, number {{ f.no }}</div>
+<dl style="margin: 20px 0 0; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: baseline">
+<dt>Best placing</dt><dd class="se" style="margin: 0; font-size: 26px; line-height: 1; color: #f0d9a8">{{ f.best }}</dd>
+<dt>Months at rank 1</dt><dd class="se" style="margin: 0; font-size: 26px; line-height: 1; color: #f0d9a8">{{ f.ones }}</dd>
+<dt>Months in the top three</dt><dd class="se" style="margin: 0; font-size: 26px; line-height: 1; color: #f0d9a8">{{ f.threes }}</dd>
+<dt>Months in the top ten</dt><dd class="se" style="margin: 0; font-size: 26px; line-height: 1; color: #f0d9a8">{{ f.tens }}</dd>
+</dl>
+</aside>
+</div>
+
+<h2 class="se" id="leaders" style="margin: 72px 0 24px; font-size: 40px; line-height: 1.1; font-weight: 400">Leader after each month</h2>
+<div class="leads">
+<sc-for list="{{ leaders }}" as="w" hint-placeholder-count="6">
+<button type="button" aria-label="{{ w.aria }}" onClick="{{ w.pick }}" style="display: block; position: relative; height: 124px">
+<span style="position: absolute; inset: 0; background: {{ w.bg }}; clip-path: polygon(0 50%, 36px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 36px 100%)"></span>
+<span style="position: relative; display: grid; grid-template-columns: 148px minmax(0, 1fr); grid-template-rows: 100%; align-items: center; height: 100%"><span style="display: block; position: relative; height: 138px; align-self: end; overflow: hidden"><sc-if value="{{ w.has }}" hint-placeholder-val="{{ true }}"><span class="sh dsp" role="img" aria-label="Shirt: {{ w.name }}, number {{ w.no }}, {{ w.pos }}" style="position: absolute; left: 14px; top: 0; width: 138px"><img src="{{ w.kit }}" alt=""><span class="sn">{{ w.name }}</span><span class="sd">{{ w.no }}</span><span class="sp">{{ w.ab }}</span></span></sc-if></span>
+<span style="display: block; padding-left: 12px; color: {{ w.ink }}"><span class="se" style="display: block; font-style: italic; font-size: 18px; line-height: 1.2">{{ w.month }}</span><span class="se" style="display: block; font-size: 24px; line-height: 1.15; font-weight: 500; {{ w.caps }}">{{ w.name }}</span></span></span>
+</button>
+</sc-for>
+</div>
+</div>
+</section>
+<footer style="background: #081222"><div class="in foot" style="display: flex; justify-content: space-between; gap: 12px 40px; padding-top: 28px; padding-bottom: 28px; font-size: 14px; color: #c4cedc"><span>ClubMetrics design concept. Not connected to any match data.</span><span>Every player, shirt and placing is fictional.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3420}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { m: 5, f: null }; this.topEl = { current: null }; this.seasonEl = { current: null }; this.stripEl = { current: null }; }
+see() { const e = this.stripEl.current, b = e && e.children[this.state.m]; if (b) e.scrollLeft = b.offsetLeft - e.offsetLeft - (e.clientWidth - b.clientWidth) / 2; }
+componentDidMount() { this.see(); }
+componentDidUpdate(p, st) { if (!st || st.m !== this.state.m) this.see(); }
+renderVals() {
+const S = this.state;
+const K = 'kit.webp', GK = 'keeper.webp';
+const P = {
+quillon: ['Quillon', 'LanternQuill', 'Striker', 'ST', 9, K], rook: ['Rook', 'SlowRookery', 'Central midfielder', 'CM', 8, K],
+thornhall: ['Thornhall', 'ThornhallTwice', 'Centre back', 'CB', 4, K], fenwarden: ['Fenwarden', 'FenwardenFM', 'Left winger', 'LW', 11, K],
+brandreth: ['Brandreth', 'QuietBrandreth', 'Defensive midfielder', 'CDM', 6, K], valmont: ['Valmont', 'ValmontVale', 'Right winger', 'RW', 7, K],
+ashikawa: ['Ashikawa', 'AshAndKawa', 'Attacking midfielder', 'CAM', 10, K], hallgate: ['Hallgate', 'GateOfHall', 'Goalkeeper', 'GK', 1, GK],
+tarrick: ['Tarrick', 'TarrickTide', 'Right back', 'RB', 2, K], stellan: ['Stellan', 'StellanStray', 'Left back', 'LB', 3, K],
+delacroy: ['Delacroy', 'DelacroyDusk', 'Centre back', 'CB', 5, K], overmark: ['Overmark', 'OvermarkOwl', 'Striker', 'ST', 19, K] };
+const R = [
+'valmont rook hallgate ashikawa quillon brandreth delacroy thornhall overmark tarrick',
+'rook valmont quillon hallgate ashikawa thornhall brandreth overmark delacroy stellan', null,
+'valmont rook quillon thornhall hallgate brandreth ashikawa stellan delacroy fenwarden',
+'rook quillon valmont thornhall brandreth hallgate fenwarden ashikawa stellan delacroy',
+'quillon rook thornhall fenwarden brandreth valmont ashikawa hallgate tarrick stellan'].map((x) => x && x.split(' '));
+const N = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const rk = (id, m) => R[m] ? R[m].indexOf(id) + 1 : 0;
+const ord = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+const cur = R[S.m]; let pm = S.m - 1; while (pm >= 0 && !R[pm]) pm--;
+const go = (m) => () => this.setState({ m, f: null });
+const show = (el) => { const e = el.current; if (e) e.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+const follow = (id) => () => { this.setState({ f: id }); show(this.seasonEl); };
+const UP = 'M6 1 11.500 10.500H.5Z', DN = 'M6 11 .5 1.500h11Z', LV = 'M1 4.800h10v2.400H1Z', PT = 'M6 .5 11.700 4.700 9.500 11.500h-7L.3 4.700Z';
+const mv = (id) => {
+const a = rk(id, S.m), b = pm >= 0 ? rk(id, pm) : 0;
+if (pm < 0) return { d: LV, text: '', aria: 'First standings, no movement', ink: '#b4c0d0' };
+if (!b) { let seen = false; for (let i = 0; i < pm; i++) if (rk(id, i)) seen = true;
+return { d: PT, text: seen ? 'Back' : 'New', aria: seen ? 'Returns to the top ten' : 'New to the top ten', ink: '#f0d9a8' }; }
+const k = b - a;
+if (k > 0) return { d: UP, text: '' + k, aria: 'Up ' + k + ' from ' + ord(b), ink: '#8fdcb8' };
+if (k < 0) return { d: DN, text: '' + -k, aria: 'Down ' + -k + ' from ' + ord(b), ink: '#f7a08c' };
+return { d: LV, text: '', aria: 'No change from ' + ord(b), ink: '#b4c0d0' }; };
+const who = (id) => ({ id, name: P[id][0], ign: P[id][1], pos: P[id][2], ab: P[id][3], no: P[id][4], kit: P[id][5], follow: follow(id) });
+const EDGE = 'linear-gradient(90deg, rgba(180,205,230,.45), rgba(180,205,230,.22) 60%, rgba(236,210,160,.55))', DARK = 'linear-gradient(90deg, #34608c 0%, #1f4068 30%, #142a4a 70%, #102240 100%)';
+const GOLD = 'background: linear-gradient(100deg, #fff4d8 0%, #e3c288 38%, #b98d4c 72%, #f0d9a8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 6px rgba(6,14,28,.75))';
+const look = [
+{ edge: 'linear-gradient(100deg, #fffaf0, #b98d4c 60%, #fff0cf)', fill: 'linear-gradient(95deg, #fff6df 0%, #ecd2a0 38%, #c99d5a 78%, #dcb878 100%)', num: 'color: #0b1830', ink: '#0b1830', soft: '#3b2c10' },
+{ edge: 'linear-gradient(100deg, #f4f7fa, #8ba0b8 60%, #e6edf4)', fill: 'linear-gradient(95deg, #7d98b5 0%, #3f6187 34%, #1c3a60 80%)', num: 'color: #f1f5f9; filter: drop-shadow(0 2px 6px rgba(6,14,28,.75))', ink: '#f6f8fa', soft: '#dbe4ee' },
+{ edge: 'linear-gradient(100deg, #f8d9bd, #a86d42 60%, #efc39c)', fill: 'linear-gradient(95deg, #a47455 0%, #604a4e 36%, #1f2f50 84%)', num: 'color: #f6cfac; filter: drop-shadow(0 2px 6px rgba(6,14,28,.75))', ink: '#f6f8fa', soft: '#f0dccb' }];
+const base = { edge: EDGE, fill: DARK, num: GOLD, ink: '#f6f8fa', soft: '#d3dce8' };
+const pale = { edge: 'linear-gradient(90deg, #c3cdd6, #d9b983)', fill: 'linear-gradient(90deg, #dbe2e8 0%, #f8f8f6 45%, #ffffff 100%)', num: 'color: #0d1b33', ink: '#0d1b33', soft: '#42536c' };
+const deep = (v) => ({ ...v, ink: { '#8fdcb8': '#0a5c40', '#f7a08c': '#9c2c18', '#f0d9a8': '#6b4a14', '#b4c0d0': '#42536c' }[v.ink] || v.ink });
+const top3 = cur ? cur.slice(0, 3).map((id, i) => ({ ...who(id), ...look[i], rank: i + 1, mv: i ? mv(id) : deep(mv(id)) })) : [];
+const six = [0, 1, 2, 3, 4, 5];
+const rows = cur ? cur.slice(3).map((id, i) => ({ ...who(id), ...(i > 4 ? pale : base), ten: i === 6 ? 'ten' : '', rank: i + 4, mv: i > 4 ? deep(mv(id)) : mv(id),
+trail: six.map((m) => ({ m: N[m].slice(0, 3), v: rk(id, m) || '–', ink: i > 4 ? (m === S.m ? '#0d1b33' : '#42536c') : (m === S.m ? '#f0d9a8' : '#c3cede') })),
+trailAria: 'Placings: ' + six.map((m) => N[m] + ' ' + (R[m] ? rk(id, m) || 'outside the top ten' : 'no update')).join(', ') })) : [];
+const gone = cur && pm >= 0 ? R[pm].filter((id) => !cur.includes(id)) : [];
+const focus = S.f || (cur ? cur[0] : 'quillon');
+const rel = [0, 1, 3, 4, 5], X = (m) => m * 100 + 50, Y = (r) => r * 48 - 24, ids = Object.keys(P);
+const lines = ids.map((id) => { let d = '', last = null;
+rel.forEach((m) => { const r = rk(id, m); if (!r) { last = null; return; }
+if (last) { const h = (X(m) - X(last[0])) / 2; d += ' C' + (X(last[0]) + h) + ' ' + Y(last[1]) + ' ' + (X(m) - h) + ' ' + Y(r) + ' ' + X(m) + ' ' + Y(r); } else d += ' M' + X(m) + ' ' + Y(r); last = [m, r]; });
+const on = id === focus; return { d: d.trim(), c: on ? '#a87424' : '#a9b7c6', w: on ? 5 : 1.5, z: on ? 5 : 1 }; });
+const nodes = []; rel.forEach((m) => R[m].forEach((id, i) => { const on = id === focus; nodes.push({ x: (m + .5) / 6 * 100 + '%', y: Y(i + 1) + 'px', v: i + 1, z: on ? 7 : 6, bg: on ? '#0d1b33' : '#f3f4f2', ink: on ? '#f5dfb0' : '#35455e', bd: on ? '#a87424' : '#a9b7c6' }); }));
+const pick = (id) => ({ name: P[id][0], aria: 'Follow ' + P[id][0] + ', ' + (rk(id, 5) ? ord(rk(id, 5)) + ' in June' : 'not placed in June'), on: id === focus, w: id === focus ? 700 : 500, ink: id === focus ? '#0d1b33' : '#35455e', pick: () => this.setState({ f: id }) });
+const fr = rel.map((m) => rk(focus, m)).filter(Boolean);
+const names = gone.map((id) => P[id][0] + ' (' + ord(rk(id, pm)) + ')');
+return {
+top: this.topEl, strip: this.stripEl, season: this.seasonEl, monthName: N[S.m], released: !!cur, withheld: !cur, mNo: S.m + 1, stage: cur ? 'Annual standings after ' + N[S.m] : 'No update released for ' + N[S.m], sky: cur ? 'linear-gradient(0deg, #f1f1ee 0, #eceeed 240px, #d5dde3 340px, #92a8bd 470px, #41648d 640px, #1d3b63 860px, #11233f 1180px, #0a162b 100%)' : 'linear-gradient(0deg, #f1f1ee 0, #92a8bd 90px, #2b4d78 190px, #14294a 340px, #0a162b 100%)', first: top3.slice(0, 1), next2: top3.slice(1), rows, lines, nodes,
+months: N.map((n, m) => ({ short: n.slice(0, 3), on: m === S.m, off: m > 5, note: m > 5 ? 'Upcoming' : R[m] ? 'Released' : 'Withheld', bar: m === S.m ? '#ecd2a0' : 'transparent', ink: m === S.m ? '#fff3d6' : m > 5 ? '#93a2b8' : '#d5dce7', cur: m > 5 ? 'default' : 'pointer', pick: go(m) })),
+noPrev: S.m === 0, noNext: S.m === 5, prevO: S.m === 0 ? .4 : 1, nextO: S.m === 5 ? .4 : 1, prev: go(Math.max(0, S.m - 1)), next: go(Math.min(5, S.m + 1)),
+basis: !cur ? 'The month is closed and no placings were released.' : pm < 0 ? 'The first standings of the year, so there is no movement to show yet.' : 'Movement is measured from ' + N[pm] + (pm < S.m - 1 ? ', because no update was released for ' + N[S.m - 1] + '.' : '.'),
+leavers: names.length ? 'Out of the top ten since ' + N[pm] + ': ' + names.join(', ') + '.' : '',
+cols: six.map((m) => ({ short: N[m].slice(0, 3), name: N[m], pick: go(m), w: m === S.m ? 700 : 500, bar: m === S.m ? '#a87424' : '#c3ccd5' })), selL: S.m / 6 * 100 + '%',
+ends: R[5].map((id, i) => ({ ...pick(id), y: Y(i + 1) + 'px' })), others: ids.filter((id) => !rk(id, 5)).map(pick),
+f: { ...who(focus), best: ord(Math.min(...fr)), ones: fr.filter((r) => r === 1).length, threes: fr.filter((r) => r < 4).length, tens: fr.length },
+leaders: six.map((m) => { const w = R[m] && R[m][0]; return { ...(w ? who(w) : { name: 'Not released' }), month: N[m], has: !!w, caps: w ? 'text-transform: uppercase' : '', ink: w ? '#0b1830' : '#35455e', aria: w ? 'Open ' + N[m] + ', led by ' + P[w][0] : 'Open ' + N[m] + ', no update released', bg: w ? 'linear-gradient(95deg, #fff0cf 0%, #e6c78d 50%, #cfa562 100%)' : 'linear-gradient(90deg, #d5dde3, #e3e7e8)', pick: () => { this.setState({ m, f: null }); show(this.topEl); } }; })
+};
+}
+}
+</script>
+</body>
+</html>
