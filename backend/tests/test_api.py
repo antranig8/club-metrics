@@ -616,6 +616,56 @@ def test_a_name_that_was_given_up_or_left_the_list_is_not_covered(browse, archiv
     assert_unseen(client, "777", "Quill")
 
 
+@pytest.mark.parametrize("then", ["leaves", "is renamed", "is corrected"])
+def test_a_name_once_listed_next_to_its_last_player_is_somebody_else(
+    browse, archive, play, clock, then
+):
+    play(members=["Zelda", "adam"])
+    client = browse(app_informed_at=clock.now)
+    game = later(5, clock, {"502": player("Fresh")})
+    play(game, members=["Zelda", "adam"])
+    assert linked(client) == {"adam": None, "Zelda": "501"}  # The list lags behind the match.
+    play(members=["Zelda", "Fresh", "adam"])
+    assert linked(client) == {"Fresh": "502", "Zelda": "501"}
+    # Fresh is on the list no longer. That says nothing about who adam is.
+    if then == "is renamed":
+        play(later(6, clock, {"502": player("Nova")}))
+    if then == "is corrected":
+        play(game | {"players": later(5, clock, {"502": player("Nova")})["players"]})
+    play(members=["Zelda", "adam"])
+    assert linked(client) == {"Zelda": "501"}
+    assert membership(client, "502") is False
+    # Whoever is called adam now has been told since.
+    assert linked(browse(app_informed_at=clock.now)) == {"adam": None, "Zelda": "501"}
+
+
+@pytest.mark.parametrize("left", ["Fresh", "Nova"])
+def test_a_name_two_players_had_in_one_match_waits_for_both(browse, archive, play, clock, left):
+    both = {"502": player("adam"), "777": player("ADAM")}
+    play(later(5, clock, both), members=["Zelda", "adam"])
+    client = browse(app_informed_at=clock.now)
+    assert linked(client) == {"adam": None, "Zelda": "501"}
+    renamed = {"502": player("Fresh"), "777": player("Nova")}
+    play(later(6, clock, renamed), members=["Zelda", "adam", "Fresh", "Nova"])
+    assert linked(client) == {"Fresh": "502", "Nova": "777", "Zelda": "501"}
+    play(members=["Zelda", "adam", left])
+    assert linked(client) == {left: {"Fresh": "502", "Nova": "777"}[left], "Zelda": "501"}
+
+
+def test_a_later_player_of_a_name_is_not_mistaken_for_the_one_before(browse, archive, play, clock):
+    play(later(5, clock, {"502": player("Fresh")}), members=["Zelda", "adam"])
+    play(later(6, clock, {"888": player("adam")}), members=["Zelda", "Fresh", "adam"])
+    client = browse(app_informed_at=clock.now)
+    assert linked(client) == {"adam": None, "Fresh": "502", "Zelda": "501"}
+    # 888 was the last adam. The list lags behind their new name, whatever Fresh does.
+    play(later(7, clock, {"888": player("Bob")}))
+    assert linked(client) == {"adam": None, "Fresh": "502", "Zelda": "501"}
+    play(members=["Zelda", "adam"])
+    assert linked(client) == {"adam": None, "Zelda": "501"}
+    play(members=["Zelda", "adam", "Bob"])
+    assert linked(client) == {"Bob": "888", "Zelda": "501"}
+
+
 def linked(client):
     """IDs on the squad, the same at both of its addresses."""
     members = get(client, "/api/roster")["members"]
