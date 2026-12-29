@@ -133,7 +133,10 @@ uses it.
 - **A returning name is nobody yet.** If a name leaves the list and returns, or two members shared it
   and one is left, the list cannot tell who that is. The squad then links it to nobody, and the
   earlier player's page says that their membership is unknown. Their next match under the name
-  settles it. A new notice does not. The page and its matches stay available by ID.
+  settles it. A new notice does not. The page and its matches stay available by ID. A list that was
+  seen again after a match counts as seen then, even if nothing on it changed.
+- **Membership follows the link.** Pages say "in the club" for exactly the people whom the squad links
+  to. If a name is missing from a list last seen before that person's latest match, it is unknown.
 - **Notice first.** With `APP_INFORMED_AT`, someone who joins later is counted as "not shown" until
   the owner has told them and moved the time forward. A new gamertag of someone without a match
   counts as a new person.
