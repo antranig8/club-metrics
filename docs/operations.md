@@ -12,11 +12,13 @@ when it fails. Provider facts were read on this date and change often.
 | 2 | Manual collection meanwhile | Pause API use pending clarification. Manual screen records remain useful. |
 | 3 | Host | Vercel Schedules with Neon, both on free plans, as a trial with an end date |
 | 4 | Cadence | Every 30 minutes. The owner chose hourly, then 90 minutes. |
-| 5 | Outside monitor | A free service that emails when heartbeats stop. It receives a request and no data. |
-| 6 | Backups | Weekly to a computer you control, with a restore test each month |
+| 5 | Outside monitor | A free service that emails when heartbeats stop. The owner chose none for the trial. |
+| 6 | Copies outside the host | Weekly to a computer you control. The owner chose none for the trial. |
 
 Each is separate. On 2026-12-27 the owner approved 3 as a trial, now every 90 minutes, without
-waiting for the answer recommended in 1. Decisions 5 and 6 are open.
+waiting for the answer recommended in 1. On 2026-12-28 the owner decided 5 and 6 for the trial: Vercel and
+Neon only, for less upkeep. The [risks that come with it](deployment.md#what-the-trial-accepts) are accepted. Both
+tools below stay available and neither is a condition for collecting.
 
 ## EA access
 
@@ -182,6 +184,10 @@ empty list is not proof of a complete history.
 
 ### An outside monitor
 
+**Optional. Not used in the trial.** Without one, look at the last sync after playing. If it is more than
+two hours old, inspect the runs under **Schedules** at Vercel. A recent sync proves only that matches were read, so
+`status --strict` also checks classification and the season totals.
+
 `status` cannot report a scheduler that never starts, so something outside the host has to notice
 silence. Any free monitor that alerts when an expected request does not arrive will do. Create one
 for each address.
@@ -236,8 +242,8 @@ this repository. Nothing deletes old ones.
 
 ### Encrypted copies outside the host
 
-**Prepared and tested on synthetic data. Not set up for the real archive, which needs the owner's
-approval of a place, a login and a frequency.** The host's own history covers a few hours at most, so
+**Optional. Not used in the trial.** Prepared and tested on synthetic data. Setting it up for the real archive
+needs the owner's approval of a place, a login and a frequency. The host's own history covers a few hours at most, so
 a mistake found the next day can only be undone from a separate copy.
 
 A copy is one [age](https://age-encryption.org) file with the dump and its manifest inside. The
@@ -286,16 +292,19 @@ archive restored without them would publish someone who withdrew.
 
 ## Before activation
 
+The trial already ran for a few hours. To continue it, follow [resuming the trial](deployment.md#resuming-the-trial).
+For any other archive:
+
 1. Record decisions 1 to 6 with dates.
 2. Tell the squad what is stored and where, and agree how someone can withdraw.
 3. Create the database in one region with [three logins](deployment.md#environments): the owner for
-   migrations, a collector and a reader. Restore the latest backup into it and compare.
-4. [Deploy](deployment.md#deploy) and set the secrets at the host. Set `UNATTENDED_UNTIL` two weeks ahead and turn the schedule on.
-5. While nobody in the squad uses this computer, confirm that a real match arrives.
-6. Stop the schedule on purpose and confirm that the alert arrives. Turn it on again and confirm
-   recovery.
-7. After two weeks compare the archive with the in-game match list, and review lateness, compute
-   use and overlap. Then extend, change or stop.
+   migrations, a collector and a reader. If there is an archive already, copy it in and compare every table.
+4. [Deploy](deployment.md#deploy) and set the secrets at the host, with an end in `UNATTENDED_UNTIL`. Turn the
+   schedule on with the same end.
+5. Confirm that a real match arrives without anyone's computer. If a monitor is used, also stop the
+   schedule on purpose and confirm that the alert arrives.
+6. At the end compare the archive with the in-game match list, and review lateness, compute use and
+   overlap. Then extend, change or stop.
 
 ## Tested and untested
 
