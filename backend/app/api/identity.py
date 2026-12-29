@@ -39,6 +39,18 @@ class _Person:
     names: set[str] = field(default_factory=set)  # Every one ever stored, compared by `same`.
     entered_as: set[str] = field(default_factory=set)  # Those in their first match.
     last_as: dict[str, datetime] = field(default_factory=dict)  # Their last match under each.
+    replaced_as: dict[str, datetime] = field(default_factory=dict)  # The same, before corrections.
+
+    def last_use(self, name: str) -> datetime:
+        """The last match that ever named them so, even if it was corrected since."""
+        found = [uses[name] for uses in (self.last_as, self.replaced_as) if name in uses]
+        return max(found, default=self.first_match)
+
+    def names_since(self, name: str) -> set[str]:
+        """What they were called after `name`, if it is no longer theirs."""
+        gone, current = self.last_use(name), same(self.name or "")
+        later = {other for other in self.names if self.last_use(other) >= gone}
+        return set() if current == name else (later | {current}) - {name, ""}
 
 
 @dataclass
@@ -94,7 +106,10 @@ class People:
             for ea_id, raw in squad.items() if isinstance(squad, dict) else ():
                 name = raw.get("playername") if isinstance(raw, dict) else None
                 if ea_id in self._people and isinstance(name, str):
-                    self._people[ea_id].names.add(same(name))
+                    person = self._people[ea_id]
+                    person.names.add(same(name))
+                    replaced = person.replaced_as.get(same(name), played_at)
+                    person.replaced_as[same(name)] = max(played_at, replaced)
                     used_at.append((ea_id, same(name), played_at))
         for ea_id, name, at in used_at:
             if at <= self._people[ea_id].first_match:
@@ -216,15 +231,19 @@ class People:
             return False
         if any(self._still_theirs(key, ea_id) for ea_id in owners):
             return True
-        # Nobody is known to be meant, so the name itself must have been told. If whoever last
-        # played under it is listed under a new one, this entry is somebody else.
-        if owners:
-            people = (self._people[ea_id] for ea_id in owners)
-            holder = max(people, key=lambda person: person.last_as.get(key, person.first_match))
-            current = same(holder.name or "")
-            if current != key and self._lists[-1].used[current]:
-                return False
+        # Nobody is known to be meant, so the name itself must have been told. Once whoever had it
+        # last was listed next to it under a later name, it is somebody else's.
+        holders = self._last_holders(key, owners)
+        if any(self._notice.apart(key, person.names_since(key)) for person in holders):
+            return False
         return self._notice.covers(key)
+
+    def _last_holders(self, name: str, owners: set[str]) -> list[_Person]:
+        """Whoever played under this name last. All of them if that cannot be told: they did so in
+        the same match, or a match named one of them so before it was corrected."""
+        people = [self._people[ea_id] for ea_id in owners]
+        last = max((p.last_as[name] for p in people if name in p.last_as), default=None)
+        return [p for p in people if last is None or p.last_use(name) >= last]
 
 
 class _Notice:
@@ -239,6 +258,11 @@ class _Notice:
     def ambiguous(self, name: str) -> bool:
         """Whether two members shared this name at the notice or later."""
         return any(seen.used[name] > 1 for seen in self._lists)
+
+    def apart(self, name: str, others: set[str]) -> bool:
+        """Whether a list had this name and one of the others, at the notice or later. They were two
+        members then, and stay so when one of them leaves the list."""
+        return any(seen.used[name] and any(seen.used[o] for o in others) for seen in self._lists)
 
     def covers(self, name: str, until: datetime | None = None) -> bool:
         """Whether this name was told and has meant the same one member since. After a gap in the
