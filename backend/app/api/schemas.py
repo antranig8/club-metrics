@@ -172,7 +172,7 @@ class PlayerSummary(_View):
     appearances: int
     first: datetime
     last: datetime
-    # Null until a member list was seen. Matched by name, so only a hint.
+    # Null whenever the member list cannot tell. Matched by name, so only a hint.
     current_member: bool | None
 
 
