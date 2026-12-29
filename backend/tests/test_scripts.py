@@ -4,7 +4,7 @@ import importlib.util
 import json
 import random
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import permutations
 from pathlib import Path
 from statistics import NormalDist, fmean
@@ -13,7 +13,7 @@ import pytest
 from app.db.models import ClubSnapshot, Match
 from app.judging.validation import _sides
 from factories import CLUB_ID, OPPONENT_ID, match, player
-from sqlalchemy import update
+from sqlalchemy import select, update
 from test_judging import LEAGUE
 
 
@@ -295,6 +295,103 @@ def test_possession_codes_are_compared_across_sides_and_can_be_unknown():
         "pairs": 1,
         "correlation": None,
     }
+
+
+def test_a_reference_counts_matches_and_not_the_people_in_them():
+    """Two people doing the same in one match say no more about a role than one of them."""
+    alone = [(str(m), 1.0, count) for m, count in enumerate((8, 10, 12, 14))]
+    found = evidence.reference(alone)
+    assert (found["expected"], found["spread"]) == (11, pytest.approx(5**0.5))
+    assert found["error"] == pytest.approx((20 / 3 / 4) ** 0.5 / 5**0.5)
+    assert evidence.reference(alone * 2) == pytest.approx(found)
+    # Half a match with half the count is the same rate.
+    assert evidence.reference([(m, s / 2, c / 2) for m, s, c in alone]) == pytest.approx(found)
+    assert evidence.reference(alone[:2] * 5) is None
+
+
+def test_references_come_from_opponents_only():
+    def references(own_passes):
+        rows = []
+        for number in range(1, 5):
+            stored = match(number, players={"1": row("P1", own_passes)})
+            stored["players"][OPPONENT_ID] = {"2": row("P2", 10 + number, surplus=30)}
+            found = Match(ea_match_id=str(number), raw=stored, played_at=datetime.now(UTC))
+            rows += [r for side in _sides(found).values() for r in side]
+        report = evidence.readiness(rows, CLUB_ID, 4)
+        return report["role_references"], report["source_differences"]["passes_completed"]
+
+    found, differences = references(10)
+    assert references(50)[0] == found
+    passes = found["forward"]["statistics"]["passes_completed"]
+    assert (passes["events"]["expected"], passes["named"]["expected"]) == (12.5, 42.5)
+    assert differences["ordinary"] == {"rows": 4, "differ": 0, "size": 0.0}
+    assert differences["pass_surplus"] == {"rows": 4, "differ": 4, "size": 26.83}
+
+
+def split(person: dict) -> dict:
+    """Shots on target, also counted inside and outside the area as EA does."""
+    return person | {"match_event_aggregate_1": "13:2"}
+
+
+def side(number: int, *squad: dict):
+    raw = match(number, players={str(i): person for i, person in enumerate(squad)})
+    raw["players"][OPPONENT_ID] = {}
+    return Match(
+        ea_match_id=str(number),
+        api_match_type="leagueMatch",
+        raw=raw,
+        played_at=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+
+
+SHORT = (split(row("P1", 10)), split(row("P2", 10)))
+ON_ANY = split(row("P3", 10, surplus=30))
+
+
+@pytest.mark.parametrize(
+    ("squad", "refuted"),
+    [
+        ([*SHORT, ON_ANY], set()),
+        ([*SHORT, split(row("P3", 10))], {"surplus_rows_under_eleven"}),
+        ([SHORT[0], ON_ANY, ON_ANY], {"surplus_rows_under_eleven"}),
+        ([SHORT[0] | {"shots": "3"}, SHORT[1], ON_ANY], {"shots_agree"}),
+        ([row("P1", 10), SHORT[1], ON_ANY], {"217 = 13+18"}),
+        ([SHORT[0], ON_ANY], {"score_rebuilt"}),
+        # The third goal belonged to someone whose record was lost.
+        ([SHORT[0], ON_ANY, player("P2", secondsPlayed="0")], set()),
+    ],
+)
+def test_a_frozen_check_is_refuted_by_one_failure(squad, refuted):
+    checks = evidence.archive_checks([side(1, *squad)])["checks"]
+    assert {name for name, c in checks.items() if c["result"] == "refuted"} == refuted
+    assert checks["157 = 36+37"]["result"] == "untested"
+
+
+def test_sealed_matches_are_counted_and_never_read(collector, engine, settings):
+    collector.run()
+    opened = evidence.report(engine, settings)
+    assert (opened["matches"], opened["sealed"]) == (2, {"matches": 0, "sessions": 0})
+    with engine.begin() as connection:
+        later = select(Match.id).order_by(Match.played_at.desc()).limit(1).scalar_subquery()
+        connection.execute(
+            update(Match).where(Match.id == later).values(played_at=evidence.SEALED_FROM)
+        )
+    report = evidence.report(engine, settings)
+    assert (report["matches"], report["sealed"]) == (1, {"matches": 1, "sessions": 1})
+    assert sum(report["our_rows_by_role"].values()) < sum(opened["our_rows_by_role"].values())
+    assert report["archive_checks"]["opened"]["matches"] == 1
+    sealed = evidence.report(engine, settings, open_sealed=True)
+    assert sealed["archive_checks"]["sealed"]["matches"] == 1
+    assert "opened" not in sealed["archive_checks"]
+    # The possession codes keep their own blind test, so opening the checks shows nothing of them.
+    assert not {"possession_codes", "reliability", "role_references"} & sealed.keys()
+
+
+def test_a_session_ends_with_a_long_break():
+    start = datetime(2026, 12, 1, 20, tzinfo=UTC)
+    times = [start + timedelta(hours=h) for h in (0, 1, 4, 7.5)]
+    assert evidence.sessions(times) == 2
+    assert evidence.sessions([]) == 0
 
 
 def test_the_stored_report_repeats_and_names_nobody(collector, engine, settings):

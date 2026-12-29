@@ -1,6 +1,7 @@
 # Phase 3B: evidence validation plan
 
-**2026-12-28 · First pilot independently checked for feasibility.** See the [result](#pilot-result).
+**2026-12-28 · Current phase. [Stored matches come first](#archive-first).** Manual captures fill only
+the gaps they leave. The [first pilot](#pilot-result) was independently checked for feasibility.
 Statistics move through the [reliability tiers](judging-methodology.md#approved-decisions) of
 decision 14. None has reached the validated tier, so no real appearance can earn merit yet.
 The [methodology](judging-methodology.md#questions-for-evidence) lists what each workstream
@@ -45,11 +46,89 @@ high as this, with 95% confidence:
 This covers one yes-or-no question. The same players returning, or several fields tested at
 once, need their own allowance.
 
+## Archive first
+
+**Declared 2026-12-28, before anyone working on the method viewed a value of the later matches.** The
+archive can refute a reading of EA's data and measure several inputs of the
+[candidate method](phase-3c.md). It cannot show who performed an action, so it validates no statistic
+by itself (decision 14). Nothing here ranks, scores or compares club members.
+
+| Stored league matches | Matches | Sessions | Use |
+|---|---:|---:|---|
+| 24 and 25 December | 10 | 2 | Discovery. They suggested every reading below. |
+| 27 December, the pilot | 1 | 1 | Research only |
+| From 28 December UTC | 7 | 1 | **Sealed** |
+
+No playoff is stored. A session ends with a break of more than three hours.
+
+### The seal
+
+Only the number, category and times of the sealed matches have been read. The
+[readiness report](../scripts/evidence_readiness.py) only counts them, unless `--open-sealed` runs
+the frozen checks. `evidence` and `validate` have no such limit. Do not run them on the main archive until the seal is lifted. Squad
+members may know their own results. The seal covers whoever designs or assesses the checks.
+
+### Frozen checks
+
+The code is `archive_checks`. The same checks on the opened matches:
+
+| Check | Opened matches | If it fails once |
+|---|---:|---|
+| Goals, shots and assists agree between EA's two sources wherever completed passes do | 38, 60 and 29 of all nonzero pairs | Ordinary rows are not safe either, and need the same treatment as surplus rows |
+| A side with fewer than eleven people and no zeroed row has exactly one pass surplus | 17 of 17 | The surplus is not simply the account on ANY |
+| A full side has none | 1 of 1 | Same |
+| Events, with named goals on the surplus row, rebuild the score | 16 of 16 | Goals are lost or moved in a way nobody has described |
+| Codes 217 = 13 + 18, 157 = 36 + 37, 219 = 99 to 103 | 70, 35 and 81, all | That code loses its proposed meaning |
+
+- **The score check leaves out matches with a zero-time record.** That limit was added after it failed
+  on the pilot, where the striker's record and goal were lost, and before the seal is opened.
+- **One failure refutes "always".** The result is reported whatever it is. No check is changed or repeated.
+- **Passing proves little.** Seven matches of one evening are [one session](#rules-for-every-test), which
+  leaves a failure rate of up to 95% open. No status changes.
+
+### What the archive can give the method
+
+| Input | Opened matches show | Still missing |
+|---|---|---|
+| Role references (decision 16) | Forwards and midfielders: 22 and 25 opponents in 11 matches. Averages are known to 0.15–0.30 of a spread, for each statistic. **Defenders: 5 opponents in 2 matches. Keepers: 1.** | About 45–65 matches for an error of 0.1. Defenders and keepers are out of reach this way. |
+| Size of recording errors | 81 ordinary rows: goals, shots and assists never differ, passes hardly. 17 surplus rows: 1.4–1.6 spreads on those three, over 11 on passes. | Both sources can be wrong together. Only an independent record shows that. |
+| Who was on ANY (decisions 11 and 17) | One surplus row on each short side suggests who | A note of who it was |
+| Errors shared by a session, likeness of its matches | Nothing usable from three sessions | More sessions |
+| Lost records | 3 zero-time club rows | Causes, and a season counter noted at both ends of a window |
+| Stakes | Inferred phases only | The phase, saved before kickoff |
+| Role weights, unmeasured work | Nothing. **Never fit them to results, ratings or who ought to win.** | Owner judgment and video |
+
+**Recording errors are not evenly spread noise.** The candidate method gives every match one normal error.
+Here nearly all disagreement sits on one identifiable row per short side. *Proposed, for a synthetic
+test before any use:* keep the error small for ordinary rows and treat a surplus row as ANY with
+unconfirmed credit, which the method already defers on. No new rule is needed.
+
+### Order of work
+
+1. **Independent review** of the frozen checks and the seal.
+2. **Open once.** Run the checks on the main archive with a login that can only read, and keep the output
+   private. Publish anonymized totals in a PR, including failures.
+3. **Pair the [three stored summaries](#unpaired-screens)** by the rule written beforehand, and test the
+   [possession hypotheses](#possession). The frozen checks leave these codes unread.
+4. **Lift the seal** in that PR and repeat the readiness report on all matches.
+5. **Repeat after each further session.** Seal it first if a check still needs unseen matches.
+6. **Set experimental inputs** from opponents and unnamed totals, and rerun the synthetic scenarios with
+   them. Bring the sizes to the owner. Nothing is approved by measurement.
+
+**Manual evidence stays supplementary:** one line per match on who was on ANY, the phase before kickoff,
+and performance tabs of defenders and keepers. The [batch plan](#first-batch) applies only where these
+leave attribution open.
+
+**The phase ends** when each statistic proposed for merit has an independently confirmed owner of the
+action, every material role has a reference or is declared unsupported, and errors, losses and stakes
+are measured or named as gaps. Until then every real window is *undetermined*, and the
+[blind trial](judging-methodology.md#prerequisites-for-scoring) stays blocked.
+
 ## Workstreams
 
 | # | Question | Can start | Unlocks |
 |---|---|---|---|
-| [1](#1-stored-baseline) | What do stored matches already show? | Done once, repeat after each collection | Planning |
+| [1](#1-stored-baseline) | What do stored matches already show? | [Now](#archive-first), then after each collection | Planning, inputs of the method |
 | [2](#2-personal-attribution) | Do recorded actions belong to the person? | Now, with consenting players | Everything else |
 | [3](#3-defending-and-goalkeeping) | Which statistics measure defending and goalkeeping? | Now | Any award with those roles |
 | [4](#4-roles-played) | Is the listed role the role played? | Now, in the same captures | Role comparison |
@@ -69,8 +148,8 @@ uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
 The report uses a read-only snapshot for the matches and season counter. It names nobody. It reports
 outfield reliability by statistic for all readable rows and for reconciled rows, plus lost evidence
 and outside player counts by role. Readable, exactly agreeing, unusable and fitted rows are counted
-separately. Two ranges show the effect of leaving out one person or match, with role norms kept or
-measured again. **Neither is a confidence interval.** A manifest records the club's local row,
+separately. Sealed matches are only counted. Two ranges show the effect of leaving out one person or match, with
+role norms kept or measured again. **Neither is a confidence interval.** A manifest records the club's local row,
 edition, platform, selection rules, season snapshot and code version. The fingerprint covers these,
 the counter value and stored match references and hashes. The report includes the pilot for
 technical analysis. Zero-time club rows appear separately in `lost_evidence.unrecorded_by_role` and
@@ -483,7 +562,9 @@ The owner also supplied a lobby and three match summaries from a larger squad. T
 privately before any EA value from after the pilot was viewed, and the pairing rule was written down
 first: exactly one later match with the same goals, a clock within one minute and a stored time
 within the 15 minutes before the file. No pairing has been attempted. Until one succeeds they are
-exploratory, and future matches may have no screens at all.
+exploratory, and future matches may have no screens at all. The stored times of later matches have since
+been read for [planning](#archive-first), so the time condition of the rule is no longer blind. Goals and
+clock are.
 
 ## January window
 

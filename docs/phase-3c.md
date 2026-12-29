@@ -1,7 +1,11 @@
 # Phase 3C: candidate method and corrected calibration
 
-**2026-12-28 · Candidate `synthetic-3c-v5`, corrected after two independent reviews and awaiting a
-focused check of the last corrections. The scoring gate remains closed.** The [approved
+**2026-12-28 · Closed as a synthetic-only foundation.** Candidate `synthetic-3c-v5` was corrected after
+two independent reviews. A final independent check closed every finding at
+[`b4b7251`](https://github.com/antranig8/club-metrics/commit/b4b72517aa4a9fe2fdc2e5797a5632aee1e3e7b4), and
+that commit was merged in [PR #22](https://github.com/antranig8/club-metrics/pull/22). **The scoring gate
+remains closed.** [Unmet requirements](#requirements) and [missing evidence](#evidence-still-needed)
+carry over to the [archive work](phase-3b.md#archive-first). The [approved
 decisions](judging-methodology.md#approved-decisions) govern. Every number below is an experimental
 input or result from invented windows. None is recommended, approved or a prediction for this club.
 No stored match enters these experiments.
@@ -431,6 +435,6 @@ Kept for the record. Their methods, settings and results are superseded. Do not 
 
 | Version | Report | What no longer holds |
 |---|---|---|
-| 2, on `main` until this is merged | [`8bbc8d1`](https://github.com/antranig8/club-metrics/blob/8bbc8d1/docs/phase-3c.md) | Match-to-match variation as the margin, a deduction for slumps |
+| 2 | [`8bbc8d1`](https://github.com/antranig8/club-metrics/blob/8bbc8d1/docs/phase-3c.md) | Match-to-match variation as the margin, a deduction for slumps |
 | 3 | [`ef7c9ef`](https://github.com/antranig8/club-metrics/blob/ef7c9ef/docs/phase-3c.md) | Judged ability through a model of the group, qualified by standard error, recommended settings |
 | 4 | [`d579e43`](https://github.com/antranig8/club-metrics/blob/d579e43/docs/phase-3c.md) | The four gaps found by the re-review. The rest is the current method. |
