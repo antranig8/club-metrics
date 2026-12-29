@@ -427,6 +427,30 @@ def test_a_returning_name_has_no_number_until_its_player_plays(
     assert shirts(private) == shirts(again) == everyone
 
 
+@pytest.mark.parametrize("change", ["nothing", "totals", "teammate"])
+def test_a_name_still_missing_after_its_player_played_returns_without_a_number(
+    browse, archive, play, clock, ea, change
+):
+    play(members=["Zelda", "adam"])
+    by_name = browse(app_informed_at=clock.now, app_shirt_numbers="adam:9, Zelda:1")
+    by_id = browse(app_informed_at=clock.now, app_shirt_numbers="502:9, 501:1")
+    play(members=["Zelda"])
+    see_again(ea, play, change, later(5, clock, {"502": player("adam")}))
+    # Nobody else has had the name so far.
+    assert shirts(by_name) == shirts(by_id) == {"501": 1, "502": 9}
+    play(members=["Zelda", "adam"])
+    renewed = browse(app_informed_at=clock.now, app_shirt_numbers="adam:9, Zelda:1")
+    assert shirts(by_name) == shirts(renewed) == {"501": 1}
+    assert shirts(by_id) == {"501": 1, "502": 9}
+    squad = {p["name"]: p["shirt"] for p in get(by_id, "/api/roster")["members"]}
+    assert squad == {"Zelda": 1}
+    play(later(6, clock, {"502": player("adam")}))
+    for client in (by_name, by_id, renewed):
+        assert shirts(client) == {"501": 1, "502": 9}
+        squad = {p["name"]: p["shirt"] for p in get(client, "/api/roster")["members"]}
+        assert squad == {"adam": 9, "Zelda": 1}
+
+
 def test_a_number_given_to_an_old_name_survives_only_while_nobody_else_had_it(
     browse, archive, play, clock
 ):
