@@ -1,7 +1,9 @@
 """Report what the stored matches can and cannot support yet. Read-only, private output.
 
 Answers the Phase 3B questions that need no new captures (docs/phase-3b.md): how reliable one
-appearance is, who loses evidence, how many outside players each role has, and what is stored.
+appearance is, who loses evidence, how many outside players each role has, whether the likely
+controller of AI teammates plays less with their own pro, what the possession codes may count,
+and what is stored.
 It names nobody, compares no players and changes no status.
 
     uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
@@ -13,7 +15,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from math import ceil
 from pathlib import Path
-from statistics import fmean, pstdev
+from statistics import correlation, fmean, pstdev
 from typing import Any
 
 from app.config import Settings
@@ -42,6 +44,12 @@ DEFINITIONS = {
     "rows, people": "used in the estimate. People with one readable value are left out.",
     "reconciled_rows_only": "both sources within the diagnostic tolerance, not always exact",
     "fixed_norms": "lowest and highest estimate without one person or match, role norms kept",
+    "own_pro_opportunity": "completed passes per second in events, of the one club player per "
+    "match whose named count is furthest above their events, against others in the same role. "
+    "That player is the likely controller of AI teammates, which is unconfirmed. Few events raise "
+    "the surplus and lower the rate, so this choice alone can produce a ratio below 1. Only "
+    "a separate record of who was on ANY can test the question.",
+    "possession_codes": "correlations of community codes. They can refute a label, not prove one.",
     "refitted_norms": "the same, with role norms measured again. Neither is a confidence interval.",
 }
 SELECTION = (
@@ -52,6 +60,8 @@ SELECTION = (
 # People seen once who fix a role average as well as 30 people seen ten times, if one
 # appearance has a reliability of 0.2. A planning input, not a requirement.
 PLANNED_PEOPLE = 107
+# Community labels under test (docs/phase-3b.md). None is established.
+LOST, WON, FAILED_PASS = (105, 106, 107), (108, 109, 110), (216,)
 Observation = tuple[str, str, float]  # Person, match, value.
 MISSING, INVALID = "missing", "invalid"
 
@@ -178,6 +188,77 @@ def estimate(name: str, read: Reader, rows: list[Row], own: str) -> dict[str, An
     }
 
 
+def own_pro_opportunity(rows: list[Row], own: str) -> dict[str, Any]:
+    """Whether the likely controller of AI teammates does less with their own pro."""
+    matches, pairs, left_out = defaultdict(list), [], Counter()
+    completed = next(s for s in CATALOGUE if s.name == "passes_completed")
+    for row in rows:
+        named, seconds = row.named(completed.named), row.named("secondsPlayed")
+        if row.club_id == own and row.events and seconds and named is not None:
+            counted = total(row.events, completed.codes)
+            matches[row.match_id].append((named - counted, counted / seconds, row.role))
+    for people in matches.values():
+        surplus = max(extra for extra, *_ in people)
+        likely = [(rate, role) for extra, rate, role in people if extra == surplus]
+        if surplus <= completed.tolerance:
+            left_out["nobody_with_a_surplus"] += 1
+        elif len(likely) > 1:  # Picking one of them would choose the answer.
+            left_out["tied_surplus"] += 1
+        else:
+            ((rate, role),) = likely
+            others = [r for extra, r, theirs in people if theirs == role and extra < surplus]
+            if others:
+                pairs.append((rate, fmean(others)))
+            else:
+                left_out["nobody_else_in_the_role"] += 1
+
+    def ratio(chosen: list[tuple[float, float]]) -> float | None:
+        """Of sums, so that a match without a pass still counts."""
+        theirs = sum(other for _, other in chosen)
+        return sum(rate for rate, _ in chosen) / theirs if theirs else None
+
+    found = {
+        "matches": len(pairs),
+        "without_a_pass": sum(rate == 0 for rate, _ in pairs),
+        "left_out": dict(left_out),
+        "ratio": None,
+        "without_one_match": None,
+    }
+    without = [ratio(pairs[:i] + pairs[i + 1 :]) for i in range(len(pairs))]
+    if len(pairs) < 3 or None in without:
+        return found
+    spread = [round(min(without), 2), round(max(without), 2)]
+    return found | {"ratio": round(ratio(pairs), 2), "without_one_match": spread}
+
+
+def possession_codes(rows: list[Row]) -> dict[str, Any]:
+    """One side's losses should rise with the other's regains, and include its failed passes."""
+    counted = [r for r in rows if r.events]
+    sides = defaultdict(lambda: defaultdict(Counter))
+    for row in counted:
+        sides[row.match_id][row.club_id].update(row.events)
+    pairs = {
+        "lost_by_a_side_and_won_by_the_other": [
+            (total(a, LOST), total(b, WON))
+            for clubs in sides.values()
+            if len(clubs) == 2
+            for a, b in (tuple(clubs.values()), tuple(clubs.values())[::-1])
+        ],
+        "lost_and_failed_passes_by_a_player": [
+            (total(r.events, LOST), total(r.events, FAILED_PASS)) for r in counted
+        ],
+    }
+    return {
+        name: {
+            "pairs": len(found),
+            "correlation": round(correlation(*zip(*found, strict=True)), 2)
+            if len(found) > 2 and all(len(set(side)) > 1 for side in zip(*found, strict=True))
+            else None,
+        }
+        for name, found in pairs.items()
+    }
+
+
 def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
     # Resolve identity before fitting norms or counting outside players. The caller
     # selects a single edition/platform and the current revision of each match.
@@ -231,6 +312,8 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
                 if (total_rows := sum(states.values()))
             ),
         },
+        "own_pro_opportunity": own_pro_opportunity(rows, own),
+        "possession_codes": possession_codes(rows),
         "outside_players": {
             role: {
                 "people": len(seen),
