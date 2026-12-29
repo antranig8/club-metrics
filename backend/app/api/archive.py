@@ -15,7 +15,6 @@ from app.config import SYNTHETIC, AppSettings
 from app.db.models import (
     Club,
     ClubMatch,
-    ClubMembership,
     ClubSnapshot,
     Match,
     MatchRevision,
@@ -288,7 +287,6 @@ class Archive:
         rows = session.execute(
             select(
                 Player,
-                ClubMembership.is_active,
                 func.count(),
                 func.min(Match.played_at),
                 func.max(Match.played_at),
@@ -296,13 +294,8 @@ class Archive:
             .join(PlayerMatchStats, PlayerMatchStats.player_id == Player.id)
             .join(ClubMatch, ClubMatch.id == PlayerMatchStats.club_match_id)
             .join(Match, Match.id == ClubMatch.match_id)
-            .outerjoin(
-                ClubMembership,
-                (ClubMembership.player_id == Player.id)
-                & (ClubMembership.club_id == ClubMatch.club_id),
-            )
             .where(ClubMatch.club_id == club.id, Player.ea_player_id.not_in(people.hidden))
-            .group_by(Player.id, ClubMembership.is_active)
+            .group_by(Player.id)
         )
         return {
             player.ea_player_id: s.PlayerSummary(
@@ -311,11 +304,10 @@ class Archive:
                 appearances=count,
                 first=first,
                 last=last,
-                # The member list has names only, and a name can be shared or change hands.
-                current_member=None if people.unclear(player.ea_player_id) else active,
+                current_member=people.current_member(player.ea_player_id),
                 shirt=shirts.get(player.ea_player_id),
             )
-            for player, active, count, first, last in rows
+            for player, count, first, last in rows
         }
 
     def _summaries(
