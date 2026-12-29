@@ -145,6 +145,10 @@ uses it.
   share a name at the notice or afterwards, that name is withheld until the time is moved. So is one
   that leaves the list and returns, unless a match since then shows who it is. Two members who still share it then stay off the squad, and each is
   shown by ID once they have played.
+- **An old name is not freed by a departure.** Once a list since the notice has a name next to a later
+  name of whoever last played under it, that entry is somebody else. It stays off the squad after
+  either name leaves the list, until a match shows who it is or the time is moved to a list with only
+  one of them. If several people played under it last, one of them listed elsewhere is enough.
 - **Limits.** If a gamertag changes hands between two collections, nothing in EA's data shows it.
   Someone who withdrew by name and was renamed before their first match can only be caught by
   `APP_INFORMED_AT`. Original rows, backups, browser history, copies and other people's
