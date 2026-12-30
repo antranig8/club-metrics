@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { SIGNED_OUT, type Schema, signIn, signOut, useApi } from "./api";
 import { Match, Matches, Overview, Player, Players, Statistics } from "./pages";
+import { Load } from "./parts";
 
 const LINKS = [
   ["", "Overview"],
@@ -8,15 +10,80 @@ const LINKS = [
   ["statistics", "What the numbers mean"],
 ] as const;
 
-function page(section: string, id: string | undefined, query: URLSearchParams) {
+/** Nothing if the address was cut off or mistyped, such as `#/players/%`. */
+function decoded(id: string | undefined): string | undefined | null {
+  try {
+    return id && decodeURIComponent(id);
+  } catch {
+    return null;
+  }
+}
+
+function page(section: string, id: string | undefined | null, query: URLSearchParams) {
+  if (id === null) return <Missing />;
   if (section === "") return <Overview />;
   if (section === "matches") return id ? <Match id={id} /> : <Matches query={query} />;
   if (section === "players") return id ? <Player id={id} query={query} /> : <Players />;
   if (section === "statistics") return <Statistics />;
+  return <Missing />;
+}
+
+function Missing() {
   return <h1 tabIndex={-1}>There is no such page</h1>;
 }
 
 export function App() {
+  const session = useApi<Schema["Session"]>("/api/session");
+  const { retry } = session;
+  useEffect(() => {
+    addEventListener(SIGNED_OUT, retry);
+    return () => removeEventListener(SIGNED_OUT, retry);
+  }, [retry]);
+  return (
+    <Load from={session}>
+      {(who) => (
+        <>
+          {who.synthetic && (
+            <aside className="synthetic" aria-label="About this data">
+              Synthetic data. Every club, player and number is invented.
+            </aside>
+          )}
+          {who.role ? <Pages who={who} onSignOut={retry} /> : <SignIn onSignedIn={retry} />}
+        </>
+      )}
+    </Load>
+  );
+}
+
+function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+  const [problem, setProblem] = useState<string>();
+  const [waiting, setWaiting] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const key = new FormData(event.currentTarget).get("key");
+    setWaiting(true);
+    const failed = await signIn(String(key));
+    setWaiting(false);
+    setProblem(failed);
+    if (!failed) onSignedIn();
+  }
+  return (
+    <main>
+      <h1>ClubMetrics</h1>
+      <p className="lead">This archive is private. Sign in with the key you were given.</p>
+      <form onSubmit={submit}>
+        <label htmlFor="key">Your key</label>
+        <input id="key" name="key" type="password" autoComplete="current-password" required />
+        <button type="submit" disabled={waiting}>
+          Sign in
+        </button>
+      </form>
+      {problem && <p role="alert">{problem}</p>}
+    </main>
+  );
+}
+
+function Pages({ who, onSignOut }: { who: Schema["Session"]; onSignOut: () => void }) {
   const [address, setAddress] = useState(location.hash);
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -41,15 +108,20 @@ export function App() {
       <header>
         <span className="brand">ClubMetrics</span>
         <nav aria-label="Main">
-          {LINKS.map(([link, label]) => (
+          {LINKS.filter(([link]) => link !== "players" || who.role === "owner").map(([link, label]) => (
             <a key={link} href={`#/${link}`} aria-current={link === section ? "page" : undefined}>
               {label}
             </a>
           ))}
         </nav>
+        {who.login && (
+          <button type="button" onClick={() => signOut().then(onSignOut)}>
+            Sign out
+          </button>
+        )}
       </header>
       <main ref={main} tabIndex={-1}>
-        {page(section, id && decodeURIComponent(id), new URLSearchParams(query))}
+        {page(section, decoded(id), new URLSearchParams(query))}
       </main>
       <footer>Private archive. It describes and does not rate anyone. Numbers come from EA.</footer>
     </>

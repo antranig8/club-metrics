@@ -18,7 +18,7 @@ const statistic = (name: string, rest: Partial<Schema["Statistic"]>): Schema["St
   name, state: "agreed", value: null, named: null, events: null, attribution: "unverified", ...rest,
 });
 const match: Schema["MatchDetail"] = {
-  match: summary, corrected_at: [at], technical_pilot: false,
+  match: summary, corrected_at: [at], technical_pilot: false, shows_rating: true,
   appearances: [
     {
       player_id: "1", player: "Ada", held: false, evidence: "inflated", position: "midfielder",
@@ -36,16 +36,18 @@ const match: Schema["MatchDetail"] = {
 const overview: Schema["Overview"] = {
   club: "Example FC", records: [], season: null, evidence: none,
   coverage: {
-    last_sync: null, first_sync: null, up_to_date: false, unattended_authorized: false, waiting_until: null,
+    last_sync: null, first_sync: null, up_to_date: false, waiting_until: null,
     attention: ["no_recent_sync"], window_gaps: [], interruptions: [], rejected_matches: 0,
     league_shortfalls: [{ start: at, end: at, missing: 2 }],
   },
 };
 
+const LOCAL: Schema["Session"] = { login: false, name: null, role: "owner", synthetic: false };
+
 let answers: Record<string, unknown>;
 
 beforeEach(() => {
-  answers = {};
+  answers = { "/api/session": LOCAL };
   vi.stubGlobal("scrollTo", vi.fn());
   vi.stubGlobal("fetch", async (path: string) => {
     const found = answers[path.split("?")[0]!];
@@ -76,6 +78,14 @@ test("every number carries its evidence", async () => {
   );
   expect(within(row).getByText("Surplus")).toBeTruthy();
   expect(screen.getByText(/EA's opinion/)).toBeTruthy();
+});
+
+test("EA's opinion leaves no trace while it is switched off", async () => {
+  answers["/api/matches/9"] = { ...match, shows_rating: false };
+  open("#/matches/9");
+  await screen.findByRole("link", { name: "Ada" });
+  expect(screen.queryByText(/EA's (rating|opinion)/)).toBeNull();
+  expect(screen.queryByText(/8\.25/)).toBeNull();
 });
 
 test("held players show nothing but their name", async () => {
@@ -123,12 +133,57 @@ test("an unknown match gives the server's reason", async () => {
 });
 
 
+test("a broken address shows the missing page", async () => {
+  for (const address of ["#/players/%", "#/matches/%E0%A4%A", "#/nowhere"]) {
+    open(address);
+    expect(await screen.findByRole("heading", { name: "There is no such page" })).toBeTruthy();
+    cleanup();
+  }
+});
+
 test("a held profile makes no claim of zero time", async () => {
   answers["/api/players/2"] = {
     player: { id: "2", name: "Bo", appearances: 1, first: at, last: at, current_member: null },
-    positions: {}, recorded_seconds: null, appearances: [], offset: 0, evidence: { ...none, held: 1 },
+    positions: {}, recorded_seconds: null, shows_rating: true, appearances: [], offset: 0, evidence: { ...none, held: 1 },
   } satisfies Schema["PlayerProfile"];
   open("#/players/2");
   expect(await screen.findByText(/No playing time available/)).toBeTruthy();
   expect(screen.getByText(/EA's opinion/)).toBeTruthy();
+});
+
+test("nothing is requested or shown before signing in", async () => {
+  answers["/api/session"] = { ...LOCAL, login: true, role: null, synthetic: true };
+  const asked: [string, RequestInit?][] = [];
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
+    asked.push([path, options]);
+    if (options?.method !== "POST") return answer(path, options);
+    if (!String(options.body).includes("cm_right")) return new Response("{}", { status: 401 });
+    answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "member" };
+    return new Response(null, { status: 204 });
+  });
+  open("#/players");
+  const field = await screen.findByLabelText("Your key");
+  // Inside a landmark, so that nobody skips past it.
+  expect(screen.getByRole("complementary", { name: "About this data" }).textContent).toMatch(/Synthetic data/);
+  await userEvent.type(field, "cm_wrong{Enter}");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/not valid/);
+  expect(asked.every(([path]) => path === "/api/session")).toBe(true);
+  await userEvent.clear(field);
+  await userEvent.type(field, "cm_right{Enter}");
+  expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+  // Individual players are for the owner. The server enforces it.
+  expect(screen.queryByRole("link", { name: "Players" })).toBeNull();
+});
+
+test("an ended session returns to the sign-in page", async () => {
+  answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "owner" };
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path === "/api/session") return answer(path);
+    answers["/api/session"] = { ...LOCAL, login: true, role: null };
+    return new Response('{"detail":"sign in first"}', { status: 401 });
+  });
+  open("");
+  expect(await screen.findByLabelText("Your key")).toBeTruthy();
 });

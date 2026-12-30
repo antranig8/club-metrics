@@ -1,6 +1,6 @@
 # Operating collection
 
-**2026-12-27 · Database tested on Neon with synthetic data. Collection remains unscheduled.**
+**2026-12-27 · The owner approved [a two-week trial](deployment.md#the-trial) of scheduled collection. EA access is unresolved.**
 How collection can run without a person starting it, what remains to be approved, and what to do
 when it fails. Provider facts were read on this date and change often.
 
@@ -11,11 +11,12 @@ when it fails. Provider facts were read on this date and change often.
 | 1 | EA access | Ask EA for written permission first. Do not schedule collection before an answer. |
 | 2 | Manual collection meanwhile | Pause API use pending clarification. Manual screen records remain useful. |
 | 3 | Host | Vercel Schedules with Neon, both on free plans, as a trial with an end date |
-| 4 | Cadence | Every 30 minutes |
+| 4 | Cadence | Every 30 minutes. The owner chose hourly. |
 | 5 | Outside monitor | A free service that emails when heartbeats stop. It receives a request and no data. |
 | 6 | Backups | Weekly to a computer you control, with a restore test each month |
 
-Each is separate. Approving a host does not approve collection.
+Each is separate. On 2026-12-27 the owner approved 3 as a trial at an hourly cadence, without
+waiting for the answer recommended in 1. Decisions 5 and 6 are open.
 
 ## EA access
 
@@ -45,9 +46,9 @@ endpoints, and no term that names them. Other trackers using them prove nothing 
 A request to EA can be this short:
 
 > I run a private, non-commercial history of my own Pro Clubs team's matches. May I read my
-> club's results and opponent context from the endpoints behind your public Clubs page with
-> a fixed User-Agent every 30 minutes? A cycle typically needs 5 to 19 requests and could
-> make up to 57 attempts with retries. I would stop on request and follow any limits.
+> club's results and member totals from the endpoints behind your public Clubs page with
+> a fixed User-Agent every hour? A cycle typically needs 5 to 9 requests and could
+> make up to 27 attempts with retries. I would stop on request and follow any limits.
 
 ## Hosting
 
@@ -71,12 +72,14 @@ exhaust that margin. With five idle minutes after each run the monthly estimate 
 
 | Cadence | Runs | Neon compute hours of 100 |
 |---|---:|---:|
+| **60 minutes, used in the trial** | 744 | 17 |
 | 30 minutes | 1,488 | 34 |
 | 15 minutes | 2,976 | 68 |
 | Continuous worker, 5 minutes | 8,928 | 186. **Exceeds the plan.** |
 
 These are estimates. Fix the compute size at 0.25 and check actual use after three days. A shorter
 cadence separates progression readings between matches better, which helps classification.
+Hourly leaves room for about two missed runs in a row at the busiest pace seen so far.
 
 The 34 CU-hour case assumes about 5.5 minutes awake per run. App reads, backups,
 other branches and autoscaling consume the same project allowance. Measure storage growth
@@ -86,12 +89,12 @@ if the transfer budget allows. Restore drills must include a new reader and fres
 
 Use a [static Schedule](https://vercel.com/docs/schedules), distinct from
 [Hobby Cron Jobs](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing) (daily only).
-The repository has no scheduler adapter. Override the image's continuous worker command
-with a single cycle, migrate separately, and verify the chosen runtime's limits and quotas.
+[Its configuration](deployment.md#the-scheduler) runs a single cycle in the existing image, so
+no adapter is needed. Migrate separately, and verify the chosen runtime's limits and quotas.
 [Hobby Functions](https://vercel.com/docs/functions/limitations) have a 300-second ceiling.
 The request budget cannot bound a streaming response, DB stalls, cold start or shutdown.
 Rehearse those and missed or duplicated deliveries using synthetic data before any trial.
-Measure actual lateness, including a 45-minute nominal gap between consecutive starts.
+Measure actual lateness and the longest gap between consecutive starts.
 Alert separately on strict status and quota headroom. A heartbeat proves match sync only.
 
 Use the **direct** Neon address or Supabase's session pooler on port 5432. Known transaction
@@ -99,12 +102,13 @@ pooler addresses are rejected. Verify session affinity independently.
 
 ### Prepare Neon
 
-The owner chose Neon as the intended database host on 2026-12-27. That does not approve
-uploading private club data or collecting unattended. Validate with synthetic data only.
+The owner chose Neon as the database host on 2026-12-27 and approved
+[storing the real archive there](deployment.md#before-private-data) for their own use, then the
+trial. Test with synthetic data only.
 
 | File, ignored by Git | Holds | Used for |
 |---|---|---|
-| `.env` | The local database | Manual collection. Do not point it at Neon before private data is approved there. |
+| `.env` | The local database | Local commands. Do not collect into it during the trial, or point it at Neon. |
 | `.env.neon-test` | `TEST_DATABASE_URL` for `clubmetrics_test` on a disposable Neon branch | The test suite |
 | `.env.neon` | `DATABASE_URL` for the default branch | Migrations |
 
@@ -129,18 +133,24 @@ off and its compute fixed at 0.25. The [reader's password](private-app.md#run-it
 
 ## How a scheduled run behaves
 
-`club-metrics collect --unattended` runs one cycle and exits. Set `POLL_INTERVAL_SECONDS` to the
-schedule's interval, because freshness and backoff are measured against it.
+`club-metrics collect --unattended --classify` runs one cycle, classifies what it stored and exits.
+Set `POLL_INTERVAL_SECONDS` to the schedule's interval, because freshness, backoff and the handling of
+repeated deliveries are measured against it.
 
 | Situation | Response |
 |---|---|
-| `UNATTENDED_UNTIL` unset or past | Exits 3 without contacting EA. This also applies to `worker`. Use it to end a trial and to stop before EA changes the game edition. |
-| Delivered twice, or two runs overlap | One collects, the other exits 0 |
-| EA refuses or rate limits | The pause applies to this club's collection, including backfill, doubling to an hour or longer if EA asks. Later runs exit 1 without contacting EA. Standalone search is independent. |
+| `UNATTENDED_UNTIL` unset or past, or `UNATTENDED_CLUB` is not the configured club | Exits 3 without contacting EA. This also applies to `worker`. Use it to end a trial and to stop before EA changes the game edition. |
+| EA's name for the club is not `EA_CLUB_NAME` | The run fails after that one request and stores nothing. After a real renaming, change the setting. |
+| The stored name is not `EA_CLUB_NAME` and EA does not answer | The same. Only EA's confirmation of the new name lets collection go on. |
+| Two runs overlap | One collects, the other exits 0 |
+| Delivered twice, one after the other | A run that starts within half the interval of one that already synced the matches exits 0 without contacting EA. After a failed run the wait is five minutes. After an interrupted one there is none. |
+| EA refuses or rate limits | The pause applies to this club's collection, including backfill. It starts at the interval and doubles up to an hour, or up to the interval if that is longer. A longer `Retry-After` is kept. Later runs exit 1 without contacting EA. Standalone search is independent. |
+| Classification fails | The matches are kept and the run exits 1. The next run classifies them. |
 | EA is slow | No request starts after `CYCLE_BUDGET_SECONDS`. The run is partial and the next one continues. |
 | Host stops the process | Finished matches are kept. The next run marks the old one interrupted. |
 | Host freezes with the lock held | PostgreSQL ends the session after the budget plus two minutes of inactivity. Late writes fail. |
 | Database unreachable | Exits 1. The next run starts afresh. |
+| The database login can do more or less than [its script](../scripts/collector_role.sql) grants | Exits 1 before contacting EA. A `worker` on the owner's computer is exempt. |
 
 ## Knowing when something is wrong
 
@@ -148,8 +158,13 @@ schedule's interval, because freshness and backoff are measured against it.
 
 | Code | Meaning and action |
 |---|---|
-| `no_recent_sync` | No full match sync for three intervals. Look at `last_run`, then the scheduler. |
-| `refused_by_ea` | Leave it alone until `waiting_until`. If it repeats, stop and review access. |
+| `no_recent_sync` | One run was missed: no full match sync for the interval plus 25 minutes, or for three intervals if those are shorter. Look at `last_run`, then the scheduler. |
+| `incomplete_run` | The last run was partial, failed or interrupted. Read its errors. |
+| `refused_by_ea` | Leave it alone until `waiting_until`. |
+| `repeatedly_refused_by_ea` | EA refused the last three runs. Stop and review access. |
+| `low_window_overlap` | In the last day a window shared three matches or fewer with the stored history. The next long session could lose some. |
+| `classification_behind` | Conclusions about stored matches are missing, or no longer follow from the evidence after a correction, so the application hides them. New evidence has the cycle's limit plus five minutes. Run `classify` and find out why the scheduled one did not. |
+| `authorization_ends_soon` | `UNATTENDED_UNTIL` is less than two days away. Collection stops by itself unless the owner decides otherwise. |
 | `new_window_gap` | In the last week a window shared nothing with the stored history. Matches are probably lost. |
 | `new_league_shortfall` | EA's season counter grew by more than the stored league matches. Compare with the in-game history and record what is missing. |
 | `rejected_matches` | Payloads are kept but not readable. They are retried after a parser fix. |
@@ -162,8 +177,28 @@ The counter check covers league matches in the current season only. It assumes E
 within an hour and cannot name the missing match. Playoffs and friendlies rely on window gaps. An
 empty list is not proof of a complete history.
 
-`status` cannot report a scheduler that never starts. Set `HEARTBEAT_URL` to a monitor that expects
-a request after each sync and alerts when none arrives. Treat the address as a secret.
+### An outside monitor
+
+`status` cannot report a scheduler that never starts, so something outside the host has to notice
+silence. Any free monitor that alerts when an expected request does not arrive will do. Create one
+for each address.
+Their addresses are secrets and belong in the scheduler's settings only.
+
+| Setting | Requested after | Alerts when |
+|---|---|---|
+| `HEARTBEAT_URL` | Every unattended run that synced all match categories | Collection stopped, was refused or fails |
+| `JOB_HEARTBEAT_URL` | Every run that was complete and also classified its matches | Matches arrive but part of the job does not |
+| `BACKUP_HEARTBEAT_URL` | Every `backup-check` without a problem | A copy is old, damaged or missing, or nobody checks |
+
+For the first two set the period to the interval and the grace to 25 minutes, so that one missed run
+alerts. Hosts can start a run late, and the grace covers that. Send alerts to someone who reads them.
+
+Before relying on one, test it with a monitor of its own and no collection. Request its address once,
+let it expire, confirm the alert arrived, then request it again and confirm the recovery message.
+Record the date. Never test by calling EA or by breaking production.
+
+Each week compare the stored matches with the in-game history. No monitor can see a match that EA
+never listed.
 
 ## Backup and restore
 
@@ -193,16 +228,66 @@ RESTORE_DATABASE_URL=postgresql://localhost/clubmetrics_restore \
 To recover, restore into a new database, run `alembic upgrade head`, change `DATABASE_URL` and,
 only if authorized, start one manual `collect`. Keep the damaged database until `status` looks right.
 
-Backups contain player names and are not encrypted. Keep them on an encrypted disk and never in this
-repository. Nothing deletes old ones.
+These files contain player names and are not encrypted. Keep them on an encrypted disk and never in
+this repository. Nothing deletes old ones.
+
+### Encrypted copies outside the host
+
+**Prepared and tested on synthetic data. Not set up for the real archive, which needs the owner's
+approval of a place, a login and a frequency.** The host's own history covers a few hours at most, so
+a mistake found the next day can only be undone from a separate copy.
+
+A copy is one [age](https://age-encryption.org) file with the dump and its manifest inside. The
+computer that makes copies holds only the public half of the key and cannot read them back.
+
+```sh
+uv sync --extra backup
+uv run --extra backup club-metrics backup-key FILE      # once, on the owner's own computer
+uv run --extra backup club-metrics backup FOLDER --receipts OTHER_FOLDER
+uv run --extra backup club-metrics backup-check FOLDER --receipts OTHER_FOLDER
+uv run --extra backup club-metrics restore FOLDER/NAME.tar.age --identity FILE --sha256 DIGEST
+```
+
+| Rule | Reason |
+|---|---|
+| Use the [backup login](../scripts/backup_role.sql) | Neither the collector nor the application may read every table. This one may, and it writes nothing. |
+| Always give `--receipts` | It asks for an encrypted copy. Without a valid `BACKUP_RECIPIENT` the command then fails and writes nothing. Without `--receipts` and without that setting, `backup` makes a **readable** copy, meant for this computer only. |
+| Set `BACKUP_RECIPIENT` | With it, `backup` leaves only an encrypted file. A blank or wrong value is refused. Readable parts exist briefly in a private temporary folder. A killed run can leave them there, so use an encrypted disk. |
+| Keep the key file in two places, neither with the copies nor on the host | Without it every copy is lost. With it anyone can read them. |
+| Keep receipts apart from the copies | Anyone with the public key can make a file that opens. Only the receipt's digest shows that it is ours. |
+| Run `backup-check` on the place the copies end up | It finds a copy that is old, missing, altered or never delivered. It needs no key and no database. Success requests `BACKUP_HEARTBEAT_URL`, so a [monitor](#an-outside-monitor) also notices when the check itself stops. |
+| Keep at least two generations, better seven daily and four weekly | Damage may be copied before it is noticed. Nothing here deletes one. |
+
+The frequency is the loss accepted. Daily copies risk about a day of changes, though EA's window of
+ten matches in each category can return some. Weekly copies risk a week, most of it for good.
+
+### Recovery drill
+
+Do this before relying on the copies, then every three months and after each migration. Never use the
+archive's own database as the target.
+
+1. Fetch a copy and its receipt without using the primary host. Note the time.
+2. Restore it into a new empty database with `--identity` and `--sha256`. The command compares every
+   table, checks that new rows cannot reuse an ID, and reports the schema version and seconds taken.
+3. Run `alembic upgrade head` and `alembic check`.
+4. Run the three role scripts and set new passwords. A dump holds no privileges.
+5. Start the application against the copy, on `127.0.0.1` and with the **same** `APP_HIDDEN_PLAYERS`
+   and `APP_HOLD_AFTER`. Confirm that everyone who withdrew is absent and held values are still held.
+6. Do not collect from EA. The [drill's test](../backend/tests/test_backup.py) continues collection
+   against synthetic responses instead.
+7. Record the date, the copy's age, the total time and any problem. Drop the drill's database.
+
+**The database does not contain the settings that hide people.** Keep the current values of
+`APP_HIDDEN_PLAYERS` and `APP_HOLD_AFTER` with the key, and update them whenever they change. An
+archive restored without them would publish someone who withdrew.
 
 ## Before activation
 
 1. Record decisions 1 to 6 with dates.
 2. Tell the squad what is stored and where, and agree how someone can withdraw.
-3. Create the database in one region with two roles, an owner for collection and a reader for the
-   application. Restore the latest backup into it and compare.
-4. Set the secrets at the host. Set `UNATTENDED_UNTIL` two weeks ahead and turn the schedule on.
+3. Create the database in one region with [three logins](deployment.md#environments): the owner for
+   migrations, a collector and a reader. Restore the latest backup into it and compare.
+4. [Deploy](deployment.md#deploy) and set the secrets at the host. Set `UNATTENDED_UNTIL` two weeks ahead and turn the schedule on.
 5. While nobody in the squad uses this computer, confirm that a real match arrives.
 6. Stop the schedule on purpose and confirm that the alert arrives. Turn it on again and confirm
    recovery.

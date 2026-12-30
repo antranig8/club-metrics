@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statistics */
+        get: operations["statistics_api_statistics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/matches/{match_id}": {
         parameters: {
             query?: never;
@@ -89,18 +106,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/statistics": {
+    "/api/session": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Statistics */
-        get: operations["statistics_api_statistics_get"];
+        /** Session */
+        get: operations["session_api_session_get"];
         put?: never;
-        post?: never;
-        delete?: never;
+        /** Sign In */
+        post: operations["sign_in_api_session_post"];
+        /** Sign Out */
+        delete: operations["sign_out_api_session_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -167,8 +186,6 @@ export interface components {
             first_sync: string | null;
             /** Up To Date */
             up_to_date: boolean;
-            /** Unattended Authorized */
-            unattended_authorized: boolean;
             /** Waiting Until */
             waiting_until: string | null;
             /** Attention */
@@ -238,6 +255,8 @@ export interface components {
             corrected_at: string[];
             /** Technical Pilot */
             technical_pilot: boolean;
+            /** Shows Rating */
+            shows_rating: boolean;
             /** Appearances */
             appearances: components["schemas"]["Appearance"][];
         };
@@ -330,6 +349,8 @@ export interface components {
             };
             /** Recorded Seconds */
             recorded_seconds: number | null;
+            /** Shows Rating */
+            shows_rating: boolean;
             evidence: components["schemas"]["EvidenceCounts"];
             /** Offset */
             offset: number;
@@ -410,6 +431,20 @@ export interface components {
              */
             last_confirmed: string;
         };
+        /**
+         * Session
+         * @description Who is asking. The role is null until they sign in.
+         */
+        Session: {
+            /** Login */
+            login: boolean;
+            /** Name */
+            name: string | null;
+            /** Role */
+            role: ("owner" | "member") | null;
+            /** Synthetic */
+            synthetic: boolean;
+        };
         /** Shortfall */
         Shortfall: {
             /**
@@ -424,6 +459,11 @@ export interface components {
             end: string;
             /** Missing */
             missing: number;
+        };
+        /** SignIn */
+        SignIn: {
+            /** Key */
+            key: string;
         };
         /**
          * Statistic
@@ -525,6 +565,26 @@ export interface operations {
             };
         };
     };
+    statistics_api_statistics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalogue"];
+                };
+            };
+        };
+    };
     match_api_matches__match_id__get: {
         parameters: {
             query?: never;
@@ -610,7 +670,7 @@ export interface operations {
             };
         };
     };
-    statistics_api_statistics_get: {
+    session_api_session_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -625,8 +685,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Catalogue"];
+                    "application/json": components["schemas"]["Session"];
                 };
+            };
+        };
+    };
+    sign_in_api_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_out_api_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

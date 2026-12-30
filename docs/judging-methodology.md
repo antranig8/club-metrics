@@ -159,7 +159,7 @@ results. 5. Defer if the outcome is still unresolved.
 | **Annual dates** | Best fixed before results are known | Start at the first reliable match. Announce the cutoff ahead. |
 | **Definitions** | What is decisive, how strong an opponent is, which successes are comparable, and what proves a contribution | Record stakes before kickoff. Describe a contribution by actions, not presence. |
 | **Governance details** | Consent, retention, appeals, corrections after release and how long a month can be reconsidered | Release as a separate owner decision |
-| **Permissions** | Other clubs, continuous or hosted collection, and the [private application](private-app.md) each need their own approval | Manual collection for the intended club only |
+| **Permissions** | Other clubs, continuous or hosted collection, and the [private application](private-app.md) each need their own approval | Intended club only. Manual collection, and a [trial of scheduled collection](deployment.md#the-trial) approved on 2026-12-27. |
 
 ## Questions for evidence
 

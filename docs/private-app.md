@@ -1,8 +1,8 @@
 # Private descriptive application
 
 **2026-12-27 · First version built and tested on synthetic data.** It shows the stored evidence to
-one person, on the computer that holds the database, and judges nobody. Using it on real data waits
-for the [decisions](#decisions-needed) below. Hosting and sharing are not approved.
+one person and judges nobody. The owner approved [hosting](deployment.md) the real archive for their
+own use. Sharing it is not approved.
 
 | Shows | Never shows |
 |---|---|
@@ -10,7 +10,7 @@ for the [decisions](#decisions-needed) below. Hosting and sharing are not approv
 | Match history with the certainty of each classification, and corrections | Totals, averages or rates of a player's statistics, or side-by-side comparisons |
 | Both EA sources for each statistic of our players, per match | Sorting by a statistic, "best" marks, colors for good and bad |
 | A player's appearances by date, positions, recorded time, kinds of evidence | Opposing players, raw payloads |
-| EA's rating and man of the match, labelled as EA's opinion | A number without its state |
+| EA's rating and man of the match, labelled as EA's opinion. Off for real data until [decision 4](#decisions-needed). | A number without its state |
 
 **Added since the proposal.** Club results per category, positions played, recorded time and counts of
 evidence states. They describe the archive and opportunity. None measures how well someone played.
@@ -72,6 +72,7 @@ Open `http://127.0.0.1:8000`. For synthetic development only, run `npm run dev` 
 | `APP_DATABASE_URL` | Required. Use the dedicated role in [reader_role.sql](../scripts/reader_role.sql). |
 | `APP_HOLD_AFTER` | Hide player statistics from this instant inclusive. Can start earlier than the [catalogue](data-inventory.md) declaration, never later. |
 | `APP_HIDDEN_PLAYERS` | EA player IDs, separated by commas, that appear nowhere |
+| `APP_SHOW_EA_RATING` | `true` once decision 4 approves EA's rating and man of the match. Synthetic data always shows them. |
 
 ## Design
 
@@ -103,13 +104,15 @@ less. Page the overview's evidence count by period if real archives make it slow
   Team scores, stored appearance dates and held counts remain visible. A time-based headcount
   is hidden if anyone is held or withdrawn. Missing time stays unknown. `validate` and direct
   database access are outside this protection.
-- **Local only.** The address is fixed. The `Host` header is checked, no other origin gets access and
-  no route writes.
+- **Local by default.** `club-metrics app` has a fixed address. The `Host` header is checked, no
+  other origin gets access and no route writes to the database. Hosting adds
+  [Vercel's login, and optionally one of its own](deployment.md#who-can-open-it).
 - **Two read-only layers.** Startup checks the login, membership, grants and ownership in the
   default schema. Connections default to read-only. New tables need explicit review. A database
   login can still read private raw fields in allowed tables, including other clubs in them.
   Keep credentials private and separate. Recheck after migrations, restores or role changes.
-- **Nothing leaves the computer.** The page may load only its own files. Requests are not logged.
+- **The page loads only its own files.** Locally nothing leaves the computer and requests are not
+  logged. Hosted, Neon holds the data and Vercel logs requested addresses, which contain player IDs.
 - **Withdrawal** hides the configured player IDs in the app. Restart after edits and check each
   ID. Original rows, backups, browser history and other people's recollection remain.
   Loopback has no login. Other accounts and programs on this computer may reach the server.
@@ -122,13 +125,7 @@ less. Page the overview's evidence count by period if real archives make it slow
 | 1. Real data, locally | Reader role on the private database, squad informed, one session of use | Decisions 1 and 2 |
 | 2. Reading aids | Date filter, progression over the season, export for the owner | Feedback from slice 1 |
 | 3. Player totals | Sums with the share of appearances they rest on | Decision 3 |
-| 4. Hosting | Login, roles per person, security review, one region with the database | [Operations](operations.md), consent, separate approval |
-
-For slice 4, [Vercel](https://vercel.com/docs/frameworks/backend/fastapi) is an option only.
-Standard [deployment protection](https://vercel.com/docs/deployment-protection) excludes
-production domains. Require authentication and authorization for every client and API URL,
-including previews and aliases, then test denial from outside. Separate the reader and
-collector secrets. Check quotas, private logs, retention and withdrawal before hosting.
+| 4. Hosting | [Built](deployment.md), for the owner only | [What remains](deployment.md#before-private-data) |
 
 Award pages could later use the same server, after
 [release](judging-methodology.md#prerequisites-for-scoring).
@@ -137,7 +134,7 @@ Award pages could later use the same server, after
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Use on the real archive, by the owner, on this computer | Approve after review |
+| 1 | Use on the real archive, by the owner | **Approved 2026-12-27**, hosted behind Vercel's login |
 | 2 | The squad | Say what is shown and offer withdrawal before first use |
 | 3 | Totals per player, such as goals over a season | Not yet. Disputed counts affect some players far more than others, so sums would look like a ranking and favor whoever collects surplus. |
 | 4 | EA's rating and man of the match on match and player pages | Keep, labelled, never averaged |

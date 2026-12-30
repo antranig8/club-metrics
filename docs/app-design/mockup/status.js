@@ -58,7 +58,8 @@ const STATUS = [
     ['Evidence marks', 'ready', 'Real evidence has more states. Counted only marks inclusion in mock totals.'],
     ['Loading, empty and error states', 'ready', 'Drawn as examples. The application has its own.'],
     ['Shot maps, heat maps, passing networks', 'data', 'EA does not supply them. Left out on purpose.'],
-    ['Sign-in and hosted use', 'decision', 'Not designed and not approved.'],
+    ['Hosted use', 'ready', 'Approved for the owner only, behind Vercel’s login.'],
+    ['Sign-in page', 'ready', 'Exists for APP_LOGIN=key. Not designed.'],
   ]],
 ];
 const statusTag = (g) => `<b class="st st-${g}">${GROUPS[g][0]}</b>`;

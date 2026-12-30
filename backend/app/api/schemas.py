@@ -3,11 +3,24 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class _View(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class SignIn(_View):
+    key: str = Field(max_length=100)
+
+
+class Session(_View):
+    """Who is asking. The role is null until they sign in."""
+
+    login: bool  # Whether the application itself asks for a key.
+    name: str | None
+    role: Literal["owner", "member"] | None
+    synthetic: bool
 
 
 class Conclusion(_View):
@@ -60,7 +73,6 @@ class Coverage(_View):
     last_sync: datetime | None
     first_sync: datetime | None
     up_to_date: bool
-    unattended_authorized: bool  # Whether unattended collection is currently authorized.
     waiting_until: datetime | None
     attention: list[str]
     window_gaps: list[Gap]
@@ -141,6 +153,7 @@ class MatchDetail(_View):
     match: MatchSummary
     corrected_at: list[datetime]
     technical_pilot: bool
+    shows_rating: bool  # False while the owner has not approved showing EA's opinion.
     appearances: list[Appearance]
 
 
@@ -169,6 +182,7 @@ class PlayerProfile(_View):
     player: PlayerSummary
     positions: dict[str, int]
     recorded_seconds: int | None
+    shows_rating: bool
     evidence: EvidenceCounts
     offset: int
     appearances: list[PlayerAppearance]

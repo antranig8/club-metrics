@@ -14,9 +14,11 @@ from app.ea.client import EABudgetError, EAClient
 from app.ingestion import continuity
 from app.ingestion.collector import Collector
 from app.ingestion.continuity import Shortfall, interruptions, league_shortfalls
-from app.ingestion.status import collection_status
+from app.ingestion.status import collection_status, overdue_after
 from app.ingestion.worker import unattended_cycle
-from factories import BASE_TIME, match
+from app.judging.classification import classify_club
+from app.judging.evidence import configured_club
+from factories import BASE_TIME, CLUB_ID, match
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -35,9 +37,19 @@ def runs(engine):
         return session.scalars(select(IngestionRun).order_by(IngestionRun.id)).all()
 
 
+def classify(engine, settings, clock):
+    classify_club(engine, configured_club(engine, settings), clock.now)
+
+
+def authorized(settings, until):
+    return settings.model_copy(
+        update={"unattended_until": until, "unattended_club": settings.club_key}
+    )
+
+
 def fresh_process(engine, ea, settings, clock, **options):
     if settings.unattended_until is None:
-        settings = settings.model_copy(update={"unattended_until": clock.now + timedelta(days=1)})
+        settings = authorized(settings, clock.now + timedelta(days=1))
     client = EAClient("common-gen5", transport=ea.transport, sleep=lambda _: None, **options)
     return Collector(engine, client, settings, clock=clock)
 
@@ -84,6 +96,35 @@ def test_a_repeated_delivery_does_not_call_ea_again(engine, ea, settings, clock)
     # A person may repeat at will, and the next scheduled run is unaffected.
     assert fresh_process(engine, ea, settings, clock).run().status == "success"
     clock.advance(300)
+    assert fresh_process(engine, ea, settings, clock).run(unattended=True).status == "success"
+
+
+@pytest.mark.parametrize("interval", [3600, 5400])
+def test_a_late_repeat_belongs_to_the_same_slot(engine, ea, settings, clock, interval):
+    settings = settings.model_copy(update={"poll_interval_seconds": interval})
+    start = clock.now
+
+    def deliver(seconds):
+        clock.now = start + timedelta(seconds=seconds)
+        ea.requests.clear()
+        return fresh_process(engine, ea, settings, clock).run(unattended=True).status
+
+    assert deliver(0) == "success"
+    for seconds in (299, 300, 900):
+        assert deliver(seconds) == "skipped" and ea.requests == []
+    # The next slot counts even if this one started 15 minutes late and that one on time.
+    assert deliver(interval - 900) == "success"
+    assert len(runs(engine)) == 2
+
+
+def test_a_repeat_may_recover_what_an_unsuccessful_run_missed(engine, ea, settings, clock):
+    settings = settings.model_copy(update={"poll_interval_seconds": 5400})
+    ea.responses[LEAGUE] = httpx.Response(503)
+    assert fresh_process(engine, ea, settings, clock).run(unattended=True).status == "partial"
+    clock.advance(299)
+    assert fresh_process(engine, ea, settings, clock).run(unattended=True).status == "skipped"
+    ea.responses[LEAGUE] = [match(1)]
+    clock.advance(1)
     assert fresh_process(engine, ea, settings, clock).run(unattended=True).status == "success"
 
 
@@ -190,9 +231,15 @@ def test_authorization_ends_by_itself():
         database_url="postgresql://u@h/d",
         ea_club_id="1",
         unattended_until="2027-01-31T00:00:00Z",
+        unattended_club="fc27/common-gen5/1",
     )
     assert settings.allows_unattended(datetime(2027, 1, 30, tzinfo=UTC))
     assert not settings.allows_unattended(datetime(2027, 1, 31, tzinfo=UTC))
+    # The approval names one club in one edition on one platform.
+    now = datetime(2027, 1, 1, tzinfo=UTC)
+    for other in ({"ea_club_id": "2"}, {"ea_platform": "x"}, {"ea_game_edition": "fc28"}):
+        assert not settings.model_copy(update=other).allows_unattended(now)
+    assert not settings.model_copy(update={"unattended_club": ""}).allows_unattended(now)
     with pytest.raises(ValueError):  # Without an offset, the end would be ambiguous.
         Settings(
             _env_file=None,
@@ -227,6 +274,45 @@ def test_heartbeat_is_sent_only_after_a_sync(engine, ea, settings, clock, caplog
     ea.responses[LEAGUE] = [match(1)]
     assert cycle().matches_synced  # A failing monitor never fails the collection.
     assert "heartbeat failed" in caplog.text and "secret" not in caplog.text
+
+
+def test_a_finished_job_is_reported_apart_from_a_sync(engine, ea, settings, clock, caplog):
+    beats, steps = [], []
+
+    def cycle(fail=False):
+        def follow_up():
+            steps.append(clock.now)
+            if fail:
+                raise RuntimeError("a private row")
+
+        beats.clear()
+        clock.advance(600)
+        return unattended_cycle(
+            fresh_process(engine, ea, settings, clock),
+            "https://monitor.test/sync",
+            follow_up=follow_up,
+            job_heartbeat_url="https://monitor.test/job",
+            transport=httpx.MockTransport(
+                lambda request: beats.append(request.url.path) or httpx.Response(200)
+            ),
+        )
+
+    assert cycle().status == "success" and beats == ["/sync", "/job"]
+    # Matches arrived although the member list did not. They are still classified.
+    ea.responses["members/stats"] = httpx.Response(503)
+    clock.advance(3600)
+    result = cycle()
+    assert (result.status, result.matches_synced, beats) == ("partial", True, ["/sync"])
+    assert len(steps) == 2
+    assert "incomplete_run" in collection_status(engine, settings, clock.now)["attention"]
+    ea.responses["members/stats"] = {"members": [{"name": "Player1"}]}
+    result = cycle(fail=True)
+    assert (result.status, result.follow_up_failed, beats) == ("success", True, ["/sync"])
+    assert "private row" not in caplog.text
+    # A repeat, or a run that EA's pause holds back, finishes nothing.
+    steps.clear()
+    clock.advance(-600)
+    assert cycle().status == "skipped" and (beats, steps) == ([], [])
 
 
 @pytest.mark.parametrize(
@@ -303,6 +389,7 @@ def test_status_reports_losses_that_the_window_cannot_show(engine, ea, settings,
     ea.responses[LEAGUE] = [match(n) for n in (12, 10, 2, 1)]
     ea.responses[SEASON][1].update(gamesPlayed="43", wins="23")
     fresh_process(engine, ea, settings, clock).run()
+    classify(engine, settings, clock)
 
     report = collection_status(engine, settings, clock.now)
     assert report["healthy"] and report["suspected_gaps"] == []
@@ -327,6 +414,111 @@ def test_status_shows_how_close_the_window_came_to_losing_matches(engine, ea, se
     assert report["smallest_window_overlap_last_30_days"]["leagueMatch"] == 1
     with Session(engine) as session:
         assert len(session.scalars(select(Match)).all()) == 19
+
+
+def test_the_first_missed_run_is_overdue_and_an_ordinary_late_one_is_not():
+    minutes = {s // 60: overdue_after(s).total_seconds() / 60 for s in (300, 1800, 3600, 5400)}
+    assert minutes == {5: 15, 30: 55, 60: 85, 90: 115}
+    for interval, limit in minutes.items():
+        assert interval < 30 or interval + 15 + 5 < limit < 2 * interval
+
+
+def test_a_shrinking_overlap_raises_an_alert_before_anything_is_lost(engine, ea, settings, clock):
+    fresh_process(engine, ea, settings, clock).run()
+
+    def attention(newest):
+        clock.advance(600)
+        ea.responses[LEAGUE] = [match(n) for n in range(newest, newest - 10, -1)]
+        fresh_process(engine, ea, settings, clock).run()
+        return collection_status(engine, settings, clock.now)["attention"]
+
+    assert "low_window_overlap" in attention(9)  # Two of ten were known.
+    clock.advance(86400)
+    assert "low_window_overlap" not in attention(15)  # Four were known.
+    assert "low_window_overlap" in attention(22)
+
+
+def test_refusals_in_a_row_need_a_decision(engine, ea, settings, clock):
+    ea.responses["clubs/info"] = httpx.Response(403)
+    for number in range(1, 4):
+        fresh_process(engine, ea, settings, clock).run()
+        attention = collection_status(engine, settings, clock.now)["attention"]
+        assert ("repeatedly_refused_by_ea" in attention) == (number == 3)
+        clock.now = runs(engine)[-1].retry_at
+
+
+def test_matches_left_without_a_conclusion_are_noticed(engine, ea, settings, clock):
+    def waiting():
+        report = collection_status(engine, settings, clock.now)
+        assert ("classification_behind" in report["attention"]) == bool(
+            report["matches_awaiting_classification"]
+        )
+        return report["matches_awaiting_classification"]
+
+    fresh_process(engine, ea, settings, clock).run()
+    assert waiting() == 0  # The step after collection may still be running.
+    clock.advance(3600)
+    assert waiting() == 2
+    classify(engine, settings, clock)
+    assert waiting() == 0
+
+
+@pytest.mark.parametrize("interval", [300, 5400])
+def test_a_correction_that_was_not_classified_again_is_noticed(
+    engine, ea, settings, clock, interval
+):
+    """The heartbeats differ: matches arrived, the whole job failed. Status says so as well."""
+    settings = settings.model_copy(update={"poll_interval_seconds": interval})
+    beats = []
+
+    def cycle(follow_up):
+        beats.clear()
+        clock.advance(5400)
+        return unattended_cycle(
+            fresh_process(engine, ea, settings, clock),
+            "https://monitor.test/sync",
+            follow_up=follow_up,
+            job_heartbeat_url="https://monitor.test/job",
+            transport=httpx.MockTransport(
+                lambda request: beats.append(request.url.path) or httpx.Response(200)
+            ),
+        )
+
+    def fail():
+        raise RuntimeError
+
+    def waiting():
+        report = collection_status(engine, settings, clock.now)
+        count = report["matches_awaiting_classification"]
+        assert ("classification_behind" in report["attention"]) == bool(count)
+        return count
+
+    cycle(lambda: classify(engine, settings, clock))
+    clock.advance(3600)
+    assert (waiting(), beats) == (0, ["/sync", "/job"])
+    corrected = match(2)
+    corrected["clubs"][CLUB_ID]["matchType"] = "5"
+    ea.responses[LEAGUE] = [corrected, match(1)]
+    result = cycle(fail)
+    assert (result.matches_updated, result.follow_up_failed, beats) == (1, True, ["/sync"])
+    assert waiting() == 0  # The step after collection may still be running.
+    clock.advance(600)
+    assert waiting() >= 1
+    # Collecting again without anything new does not hide it. Classifying resolves it.
+    cycle(fail)
+    assert waiting() >= 1
+    cycle(lambda: classify(engine, settings, clock))
+    assert (waiting(), beats) == (0, ["/sync", "/job"])
+
+
+def test_the_end_of_an_authorization_is_announced(engine, settings, clock):
+    settings = authorized(settings, clock.now + timedelta(days=3))
+    soon = "authorization_ends_soon"
+    assert soon not in collection_status(engine, settings, clock.now)["attention"]
+    clock.advance(86400)
+    assert soon in collection_status(engine, settings, clock.now)["attention"]
+    clock.advance(2 * 86400)
+    assert soon not in collection_status(engine, settings, clock.now)["attention"]
 
 
 def test_strict_status_fails_on_anything_that_needs_attention(monkeypatch, capsys):
@@ -387,7 +579,7 @@ def test_three_unreliable_days_of_scheduled_runs(engine, ea, settings, clock, ou
 
 
 def test_expiry_between_requests_stops_the_cycle(engine, ea, settings, clock):
-    settings = settings.model_copy(update={"unattended_until": clock.now + timedelta(seconds=1)})
+    settings = authorized(settings, clock.now + timedelta(seconds=1))
 
     def late(_):
         clock.advance(2)

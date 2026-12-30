@@ -3,6 +3,9 @@ import type { components } from "./schema";
 
 export type Schema = components["schemas"];
 
+/** Sent when the server no longer accepts the session. */
+export const SIGNED_OUT = "clubmetrics:signed-out";
+
 export type Loaded<T> = { data?: T; error?: string; retry: () => void };
 
 /** Load one address. A new address never shows the previous one's data. */
@@ -32,7 +35,25 @@ async function load<T>(path: string, signal: AbortSignal): Promise<T> {
     throw new Error("The application's server is not running.");
   }
   if (response.ok) return response.json();
+  if (response.status === 401) dispatchEvent(new Event(SIGNED_OUT));
   const body = await response.json().catch(() => null);
   const detail = typeof body?.detail === "string" ? body.detail : `status ${response.status}`;
   throw new Error(`The server answered: ${detail}.`);
+}
+
+/** Exchange a key for a session cookie, which scripts cannot read. */
+export async function signIn(key: string): Promise<string | undefined> {
+  const response = await fetch("/api/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key }),
+  }).catch(() => null);
+  if (response?.ok) return undefined;
+  return response?.status === 401 || response?.status === 422
+    ? "This key is not valid. Check that you copied all of it."
+    : "The server did not answer. Try again in a moment.";
+}
+
+export async function signOut(): Promise<void> {
+  await fetch("/api/session", { method: "DELETE" }).catch(() => null);
 }

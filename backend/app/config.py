@@ -1,11 +1,29 @@
 """Runtime configuration, read from environment variables or a local .env file."""
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal, Self
 
-from pydantic import AwareDatetime, Field, HttpUrl, SecretStr, field_validator
+from pydantic import (
+    AwareDatetime,
+    Field,
+    HttpUrl,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
 from sqlalchemy.exc import ArgumentError
+
+
+class BackupSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    # The public half of the key from `backup-key`. With it, `backup` writes encrypted copies only.
+    # Set but blank is a mistake, never a request for a readable copy.
+    backup_recipient: str | None = None
+    # Requested after each successful `backup-check`. The monitor alerts when it stops hearing.
+    backup_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
 
 
 class DatabaseSettings(BaseSettings):
@@ -60,13 +78,29 @@ class Settings(DatabaseSettings):
     # Collection without a person starting it is refused unless this lies in the future. It
     # records the owner's approval, ends a trial and stops before EA moves to a new edition.
     unattended_until: AwareDatetime | None = None
+    # The club that approval covers, as edition/platform/ID. Anything else is refused before the
+    # first request, so a changed EA_CLUB_ID cannot carry the approval to another club.
+    unattended_club: str = ""
     # No request starts after this. Hosts stop a run without warning, commonly after 300 seconds.
     cycle_budget_seconds: int = Field(default=240, ge=60, le=900)
     # Requested after each successful unattended sync. The monitor alerts when it stops hearing.
     heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
+    # Requested only when the whole scheduled job succeeded, classification included.
+    job_heartbeat_url: HttpUrl | None = Field(default=None, repr=False)
+
+    @property
+    def club_key(self) -> str:
+        return f"{self.ea_game_edition}/{self.ea_platform}/{self.ea_club_id}"
 
     def allows_unattended(self, now: datetime) -> bool:
-        return self.unattended_until is not None and now < self.unattended_until
+        return (
+            self.unattended_until is not None
+            and now < self.unattended_until
+            and self.unattended_club == self.club_key
+        )
+
+
+SYNTHETIC = "synthetic"  # The edition of invented data, so real and invented records never mix.
 
 
 class AppSettings(Settings):
@@ -76,7 +110,51 @@ class AppSettings(Settings):
     # May start the hold earlier than the catalogue declaration.
     # Unset holds everything that could still test the statistics catalogue.
     app_hold_after: AwareDatetime | None = None
+    # EA's rating and man of the match. Invented players always show them.
+    app_show_ea_rating: bool = False
     # EA player IDs, separated by commas, that the application never shows.
     app_hidden_players: str = Field(
         default="", pattern=r"^\s*([\w-]{1,32}(\s*,\s*[\w-]{1,32})*)?\s*$"
     )
+
+
+class HostedSettings(AppSettings):
+    """The application on the internet. Anything missing or unsafe keeps it from starting."""
+
+    model_config = SettingsConfigDict(env_file=None)
+
+    # "key" asks everyone for their own key. "vercel" relies on Vercel's login alone, so whoever
+    # passes it sees everything. The application cannot tell whether that login is switched on.
+    app_login: Literal["key", "vercel"] = "key"
+    # One name:role:digest per person, as `club-metrics key` prints them.
+    app_people: SecretStr | None = None
+    app_session_secret: SecretStr | None = Field(default=None, min_length=32)
+    # The day the owner approved hosting private data. Unset allows synthetic data only.
+    app_private_approved: date | None = None
+    # Set by Vercel. Requests for any other host are refused.
+    vercel_env: Literal["production", "preview"]
+    vercel_url: str = Field(min_length=1)
+    vercel_branch_url: str = ""
+    vercel_project_production_url: str = ""
+
+    @property
+    def hosts(self) -> list[str]:
+        hosts = [self.vercel_url, self.vercel_branch_url]
+        if self.vercel_env == "production":
+            hosts.append(self.vercel_project_production_url)
+        return [host for host in hosts if host]
+
+    @model_validator(mode="after")
+    def _is_safe_to_host(self) -> Self:
+        approved = self.app_private_approved and self.vercel_env == "production"
+        if self.ea_game_edition != SYNTHETIC and not approved:
+            raise ValueError("private data needs APP_PRIVATE_APPROVED, in production only")
+        if self.app_login == "key" and not (self.app_people and self.app_session_secret):
+            raise ValueError("signing in by key needs APP_PEOPLE and APP_SESSION_SECRET")
+        query = make_url(self.database_url.get_secret_value()).query
+        # Encryption alone would accept any server. Either of these proves which one answers.
+        if query.get("sslmode") != "verify-full" and not (
+            query.get("sslmode") == "require" and query.get("channel_binding") == "require"
+        ):
+            raise ValueError("APP_DATABASE_URL needs sslmode and channel_binding set to require")
+        return self

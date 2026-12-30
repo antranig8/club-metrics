@@ -36,8 +36,9 @@ as an import of this file. Change a rule at its source.
 | Trace a cycle or a write | `backend/app/ingestion/{collector,store}.py`, `backend/app/db/models.py`, `backend/tests/test_collector.py` |
 | Investigate freshness, retries or missing matches | [Operations](docs/operations.md), `backend/app/ingestion/{status,continuity,worker}.py`, `backend/tests/test_{operations,worker}.py` |
 | Change the private application | [Application](docs/private-app.md), `backend/app/api/`, `backend/tests/test_api.py`, `frontend/src/` |
+| Change hosting, logins, roles or the schedule | [Deployment](docs/deployment.md), `backend/app/api/{access,hosted}.py`, `vercel.json`, `deploy/collector/`, `backend/tests/test_hosted.py` |
 | Change how anything looks | [Application design](docs/app-design/README.md), [awards center](docs/awards-center/README.md). Approved look. Check each feature's status before building it. |
-| Change backup or restore | `backend/app/db/backup.py`, `backend/tests/test_backup.py` |
+| Change backup or restore | `backend/app/db/{backup,offsite}.py`, `backend/tests/test_backup.py` |
 
 ## Preserve these boundaries
 

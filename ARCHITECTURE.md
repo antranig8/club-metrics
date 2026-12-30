@@ -55,9 +55,10 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
    after prior history are suspect. Overlap cannot prove continuity. Status compares EA's
    season counter with the stored league matches to find losses the window cannot show.
 4. Fetch `members/stats`, `members/career/stats` and `club/playoffAchievements` on their
-   slower schedule. Keep sources separate. Fetch `clubs/overallStats` once per opponent of
-   the last 24 hours, because EA only serves current totals. Finish the run with endpoint
-   outcomes and counts.
+   slower schedule. Keep sources separate. Finish the run with endpoint outcomes and counts.
+   **Every request concerns the configured club.** The client refuses any other club ID before
+   sending. Opponents are known only from our own matches. The season search takes our club's
+   name and only our own entry is kept.
 5. Retry transient failures with bounded jitter and honor `Retry-After`. A refusal or
    exhausted rate limit stops subsequent requests in that cycle. The worker backs off.
    Review persistent schema errors, blocks and stale snapshots before trusting coverage.
@@ -86,7 +87,7 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 | Phase | Scope |
 |---|---|
 | 1 · Collection | Local backfill and repeat verified on the intended club. |
-| A · Operation | Scheduled cycles, loss detection, monitoring and backups [prepared locally](docs/operations.md). EA access, hosting and activation need approval. |
+| A · Operation | Scheduled cycles, loss detection, monitoring and backups [prepared locally](docs/operations.md) and running on Vercel as [a trial](docs/deployment.md#the-trial). EA access is unresolved. |
 | 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings](docs/phase-2.md). |
 | 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
 | 3A · Methodology | [Approved policy and open decisions](docs/judging-methodology.md), backed by [synthetic comparisons](docs/phase-3a.md). No scoring. |

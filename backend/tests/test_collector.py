@@ -1,4 +1,5 @@
 import copy
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -11,6 +12,7 @@ from app.db.models import (
     IngestionRun,
     Match,
     MatchRevision,
+    OpponentSnapshot,
     Player,
     PlayerMatchStats,
     PlayerStatSnapshot,
@@ -18,15 +20,16 @@ from app.db.models import (
 )
 from app.db.session import advisory_lock
 from app.ea import parsing
-from app.ea.client import EAClient
+from app.ea.client import EAClient, EAScopeError
 from app.ingestion import store
-from app.ingestion.collector import Collector, club_key, record_baseline
+from app.ingestion.collector import Collector, record_baseline
 from app.ingestion.status import collection_status
-from factories import CLUB_ID, OPPONENT_ID, match, player
+from factories import CLUB_ID, CLUB_NAME, OPPONENT_ID, match, player
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 LEAGUE = "clubs/matches:leagueMatch"
+SEASON = "currentSeasonLeaderboard/search"
 
 
 @pytest.fixture
@@ -326,7 +329,7 @@ def test_two_tracked_clubs_share_one_match(collector, engine, ea, settings, db):
 
 
 def test_only_one_worker_collects_at_a_time(collector, engine, ea, settings, db):
-    with advisory_lock(engine, f"club-metrics:{club_key(settings)}", 60) as acquired:
+    with advisory_lock(engine, f"club-metrics:{settings.club_key}", 60) as acquired:
         assert acquired
         assert collector.run().status == "skipped"
     assert ea.requests == []
@@ -334,7 +337,7 @@ def test_only_one_worker_collects_at_a_time(collector, engine, ea, settings, db)
 
 
 def test_interrupted_run_is_marked(collector, engine, settings, clock, db):
-    db.add(IngestionRun(club_key=club_key(settings), started_at=clock.now, status="running"))
+    db.add(IngestionRun(club_key=settings.club_key, started_at=clock.now, status="running"))
     db.commit()
     collector.run()
     assert [run.status for run in rows(db, IngestionRun)] == ["interrupted", "success"]
@@ -366,12 +369,81 @@ def test_baseline_is_kept_as_given(collector, engine, settings, clock, db):
     assert (saved.raw, saved.division_code) == (observation, None)
 
 
-def test_name_mismatch_is_flagged(engine, ea, settings: Settings):
+def test_another_clubs_name_stops_the_cycle_before_anything_is_stored(
+    engine, ea, settings: Settings, db, clock
+):
+    def run(name):
+        client = EAClient("common-gen5", transport=ea.transport)
+        named = settings.model_copy(update={"ea_club_name": name})
+        ea.requests.clear()
+        return Collector(engine, client, named, clock=clock).run()
+
+    assert run("Someone Else").status == "failed"
+    assert ea.requests == ["clubs/info"] and rows(db, Club) == []
+    assert run(" example fc ").status == "success"
+    # The stored name counts too, without waiting until the club is due to be verified again.
+    assert run("Someone Else").status == "failed"
+    assert ea.requests == ["clubs/info"]
+    assert "EA_CLUB_NAME" in rows(db, IngestionRun)[-1].error_summary
+
+
+@pytest.mark.parametrize("status", [403, 429, 500, 503])
+def test_a_known_mismatch_stays_closed_until_ea_confirms_the_name(
+    engine, ea, settings: Settings, db, clock, status
+):
+    def run(name):
+        client = EAClient("common-gen5", transport=ea.transport, sleep=lambda _: None)
+        named = settings.model_copy(update={"ea_club_name": name})
+        clock.advance(7200)
+        ea.requests.clear()
+        return Collector(engine, client, named, clock=clock).run()
+
+    assert run("").status == "success"
+    [stored] = rows(db, Club)
+    ea.responses["clubs/info"] = httpx.Response(status)
+    result = run("Someone Else")
+    assert set(ea.requests) == {"clubs/info"}
+    assert (result.status, result.matches_synced) == ("failed", False)
+    assert [club.name for club in rows(db, Club)] == [stored.name]
+    if status == 503:
+        # A club whose stored name is the intended one is still collected meanwhile.
+        result = run(stored.name)
+        assert (result.status, result.matches_synced) == ("partial", True)
+        # So is the renamed club, once EA answers with the new name.
+        ea.responses["clubs/info"] = {CLUB_ID: {"clubId": int(CLUB_ID), "name": "Someone Else"}}
+        assert run("Someone Else").status == "success"
+
+
+def test_only_the_intended_club_is_ever_requested(collector, ea, db, clock):
+    """Every request of every kind of cycle, including retries after a failure."""
+    clock.now = datetime.fromtimestamp(match(2)["timestamp"], UTC) + timedelta(minutes=5)
+    collector.run()
+    ea.responses[LEAGUE] = [match(3), match(2), match(1)]
+    failures = iter([503, 503])
+
+    def flaky(_request):
+        status = next(failures, 200)
+        return httpx.Response(status, json=[{"clubId": CLUB_ID, "wins": "1"}])
+
+    ea.responses["clubs/overallStats"] = flaky
+    clock.advance(3600)
+    assert collector.run(force_aggregates=True).status == "success"
+    assert ea.requests.count("clubs/overallStats") == 4  # One, then two retries of another.
+    for endpoint, asked in zip(ea.requests, ea.asked, strict=True):
+        assert asked["platform"] == "common-gen5"
+        # The season search takes a name. Only our own entry of its answer is kept.
+        club = asked.get("clubIds") or asked.get("clubId") or asked.get("clubName")
+        assert club == (CLUB_NAME if endpoint == SEASON else CLUB_ID)
+    assert db.scalar(select(func.count()).select_from(OpponentSnapshot)) == 0
+
+
+def test_a_request_about_another_club_is_never_sent(ea):
     client = EAClient("common-gen5", transport=ea.transport)
-    renamed = settings.model_copy(update={"ea_club_name": "Someone Else"})
-    result = Collector(engine, client, renamed).run()
-    assert result.status == "success"
-    assert "warning" in result.endpoint_results["clubs/info"]
+    client.start_budget(60, club_id=CLUB_ID)
+    for request in (client.club_info, client.overall_stats, client.member_stats):
+        with pytest.raises(EAScopeError):
+            request(OPPONENT_ID)
+    assert ea.requests == []
 
 
 def test_recovered_rejection_cannot_replace_a_newer_correction(collector, ea, db, monkeypatch):
