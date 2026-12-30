@@ -26,6 +26,10 @@ Only the last belongs in `screens`. Unknowns and missed captures matter.
    uv run --frozen club-metrics validate --template private/game-01.json --statistics goals assists shots passes_completed passes_attempted
    ```
 
+   `evidence` and `validate` print values of every stored match, including
+   [sealed ones](phase-3b.md#the-seal). While a seal is in place, run them only on a copy
+   without those matches.
+
    Omit `--statistics` for the entire [catalogue](data-inventory.md). Add
    `--match ID` for an earlier match. A second person can look up the ID if necessary.
    The template never overwrites an existing file.

@@ -91,8 +91,8 @@ and [SDK](https://github.com/alex-jordan547/proclubs-sdk) are discovery aids onl
 | 2 · Judging foundation | Classification, participation and evidence coverage under the [constitution](docs/judging-constitution.md). [Findings](docs/phase-2.md). |
 | 2B · Validation | Statistics catalogue, validation against stored rows and in-game screens. [Findings and readiness](docs/phase-2b.md). Confirming the catalogue and progression rules needs [owner captures](docs/in-game-validation.md). |
 | 3A · Methodology | [Approved policy and open decisions](docs/judging-methodology.md), backed by [synthetic comparisons](docs/phase-3a.md). No scoring. |
-| 3B · Evidence | [Validation plan](docs/phase-3b.md) for attribution, roles, norms and lost evidence, within manual collection for the intended club. |
-| 3C · Synthetic method | [Experiments on invented appearances](docs/phase-3c.md). No real-data adapter. Qualification, calibration and evidence gates remain open. |
+| 3B · Evidence | **Current.** [Validation plan](docs/phase-3b.md) for attribution, roles, norms and lost evidence. [Stored matches first](docs/phase-3b.md#archive-first), manual captures only for what they cannot answer. |
+| 3C · Synthetic method | Closed. [Reviewed candidate on invented appearances](docs/phase-3c.md), without a real-data adapter. Every number and evidence gate remains open. |
 | 3D–3E · Judging | Blind trial and release, in the order of the [prerequisites](docs/judging-methodology.md#prerequisites-for-scoring). |
 | 4 · Read API | [First version](docs/private-app.md) for coverage, matches and players, on synthetic data. Awards later. |
 | 5 · Dashboard | First private client for the same views. Comparisons and awards need separate approval. |

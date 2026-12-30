@@ -182,8 +182,8 @@ The owner cannot settle these by choice. Each needs data or simulation.
 
 | Gate | Needs | Status |
 |---|---|---|
-| **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | [First pilot](phase-3b.md#pilot-result) done. Attribution remains open. |
-| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | [Candidate method](phase-3c.md) corrected after two [independent reviews](phase-3c.md#what-the-review-changed) and calibrated on synthetic windows. A focused check of the last corrections is pending. The rules file waits for approved numbers. |
+| **3B · Evidence** | Attribution, role coverage, stakes and continuity shown for the fields used, each through a reviewed PR | [First pilot](phase-3b.md#pilot-result) done. The [stored matches](phase-3b.md#archive-first) come next. Attribution remains open. |
+| **3C · Synthetic method** | The procedure as pure functions under `backend/app/judging/`, with a versioned rules file | Synthetic foundation closed. The [candidate method](phase-3c.md) passed its final [independent review](phase-3c.md#what-the-review-changed) and is merged. Some [requirements](phase-3c.md#requirements) are not met. The rules file waits for approved numbers. |
 | **Owner decisions** | The open decisions above, informed by 3C | Open |
 | **3D · Blind trial** | Reviewed evidence, frozen rules, a finished window nobody has evaluated, hidden names | Blocked by the gates above |
 | **3E · Release** | Independent review and a separate decision by the owner | Blocked |

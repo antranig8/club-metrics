@@ -3,32 +3,39 @@
 Answers the Phase 3B questions that need no new captures (docs/phase-3b.md): how reliable one
 appearance is, who loses evidence, how many outside players each role has, whether the likely
 controller of AI teammates plays less with their own pro, what the possession codes may count,
-and what is stored.
+how well opponents fix a role's reference, how far EA's two sources differ, and what is stored.
 It names nobody, compares no players and changes no status.
 
-    uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
+    uv run --frozen python scripts/evidence_readiness.py --cohort private/cohort-local.json \
+        > private/readiness.json
+
+It loads only the matches that the private record of scripts/archive_seal.py lists as opened, and
+stops unless they are exactly the admitted ones.
+Sealed and unlisted ones are counted from their category and time (docs/phase-3b.md#the-seal).
 """
 
+import argparse
 import hashlib
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from math import ceil
+from math import ceil, fsum, sqrt
 from pathlib import Path
 from statistics import correlation, fmean, pstdev
 from typing import Any
 
+import archive_seal
 from app.config import Settings
-from app.db.models import ClubSnapshot
+from app.db.models import ClubSnapshot, Match
 from app.db.session import make_engine
 from app.ea import events, parsing
 from app.ea.parsing import to_rating
 from app.judging import classification, participation, statistics, validation
-from app.judging.classification import category
 from app.judging.evidence import configured_club
 from app.judging.participation import measure
 from app.judging.statistics import CATALOGUE, FINGERPRINT, VERIFIED, total
-from app.judging.validation import Row, _matches, _sides
+from app.judging.validation import Row, _sides
+from archive_seal import COMPETITIVE, Person
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -51,9 +58,21 @@ DEFINITIONS = {
     "a separate record of who was on ANY can test the question.",
     "possession_codes": "correlations of community codes. They can refute a label, not prove one.",
     "refitted_norms": "the same, with role norms measured again. Neither is a confidence interval.",
+    "sealed, unlisted": "matches kept unseen for the checks declared before anyone looked at them, "
+    "and matches the private record does not list. Counted only. A session ends with a break of "
+    "more than three hours.",
+    "role_references": "opponents only, per full match and weighted by playing time. The spread is "
+    "between rates, which are volatile for part of a match. The error is the standard error of the "
+    "average in spreads, with each match as one cluster, for the matches that contribute. "
+    "Opponents of one club are no random sample, and the figures describe EA's records, not what "
+    "people did.",
+    "source_differences": "EA's named count minus its events, on both sides, grouped by completed "
+    "passes. The scaled size is the unweighted root mean square of these count gaps, divided by "
+    "the role's spread of event rates among opponents. It measures disagreement between the "
+    "sources, not the error of either. Both can be wrong together.",
 }
 SELECTION = (
-    "Every stored league and playoff match of the configured club, over all history. Everyone "
+    "Every opened league and playoff match of the configured club. Everyone "
     "with positive playing time on either side, including technical pilots for research only. "
     "Count zero-time club rows separately. Reliability excludes withheld rows and goalkeepers."
 )
@@ -62,13 +81,14 @@ SELECTION = (
 PLANNED_PEOPLE = 107
 # Community labels under test (docs/phase-3b.md). None is established.
 LOST, WON, FAILED_PASS = (105, 106, 107), (108, 109, 110), (216,)
+CORE = tuple(s for s in CATALOGUE if s.status == VERIFIED)
 Observation = tuple[str, str, float]  # Person, match, value.
 MISSING, INVALID = "missing", "invalid"
 
 
 def tool_version() -> str:
     """Hash of the code that reads and selects rows, whatever the line endings."""
-    used = (events, parsing, classification, participation, statistics, validation)
+    used = (archive_seal, events, parsing, classification, participation, statistics, validation)
     paths = [Path(__file__), *(Path(module.__file__) for module in used)]
     text = "\0".join(path.read_text(encoding="utf-8") for path in paths)
     return hashlib.sha256(text.encode()).hexdigest()
@@ -259,6 +279,93 @@ def possession_codes(rows: list[Row]) -> dict[str, Any]:
     }
 
 
+def counted(row: Row, statistic: statistics.Statistic, source: str) -> int | None:
+    """One source's count. A withheld row has zeros in every named field, which are no counts."""
+    if source == "events":
+        return total(row.events, statistic.codes) if row.events and statistic.codes else None
+    if not statistic.named or row.participation.statistics == "withheld":
+        return None
+    return row.named(statistic.named)
+
+
+def reference(values: list[tuple[str, float, float]]) -> dict[str, Any] | None:
+    """Production per full match from (match, share of the match, count), and how well it is known.
+
+    People of one match share it, so the match is the unit and not the person.
+    """
+    clusters = {match for match, *_ in values}
+    if len(clusters) < 3:
+        return None
+    time = fsum(share for _, share, _ in values)
+    expected = fsum(count for *_, count in values) / time
+    spread = sqrt(fsum(s * (count / s - expected) ** 2 for _, s, count in values) / time)
+    missed = defaultdict(float)
+    for match, share, count in values:
+        missed[match] += count - expected * share
+    n = len(clusters)
+    error = sqrt(n / (n - 1) * fsum(x * x for x in missed.values())) / time
+    return {
+        "matches": n,
+        "expected": expected,
+        "spread": spread,
+        "error": error / spread if spread else None,
+    }
+
+
+def role_references(rows: list[Row], own: str) -> dict[str, Any]:
+    """What opponents say about each role, for the reference error of the candidate method."""
+    outside = defaultdict(list)
+    for row in rows:
+        if row.club_id != own and row.participation.clock_share:
+            outside[row.role].append(row)
+    found = {}
+    for role, theirs in sorted(outside.items()):
+        found[role] = {
+            "matches": len({r.match_id for r in theirs}),
+            "people": len({r.player_id for r in theirs}),
+            "statistics": {},
+        }
+        for s in CATALOGUE:
+            if s.status in ("experimental", "contradictory"):
+                continue
+            for source in ("named", "events"):
+                values = [
+                    (r.match_id, r.participation.clock_share, count)
+                    for r in theirs
+                    if (count := counted(r, s, source)) is not None
+                ]
+                if values:
+                    found[role]["statistics"].setdefault(s.name, {})[source] = reference(values)
+    return found
+
+
+def source_differences(rows: list[Row], references: dict[str, Any]) -> dict[str, Any]:
+    """How often EA's two counts of one thing differ, and how far where a spread is known.
+
+    Rows are grouped as in the frozen checks, by the sign of the difference in completed passes.
+    """
+    found = {}
+    for s in CORE:
+        groups = defaultdict(list)
+        for row in rows:
+            known = references.get(row.role, {}).get("statistics", {}).get(s.name, {})
+            spread = (known.get("events") or {}).get("spread")
+            events = total(row.events, s.codes) if row.events is not None else None
+            groups[Person(row.raw).kind].append((row.named(s.named), events, spread))
+        found[s.name] = {}
+        for kind, values in sorted(groups.items()):
+            gaps = [(a - b, spread) for a, b, spread in values if None not in (a, b)]
+            scaled = [gap / spread for gap, spread in gaps if spread]
+            found[s.name][kind] = {
+                "rows": len(gaps),
+                "unreadable": len(values) - len(gaps),
+                "differ": sum(gap != 0 for gap, _ in gaps),
+                "scaled_rows": len(scaled),
+                "scaled_size": round(sqrt(fmean(x * x for x in scaled)), 2) if scaled else None,
+            }
+    return found
+
+
 def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
     # Resolve identity before fitting norms or counting outside players. The caller
     # selects a single edition/platform and the current revision of each match.
@@ -292,6 +399,7 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
     for row in rows:
         if row.club_id != own:
             outside[row.role][row.player_id] += 1
+    references = role_references(rows, own)
     return {
         "matches": matches,
         "our_rows_by_role": Counter(row.role for row in ours),
@@ -314,6 +422,8 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
         },
         "own_pro_opportunity": own_pro_opportunity(rows, own),
         "possession_codes": possession_codes(rows),
+        "role_references": references,
+        "source_differences": source_differences(rows, references),
         "outside_players": {
             role: {
                 "people": len(seen),
@@ -325,16 +435,24 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
     }
 
 
-def report(engine: Engine, settings: Settings) -> dict[str, Any]:
+def report(engine: Engine, settings: Settings, record: Path) -> dict[str, Any]:
+    cohort = archive_seal.load_cohort(record.read_bytes(), settings)
     club_id = configured_club(engine, settings)
-    reading = engine.execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True)
-    with Session(reading) as session:
-        stored = [
-            (category(match.api_match_type, match.raw).value or "unknown", match)
-            for match in _matches(session, club_id).values()
-        ]
-        counter = session.scalars(
-            select(ClubSnapshot)
+    with Session(archive_seal.read_only(engine)) as session:
+        stored = archive_seal.metadata(session, club_id)
+        archive_seal.verify(stored, cohort.opened, None, archive_seal.SEALED_FROM)
+        opened = session.scalars(
+            select(Match)
+            .where(archive_seal.admitted(settings, cohort.opened))
+            .order_by(Match.played_at, Match.id)
+        ).all()
+        counter = session.execute(
+            select(
+                ClubSnapshot.id,
+                ClubSnapshot.observed_at,
+                ClubSnapshot.last_observed_at,
+                ClubSnapshot.games_played,
+            )
             .where(
                 ClubSnapshot.club_id == club_id,
                 ClubSnapshot.source_endpoint == "currentSeasonLeaderboard/search",
@@ -342,9 +460,11 @@ def report(engine: Engine, settings: Settings) -> dict[str, Any]:
             .order_by(ClubSnapshot.observed_at.desc(), ClubSnapshot.id.desc())
             .limit(1)
         ).first()
-    chosen = [match for kind, match in stored if kind in ("league", "playoff")]
+    chosen = [match for match in stored if match.category in COMPETITIVE]
+    sealed = [match for match in chosen if match.ea_match_id in cohort.sealed]
+    listed = cohort.opened.keys() | cohort.sealed.keys()
     rows = [
-        row for match in chosen for side in _sides(match, unrecorded=True).values() for row in side
+        row for match in opened for side in _sides(match, unrecorded=True).values() for row in side
     ]
     snapshot = counter and {
         "id": counter.id,
@@ -357,17 +477,21 @@ def report(engine: Engine, settings: Settings) -> dict[str, Any]:
         "edition": settings.ea_game_edition,
         "platform": settings.ea_platform,
         "selection": SELECTION,
-        "matches_by_category": Counter(kind for kind, _ in stored),
+        "matches_by_category": Counter(match.category for match in stored),
         "season_counter_snapshot": snapshot,
+        "sealed_from": cohort.sealed_from,
+        "sealed_until": cohort.sealed_until,
         "statistics_catalogue": FINGERPRINT,
         "tool_version": tool_version(),
     }
-    # Everything the figures depend on. Any change to it changes the fingerprint.
+    # Everything the figures depend on. Any change to it changes the fingerprint. A revision of a
+    # match that was not read must not show, so those enter by category and time alone.
     inputs = [
         manifest,
         settings.ea_club_id,
         counter and counter.games_played,
-        [(kind, m.ea_match_id, m.played_at, m.content_hash) for kind, m in stored],
+        sorted(cohort.opened.items()),
+        [(m.category, m.played_at) for m in stored],
     ]
     return {
         "notice": NOTICE,
@@ -376,7 +500,13 @@ def report(engine: Engine, settings: Settings) -> dict[str, Any]:
         "input_fingerprint": hashlib.sha256(
             json.dumps(inputs, sort_keys=True, default=str).encode()
         ).hexdigest(),
-        **readiness(rows, settings.ea_club_id, len(chosen)),
+        "sealed": {
+            "matches": len(sealed),
+            "sessions": max(archive_seal.sessions(m.played_at for m in sealed), default=0),
+        },
+        "unlisted": sum(match.ea_match_id not in listed for match in chosen),
+        "archive_checks": {"opened": archive_seal.archive_checks(opened)},
+        **readiness(rows, settings.ea_club_id, len(opened)),
         "continuity": {
             "all_history": {
                 "first_stored": min((m.played_at for m in chosen), default=None),
@@ -391,9 +521,18 @@ def report(engine: Engine, settings: Settings) -> dict[str, Any]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
+    parser.add_argument(
+        "--cohort", type=Path, required=True, help="private record made by archive_seal.py"
+    )
+    chosen = parser.parse_args()
     settings = Settings()
     engine = make_engine(settings.database_url.get_secret_value())
-    print(json.dumps(report(engine, settings), indent=2, default=str))
+    try:
+        found = report(engine, settings, chosen.cohort)
+    except archive_seal.SealError as exc:
+        raise SystemExit(f"stopped: {exc}") from None
+    print(json.dumps(found, indent=2, default=str))
 
 
 if __name__ == "__main__":

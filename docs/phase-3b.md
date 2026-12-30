@@ -1,6 +1,7 @@
 # Phase 3B: evidence validation plan
 
-**2026-12-28 · First pilot independently checked for feasibility.** See the [result](#pilot-result).
+**2026-12-28 · Current phase. [Stored matches come first](#archive-first).** Manual captures fill only
+the gaps they leave. The [first pilot](#pilot-result) was independently checked for feasibility.
 Statistics move through the [reliability tiers](judging-methodology.md#approved-decisions) of
 decision 14. None has reached the validated tier, so no real appearance can earn merit yet.
 The [methodology](judging-methodology.md#questions-for-evidence) lists what each workstream
@@ -45,11 +46,159 @@ high as this, with 95% confidence:
 This covers one yes-or-no question. The same players returning, or several fields tested at
 once, need their own allowance.
 
+## Archive first
+
+**Declared 2026-12-28, before anyone working on the method viewed a value of the later matches.** The
+archive can refute a reading of EA's data and measure several inputs of the
+[candidate method](phase-3c.md). It cannot show who performed an action, so it validates no statistic
+by itself (decision 14). Nothing here ranks, scores or compares club members.
+
+| Stored league matches | Matches | Sessions | Use |
+|---|---:|---:|---|
+| 24 and 25 December | 10 | 2 | Discovery. They suggested every reading below. |
+| 27 December, the pilot | 1 | 1 | Research only |
+| 28 December UTC, declared 28 December | 7 | 1 | **Sealed** |
+| 29 December until 05:00 UTC, added by the amendment | 9 | 1 | **Sealed** |
+
+No playoff is stored. A session ends with a break of more than three hours.
+
+**Amended 2026-12-29, before any opening.** The first declaration covered every match from 28 December
+UTC, then seven. One approved collection has since stored nine more from the next evening, so far only
+in the local database. Only counts, times and run status were read. Both sessions stay sealed and
+**open together, once**. The cohort ends at 2026-12-29 05:00 UTC. Later matches belong to later
+hypotheses and stay unlisted.
+
+### The seal
+
+- **The 11 opened matches are fixed.** `ADMITTED` in [`archive_seal.py`](../scripts/archive_seal.py) is
+  a digest of their EA IDs and revisions. It comes from a backup whose last match was stored on
+  27 December, before the first sealed match was played. The digest reveals no ID.
+- **A record of a store is a proposal.** `record` lists what one store holds now, by ID and revision, and
+  the file stays in `private/`. The [readiness report](../scripts/evidence_readiness.py) and the opening
+  refuse any record whose opened matches are not exactly the admitted ones. So a record made
+  after a corrected time, an exchange or a revision is refused, even if every count stays the same.
+- **The report requests payloads of admitted matches only.** For all others PostgreSQL returns the
+  time, the revision and EA's category code of each club.
+- **It cannot open anything.** Opening is a separate command.
+- `evidence` and `validate` have no such limit. Do not run them on a store with sealed matches.
+
+An earlier version of the report did load sealed payloads, although it printed only counts. Independent
+review found this at `398ef39`. The next one accepted any fresh record, so a corrected time could admit
+a sealed match (`765be07`). Squad members may know their own results. The seal covers whoever
+designs or assesses the checks.
+
+### Frozen checks
+
+The code is `archive_checks`. It reads completed passes, goals, shots, assists, playing time, the team's
+goals and the event codes named below. It skips every other code before looking at its value, so the
+[possession codes](#possession) stay unread.
+
+**Definitions, the same for every check**
+
+| Term | Meaning |
+|---|---|
+| Pass difference | Named completed passes minus codes 215 + 153 |
+| Ordinary row | At least one named pass, and a difference of at most 2 either way |
+| Surplus, deficit | More than 2 above, more than 2 below |
+| Blank, no passes | No named passes although EA recorded some, or none in either source |
+| Unreadable | One of the two counts cannot be read |
+| Lost record, unknown time | Playing time of zero, or none stated. Zero does not prove absence. |
+| Nonzero pair | At least one of the two sides is above zero. Two zeros are counted apart and support nothing. |
+
+**The checks.** Earlier totals are exploratory. They suggested the checks and confirm nothing.
+
+| Check | Unit and exclusions | Earlier matches | If it fails once |
+|---|---|---:|---|
+| Goals, shots and assists agree exactly on ordinary rows | Row with positive time | 38, 60 and 29, all | Ordinary rows are not safe either |
+| A side with fewer than eleven recorded people has exactly one surplus | Side. Left out with a lost, unknown, unreadable or blank row | 14 of 14 | The surplus is not simply the account on ANY |
+| A side with eleven has none | Same | 1 of 1 | Same |
+| Named goals on surplus rows and code 214 on all others add up to the score | Side. Both sides are left out if either has a lost or unknown time | 16 of 16 | The reconstruction does not hold. It does not say why. |
+| 217 = 13 + 18, 157 = 36 + 37, 219 = 99 to 103 | Row with positive time | 70, 35 and 81, all | That code loses its proposed meaning |
+
+- **Each result comes with its coverage:** nonzero pairs, double zeros, unreadable inputs, every
+  exclusion by reason, and the sessions that said anything. Without a test the result is *untested*.
+- **The score check leaves out matches with a lost record.** It failed on the pilot, where the striker's
+  record and goal were lost. The limit was added after that and before any opening. The pilot stays a
+  counterexample to the unrestricted claim.
+- **Goals can still be lost in ways the score check hides.** Errors within a side can cancel.
+- **One failure refutes "always".** The result is reported whatever it is. No check is changed or
+  repeated.
+- **Passing proves little.** Even two independent sessions without a failure leave a failure rate of up
+  to 78% open for one question. These share players, and there are nine questions. No status changes.
+
+### Opening once
+
+Each step needs the one before. Merging this page permits none of them.
+
+1. Independent review accepts the checks and the seal at one commit.
+2. Every store makes its own record, and `reconcile` joins them. Copies must be identical. It prints the
+   digest of the joined record.
+3. The intended store holds the 11 admitted matches and two sealed sessions: 7 matches on 28 December
+   and 9 on 29 December (UTC). Another split stops the opening, and so does one session across midnight.
+4. The owner approves this one run, naming the commit and that digest.
+5. `open` runs once with a login that can only read. Before asking for a payload it checks the commit,
+   the digest, the login, every key, revision and time, and the two sessions. It stops on any difference.
+   It reads the record once, so a file replaced afterwards has no effect.
+6. It logs the attempt first and never overwrites a file. **An interrupted attempt counts.** It is kept
+   and goes back to review.
+
+The tool cannot stop someone with the database password from copying the record and trying again. The
+log and the reviewers can.
+
+### What the archive can give the method
+
+| Input | Opened matches show | Still missing |
+|---|---|---|
+| Role references (decision 16) | Forwards and midfielders: 22 and 25 opponents. Averages are known to 0.15–0.30 of a spread, from 11 matches for event counts and 10 for named ones. **Defenders: 5 opponents in 2 matches. Keepers: 1.** | See below. Defenders and keepers are out of reach this way. |
+| Disagreement between EA's sources | 96 ordinary rows: goals, shots and assists never differ. 19 surplus rows: they differ on 4, 11 and 4. 8 blank rows: on 2, 4 and 3. | The error of either source. Both can be wrong together, or count different things. |
+| Who was on ANY (decisions 11 and 17) | One surplus row on each of 14 short sides that could be checked suggests who | A note of who it was |
+| Errors shared by a session, likeness of its matches | Nothing usable from three sessions | More sessions |
+| Lost records | 3 zero-time club rows | Causes, and a season counter noted at both ends of a window |
+| Stakes | Inferred phases only | The phase, saved before kickoff |
+| Role weights, unmeasured work | Nothing. **Never fit them to results, ratings or who ought to win.** | Owner judgment and video |
+
+**Planning arithmetic for references.** If later matches resemble these 11 and are independent, an error
+of 0.1 takes about G × (error ÷ 0.1)² matches in total, where G is the number that contributed. For event
+counts, with G = 11, that is 25 at an error of 0.15, 44 at 0.20, 64 at 0.24 and 99 at 0.30. For named
+counts, with G = 10, it is 23, 40, 58 and 90. Three sessions cannot show either condition. The estimates weight by
+playing time, and rates from part of a match make the spread volatile. No target is approved.
+
+**The sources disagree mostly on selected rows.** Observed differences in goals, shots and assists
+cluster in rows with excess or missing named passes. The candidate method gives every match one normal
+error instead. This does not show how large the errors are, that ordinary rows have none, or who
+controlled an action. The report on this uses every event a row holds, so one malformed code makes the
+row unreadable there. The frozen checks skip codes they do not need, and their totals can differ.
+
+*Proposed, as a synthetic sensitivity case only:* treat a surplus row as unconfirmed credit. Invent the
+controller explicitly, and include cases where the surplus points to the wrong person or an ordinary row
+shares the error. Who was on ANY stays unknown without separate evidence. A gap can defer a result if it
+is material. It does not always do so.
+
+### Order of work
+
+1. **Independent review** of the frozen checks and the seal.
+2. **[Open once](#opening-once)**, and publish anonymized totals in a PR, including failures.
+3. **Pair the [three stored summaries](#unpaired-screens)** by the rule written beforehand, and test the
+   [possession hypotheses](#possession). This is a separate step with its own review and approval.
+4. **Lift the seal** in that PR and repeat the readiness report on all matches.
+5. **Declare a new cohort for a new question.** Later sessions are not added to this one.
+6. **Set experimental inputs** from opponents and unnamed totals, and rerun the synthetic scenarios with
+   them. Bring the sizes to the owner. Nothing is approved by measurement.
+
+**Manual evidence stays supplementary:** one line per match on who was on ANY, the phase before kickoff,
+and performance tabs of defenders and keepers. The [batch plan](#first-batch) applies only where these
+leave attribution open.
+
+**The phase ends** when each statistic proposed for merit has an independently confirmed owner of the
+action, every material role has a reference or is declared unsupported, and errors, losses and stakes
+are measured or named as gaps. Until then every real window is *undetermined*, and the
+[blind trial](judging-methodology.md#prerequisites-for-scoring) stays blocked.
+
 ## Workstreams
 
 | # | Question | Can start | Unlocks |
 |---|---|---|---|
-| [1](#1-stored-baseline) | What do stored matches already show? | Done once, repeat after each collection | Planning |
+| [1](#1-stored-baseline) | What do stored matches already show? | [Now](#archive-first), then after each collection | Planning, inputs of the method |
 | [2](#2-personal-attribution) | Do recorded actions belong to the person? | Now, with consenting players | Everything else |
 | [3](#3-defending-and-goalkeeping) | Which statistics measure defending and goalkeeping? | Now | Any award with those roles |
 | [4](#4-roles-played) | Is the listed role the role played? | Now, in the same captures | Role comparison |
@@ -63,16 +212,17 @@ once, need their own allowance.
 With the local database running, from the repository root:
 
 ```sh
-uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
+uv run --frozen python scripts/archive_seal.py record --out private/cohort-local.json
+uv run --frozen python scripts/evidence_readiness.py --cohort private/cohort-local.json > private/readiness.json
 ```
 
 The report uses a read-only snapshot for the matches and season counter. It names nobody. It reports
 outfield reliability by statistic for all readable rows and for reconciled rows, plus lost evidence
 and outside player counts by role. Readable, exactly agreeing, unusable and fitted rows are counted
-separately. Two ranges show the effect of leaving out one person or match, with role norms kept or
-measured again. **Neither is a confidence interval.** A manifest records the club's local row,
+separately. Sealed and unlisted matches are only counted. Two ranges show the effect of leaving out one person or match, with
+role norms kept or measured again. **Neither is a confidence interval.** A manifest records the club's local row,
 edition, platform, selection rules, season snapshot and code version. The fingerprint covers these,
-the counter value and stored match references and hashes. The report includes the pilot for
+the counter value, the opened matches with their revisions, and the category and time of all others. The report includes the pilot for
 technical analysis. Zero-time club rows appear separately in `lost_evidence.unrecorded_by_role` and
 never enter the reliability estimates.
 
@@ -483,7 +633,9 @@ The owner also supplied a lobby and three match summaries from a larger squad. T
 privately before any EA value from after the pilot was viewed, and the pairing rule was written down
 first: exactly one later match with the same goals, a clock within one minute and a stored time
 within the 15 minutes before the file. No pairing has been attempted. Until one succeeds they are
-exploratory, and future matches may have no screens at all.
+exploratory, and future matches may have no screens at all. The stored times of later matches have since
+been read for [planning](#archive-first), so the time condition of the rule is no longer blind. Goals and
+clock are.
 
 ## January window
 

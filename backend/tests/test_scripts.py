@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from itertools import permutations
 from pathlib import Path
 from statistics import NormalDist, fmean
+from uuid import uuid4
 
 import pytest
 from app.db.models import ClubSnapshot, Match
@@ -27,7 +28,22 @@ def load(name: str):
 
 
 scenarios = load("methodology_scenarios")
+seal = load("archive_seal")
 evidence = load("evidence_readiness")
+
+
+@pytest.fixture
+def stored(engine, settings, tmp_path, monkeypatch):
+    """The readiness report on every match stored at that moment, all admitted."""
+
+    def report():
+        path = tmp_path / f"{uuid4().hex}.json"
+        seal.record(engine, settings, path)
+        opened = json.loads(path.read_text(encoding="utf-8"))["opened"]
+        monkeypatch.setattr(seal, "ADMITTED", seal.digest(opened))
+        return evidence.report(engine, settings, path)
+
+    return report
 
 
 def test_a_leader_is_compared_with_every_rival_at_once():
@@ -203,10 +219,10 @@ def test_replays_are_not_new_evidence_and_conflicts_need_resolution():
         evidence.readiness(rows + appearances(1, {"1": row("P1", 99)}), CLUB_ID, 2)
 
 
-def test_zero_time_is_reported_separately_from_reliability(collector, engine, settings, ea):
+def test_zero_time_is_reported_separately_from_reliability(collector, stored, ea):
     ea.responses[LEAGUE][0]["players"][CLUB_ID]["501"]["secondsPlayed"] = "0"
     collector.run()
-    report = evidence.report(engine, settings)
+    report = stored()
     assert sum(report["lost_evidence"]["unrecorded_by_role"].values()) == 1
     assert sum(report["our_rows_by_role"].values()) == 3
 
@@ -297,10 +313,52 @@ def test_possession_codes_are_compared_across_sides_and_can_be_unknown():
     }
 
 
-def test_the_stored_report_repeats_and_names_nobody(collector, engine, settings):
+def test_a_reference_counts_matches_and_not_the_people_in_them():
+    """Two people doing the same in one match say no more about a role than one of them."""
+    alone = [(str(m), 1.0, count) for m, count in enumerate((8, 10, 12, 14))]
+    found = evidence.reference(alone)
+    assert (found["expected"], found["spread"]) == (11, pytest.approx(5**0.5))
+    assert (found["matches"], found["error"]) == (4, pytest.approx((20 / 3 / 4) ** 0.5 / 5**0.5))
+    assert evidence.reference(alone * 2) == pytest.approx(found)
+    # Half a match with half the count is the same rate.
+    assert evidence.reference([(m, s / 2, c / 2) for m, s, c in alone]) == pytest.approx(found)
+    assert evidence.reference(alone[:2] * 5) is None
+    # Worked out by hand in the independent review, with unequal time and two people in a match.
+    mixed = [("A", 1, 2), ("A", 0.5, 2), ("B", 0.25, 2), ("C", 1, 1), ("D", 0.75, 3)]
+    assert evidence.reference(mixed)["error"] == pytest.approx((80 / 441) ** 0.5)
+
+
+def test_references_come_from_opponents_only():
+    def references(own_passes):
+        rows = []
+        for number in range(1, 5):
+            stored = match(number, players={"1": row("P1", own_passes)})
+            stored["players"][OPPONENT_ID] = {"2": row("P2", 10 + number, surplus=30)}
+            found = Match(ea_match_id=str(number), raw=stored, played_at=datetime.now(UTC))
+            rows += [r for side in _sides(found).values() for r in side]
+        report = evidence.readiness(rows, CLUB_ID, 4)
+        return report["role_references"], report["source_differences"]["passes_completed"]
+
+    found, differences = references(10)
+    assert references(50)[0] == found
+    passes = found["forward"]["statistics"]["passes_completed"]
+    assert (passes["events"]["expected"], passes["named"]["expected"]) == (12.5, 42.5)
+    same = {"unreadable": 0, "rows": 4, "scaled_rows": 4}
+    assert differences["ordinary"] == same | {"differ": 0, "scaled_size": 0.0}
+    assert differences["surplus"] == same | {"differ": 4, "scaled_size": 26.83}
+
+
+def test_a_source_difference_shows_without_a_spread():
+    rows = appearances(1, {"1": row("P1", 10) | {"goals": "3"}})
+    goals = evidence.source_differences(rows, {})["goals"]["ordinary"]
+    assert (goals["rows"], goals["differ"]) == (1, 1)
+    assert (goals["scaled_rows"], goals["scaled_size"]) == (0, None)
+
+
+def test_the_stored_report_repeats_and_names_nobody(collector, stored):
     collector.run()
-    first = json.dumps(evidence.report(engine, settings), default=str)
-    assert first == json.dumps(evidence.report(engine, settings), default=str)
+    first = json.dumps(stored(), default=str)
+    assert first == json.dumps(stored(), default=str)
     report = json.loads(first)
     assert report["matches"] == report["continuity"]["all_history"]["matches"]["leagueMatch"] == 2
     assert report["continuity"]["season_games_reported"] == 40
@@ -314,23 +372,23 @@ def test_the_stored_report_repeats_and_names_nobody(collector, engine, settings)
         assert private not in first
 
 
-def test_the_fingerprint_covers_the_season_counter(collector, engine, settings):
+def test_the_fingerprint_covers_the_season_counter(collector, engine, stored):
     collector.run()
-    before = evidence.report(engine, settings)
+    before = stored()
     with engine.begin() as connection:
         connection.execute(
             update(ClubSnapshot)
             .where(ClubSnapshot.source_endpoint == "currentSeasonLeaderboard/search")
             .values(games_played=41)
         )
-    after = evidence.report(engine, settings)
+    after = stored()
     assert after["continuity"]["season_games_reported"] == 41
     assert after["input_fingerprint"] != before["input_fingerprint"]
 
 
-def test_a_rating_the_collector_refused_cannot_break_the_report(collector, engine, settings, ea):
+def test_a_rating_the_collector_refused_cannot_break_the_report(collector, stored, ea):
     for raw in ea.responses[LEAGUE]:
         raw["players"][CLUB_ID]["501"]["rating"] = "NaN"
     collector.run()
-    found = evidence.report(engine, settings)["reliability"]["ea_rating"]["all_readable_rows"]
+    found = stored()["reliability"]["ea_rating"]["all_readable_rows"]
     assert (found["readable_rows"], found["invalid"]) == (2, 2)
