@@ -20,6 +20,7 @@ class Session(_View):
     login: bool  # Whether the application itself asks for a key.
     name: str | None
     role: Literal["owner", "member"] | None
+    individuals: bool  # Whether single matches and players may be opened.
     synthetic: bool
 
 
@@ -44,6 +45,7 @@ class Record(_View):
     goals_for: int
     goals_against: int
     matches_with_score: int
+    clean_sheets: int  # Among the matches with a score.
 
 
 class SeasonCounter(_View):
@@ -114,8 +116,13 @@ class MatchSummary(_View):
 
 
 class MatchPage(_View):
+    """`records` covers the whole selection, `first` and `last` the whole archive."""
+
     total: int
     offset: int
+    first: datetime | None
+    last: datetime | None
+    records: list[Record]
     matches: list[MatchSummary]
 
 
@@ -150,6 +157,7 @@ class Appearance(_View):
 
 
 class MatchDetail(_View):
+    club: str
     match: MatchSummary
     corrected_at: list[datetime]
     technical_pilot: bool

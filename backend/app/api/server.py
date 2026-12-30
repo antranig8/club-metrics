@@ -14,6 +14,7 @@ import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import AwareDatetime
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -118,8 +119,11 @@ def create_app(
             check_database(engine)
             unchecked = False
 
+    def sees_individuals(person: Person | None) -> bool:
+        return access is None or (person is not None and person.role == "owner")
+
     def owner(person: Who) -> None:
-        if access and (person is None or person.role != "owner"):
+        if not sees_individuals(person):
             raise HTTPException(403, "only the owner can see individual players")
 
     # Every page's data belongs to one of these two, so none is reachable without a login.
@@ -135,8 +139,11 @@ def create_app(
         offset: Offset = 0,
         limit: Limit = 25,
         category: Literal["league", "playoff", "friendly"] | None = None,
+        result: Literal["win", "draw", "loss", "unknown"] | None = None,
+        start: AwareDatetime | None = None,
+        end: AwareDatetime | None = None,
     ) -> schemas.MatchPage:
-        return archive.matches(offset, limit, category)
+        return archive.matches(offset, limit, category, result, start, end)
 
     @club.get("/statistics")
     def statistics() -> schemas.Catalogue:
@@ -163,6 +170,7 @@ def create_app(
             login=access is not None,
             name=person.name if person else None,
             role="owner" if access is None else person.role if person else None,
+            individuals=sees_individuals(person),
             synthetic=settings.ea_game_edition == SYNTHETIC,
         )
 

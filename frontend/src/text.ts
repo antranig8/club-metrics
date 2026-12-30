@@ -65,7 +65,38 @@ const moment = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
+const hours = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+export const clock = (iso: string) => hours.format(new Date(iso));
+export const fullDate = (iso: string) => weekday.format(new Date(iso));
 export const date = (iso: string) => day.format(new Date(iso));
 export const time = (iso: string) => moment.format(new Date(iso));
 export const minutes = (seconds: number) => seconds > 0 && seconds < 60 ? "<1 min" : `${Math.round(seconds / 60)} min`;
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A calendar month where the reader is, written as 2026-12 in addresses. */
+export type Month = { key: string; short: string; long: string; start: string; end: string };
+
+const short = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
+const long = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+
+export function month(key: string): Month | undefined {
+  const [, year, number] = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(key) ?? [];
+  if (!year || !number) return undefined;
+  const start = new Date(+year, +number - 1);
+  const end = new Date(+year, +number);
+  return { key, short: short.format(start), long: long.format(start), start: start.toISOString(), end: end.toISOString() };
+}
+
+/** Every month between two moments, including those without matches. */
+export function monthsBetween(first: string, last: string): Month[] {
+  const until = new Date(last);
+  const found: Month[] = [];
+  for (let at = new Date(first); ; ) {
+    at = new Date(at.getFullYear(), at.getMonth());
+    if (at > until) return found;
+    found.push(month(`${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}`)!);
+    at.setMonth(at.getMonth() + 1);
+  }
+}

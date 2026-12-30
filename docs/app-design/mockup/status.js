@@ -7,8 +7,8 @@ const GROUPS = {
 };
 const STATUS = [
   ['club', 'Club overview', [
-    ['Results, goals, form, latest matches, possible gaps', 'ready', 'The application keeps league, playoff and friendly matches apart. The concept combines them for history only.'],
-    ['Clean sheets for the club', 'ready', 'Follows from stored scores. Not built.'],
+    ['Results, goals, form, latest matches, possible gaps', 'ready', 'Built. Results stay apart for league, playoff and friendly matches. Form shows the latest 15 of any kind, as history only.'],
+    ['Clean sheets for the club', 'ready', 'Built. Counts only matches with a stored score.'],
     ['Season leaders', 'decision', 'Player totals, decision 3.'],
     ['Tackles won', 'data', 'No reliable cross-check.'],
     ['Award plates', 'decision', 'Scoring prerequisites and a release.'],
@@ -16,7 +16,7 @@ const STATUS = [
   ]],
   ['match', 'Match center and match page', [
     ['Score, opponent, date, competition', 'ready', 'Results can be uncertain or missing. The concept always knows them.'],
-    ['Month, competition and result filters', 'ready', 'Not built in the application.'],
+    ['Month, competition and result filters', 'ready', 'Built.'],
     ['Goals, assists, shots and passes for each player', 'ready', 'EA’s two sources can be compared. Whose actions they were is unverified.'],
     ['Recorded time', 'ready', 'Where available. The mockup assumes known minutes.'],
     ['EA’s rating and man of the match', 'decision', 'Already displayed on synthetic data. Real use awaits decision 4. Never average ratings or infer the award from them.'],
@@ -29,7 +29,7 @@ const STATUS = [
   ]],
   ['player', 'Players and profiles', [
     ['Name, appearances, recorded time, match log', 'ready', 'The same limits as the match page.'],
-    ['Share of appearances by broad role', 'ready', 'The concept draws exact positions, which wait for data.'],
+    ['Share of appearances by broad role', 'ready', 'Built with four areas. The concept draws exact positions, which wait for data.'],
     ['Exact position, shirt number, separate in-game name', 'data', 'Need a squad list kept by the owner.'],
     ['Season totals, rates, monthly trend, squad comparison', 'decision', 'Player totals, decision 3. Tackles and saves also wait for data.'],
     ['Tackles, tackle success and saves', 'data', 'As on the match page.'],

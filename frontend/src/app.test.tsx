@@ -18,7 +18,7 @@ const statistic = (name: string, rest: Partial<Schema["Statistic"]>): Schema["St
   name, state: "agreed", value: null, named: null, events: null, attribution: "unverified", ...rest,
 });
 const match: Schema["MatchDetail"] = {
-  match: summary, corrected_at: [at], technical_pilot: false, shows_rating: true,
+  club: "Example FC", match: summary, corrected_at: [at], technical_pilot: false, shows_rating: true,
   appearances: [
     {
       player_id: "1", player: "Ada", held: false, evidence: "inflated", position: "midfielder",
@@ -42,7 +42,7 @@ const overview: Schema["Overview"] = {
   },
 };
 
-const LOCAL: Schema["Session"] = { login: false, name: null, role: "owner", synthetic: false };
+const LOCAL: Schema["Session"] = { login: false, name: null, role: "owner", individuals: true, synthetic: false };
 
 let answers: Record<string, unknown>;
 
@@ -102,12 +102,50 @@ test("names are text, never markup", async () => {
 });
 
 test("match history flags what is uncertain", async () => {
-  answers["/api/matches"] = { total: 60, offset: 25, matches: [summary] };
+  answers["/api/matches"] = {
+    total: 60, offset: 25, matches: [summary], first: at, last: at, records: [],
+  } satisfies Schema["MatchPage"];
   open("#/matches?offset=25");
-  expect(await screen.findByText("corrected by EA, 1 disputed, 1 held back")).toBeTruthy();
-  expect(screen.getByText("Ambiguous")).toBeTruthy();
+  expect(
+    await screen.findByText("phase ambiguous, corrected by EA, 7 people, 1 disputed, 1 held back"),
+  ).toBeTruthy();
   expect(screen.getByRole("link", { name: "Older" }).getAttribute("href")).toBe("#/matches?offset=50");
-  expect(screen.getByRole("link", { name: "Newer" }).getAttribute("href")).toBe("#/matches?offset=0");
+  expect(screen.getByRole("link", { name: "Newer" }).getAttribute("href")).toBe("#/matches");
+});
+
+test("filters keep each other and start again at the first page", async () => {
+  const asked: string[] = [];
+  const answer = fetch;
+  vi.stubGlobal("fetch", (path: string) => (asked.push(path), answer(path)));
+  answers["/api/matches"] = {
+    total: 1, offset: 0, matches: [summary], first: "2026-10-15T12:00:00Z", last: at, records: [],
+  } satisfies Schema["MatchPage"];
+  open("#/matches?category=league&month=2026-11&offset=25");
+  const won = await screen.findByRole("link", { name: "Won" });
+  expect(won.getAttribute("href")).toBe("#/matches?category=league&month=2026-11&result=win");
+  const months = within(await screen.findByRole("navigation", { name: "Month" })).getAllByRole("link");
+  // A month is where the reader is, so the server gets the exact moments.
+  const { searchParams } = new URL(asked.at(-1)!, "http://x");
+  expect(searchParams.get("start")).toBe(new Date(2026, 10, 1).toISOString());
+  expect(searchParams.get("end")).toBe(new Date(2026, 11, 1).toISOString());
+  expect(months.length).toBeGreaterThanOrEqual(4); // All, October, the empty November, December.
+  expect(months.find((m) => m.getAttribute("aria-current"))?.getAttribute("href")).toContain("2026-11");
+});
+
+test("an unknown score is never drawn as zero", async () => {
+  answers["/api/overview"] = {
+    ...overview,
+    records: [{
+      category: "league", matches: 1, first: at, last: at, wins: 0, draws: 0, losses: 0, unknown: 1,
+      goals_for: 0, goals_against: 0, matches_with_score: 0, clean_sheets: 0,
+    }],
+  } satisfies Schema["Overview"];
+  const blank = { ...summary, opponent: null, goals_for: null, goals_against: null, result: null };
+  answers["/api/matches"] = { total: 1, offset: 0, matches: [blank], first: at, last: at, records: [] };
+  open("");
+  expect((await screen.findAllByText("?–?")).length).toBe(2);
+  expect(screen.getByText("Clean sheets").nextSibling?.textContent).toBe("?");
+  expect(screen.getAllByRole("img", { name: "Result unknown" }).length).toBe(3);
 });
 
 test("an empty archive is explained and losses are stated", async () => {
@@ -152,14 +190,14 @@ test("a held profile makes no claim of zero time", async () => {
 });
 
 test("nothing is requested or shown before signing in", async () => {
-  answers["/api/session"] = { ...LOCAL, login: true, role: null, synthetic: true };
+  answers["/api/session"] = { ...LOCAL, login: true, role: null, individuals: false, synthetic: true };
   const asked: [string, RequestInit?][] = [];
   const answer = fetch;
   vi.stubGlobal("fetch", async (path: string, options?: RequestInit) => {
     asked.push([path, options]);
     if (options?.method !== "POST") return answer(path, options);
     if (!String(options.body).includes("cm_right")) return new Response("{}", { status: 401 });
-    answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "member" };
+    answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "member", individuals: false };
     return new Response(null, { status: 204 });
   });
   open("#/players");
@@ -176,12 +214,50 @@ test("nothing is requested or shown before signing in", async () => {
   expect(screen.queryByRole("link", { name: "Players" })).toBeNull();
 });
 
+test("a member finds no way to pages about individuals, and none is requested", async () => {
+  answers["/api/session"] = { ...LOCAL, login: true, name: "bo", role: "member", individuals: false };
+  answers["/api/overview"] = {
+    ...overview,
+    records: [{
+      category: "league", matches: 1, wins: 1, draws: 0, losses: 0, unknown: 0, matches_with_score: 1,
+      goals_for: 3, goals_against: 1, clean_sheets: 0, first: at, last: at,
+    }],
+  };
+  answers["/api/matches"] = { total: 1, offset: 0, matches: [summary], records: [], first: at, last: at };
+  answers["/api/statistics"] = { statistics: [] };
+  const asked: string[] = [];
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (path: string) => {
+    asked.push(path);
+    return answer(path);
+  });
+  for (const address of ["", "#/matches", "#/statistics"]) {
+    open(address);
+    await screen.findByRole("heading", { level: 1 });
+    if (address !== "#/statistics") expect((await screen.findAllByText("<b>Rivals</b>")).length).toBeGreaterThan(0);
+    for (const link of screen.getAllByRole("link")) {
+      expect(link.getAttribute("href")).not.toMatch(/^#\/(matches\/|players)/);
+    }
+    cleanup();
+  }
+  // The chart keeps its descriptions without the links.
+  open("");
+  expect(await screen.findByRole("img", { name: /3–1 against <b>Rivals/ })).toBeTruthy();
+  cleanup();
+  for (const address of ["#/matches/9", "#/players", "#/players/2"]) {
+    open(address);
+    expect(await screen.findByRole("heading", { name: "Only the owner can open this page" })).toBeTruthy();
+    cleanup();
+  }
+  expect(asked.filter((path) => /players|matches\/|squad/.test(path))).toEqual([]);
+});
+
 test("an ended session returns to the sign-in page", async () => {
   answers["/api/session"] = { ...LOCAL, login: true, name: "ada", role: "owner" };
   const answer = fetch;
   vi.stubGlobal("fetch", async (path: string) => {
     if (path === "/api/session") return answer(path);
-    answers["/api/session"] = { ...LOCAL, login: true, role: null };
+    answers["/api/session"] = { ...LOCAL, login: true, role: null, individuals: false };
     return new Response('{"detail":"sign in first"}', { status: 401 });
   });
   open("");

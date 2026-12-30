@@ -99,7 +99,8 @@ def test_every_address_with_data_needs_a_login(hosted):
         response = client.get(path)
         if path == "/api/session":
             assert response.json() == {
-                "login": True, "name": None, "role": None, "synthetic": True,
+                "login": True, "name": None, "role": None, "individuals": False,
+                "synthetic": True,
             }  # fmt: skip
         else:
             assert (response.status_code, response.json()) == (401, {"detail": "sign in first"})
@@ -108,11 +109,13 @@ def test_every_address_with_data_needs_a_login(hosted):
 def test_a_member_sees_the_club_and_only_an_owner_sees_individuals(hosted):
     client = hosted()
     sign_in(client, MEMBER_KEY)
-    assert client.get("/api/session").json()["role"] == "member"
+    session = client.get("/api/session").json()
+    assert (session["role"], session["individuals"]) == ("member", False)
     assert client.get("/api/statistics").status_code == 200
     for path in ("/api/players", "/api/players/501", "/api/matches/9000001"):
         assert client.get(path).status_code == 403
     sign_in(client, OWNER_KEY)
+    assert client.get("/api/session").json()["individuals"] is True
     # No such database exists, which proves that the request got past the role.
     assert client.get("/api/players").json() == {"detail": "the database is unavailable"}
 

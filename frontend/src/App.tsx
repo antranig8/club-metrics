@@ -1,13 +1,13 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { SIGNED_OUT, type Schema, signIn, signOut, useApi } from "./api";
 import { Match, Matches, Overview, Player, Players, Statistics } from "./pages";
-import { Load } from "./parts";
+import { Individuals, Load } from "./parts";
 
 const LINKS = [
-  ["", "Overview"],
-  ["matches", "Matches"],
-  ["players", "Players"],
-  ["statistics", "What the numbers mean"],
+  ["", "Club", "Club"],
+  ["matches", "Matches", "Matches"],
+  ["players", "Players", "Players"],
+  ["statistics", "What the numbers mean", "Numbers"],
 ] as const;
 
 /** Nothing if the address was cut off or mistyped, such as `#/players/%`. */
@@ -19,8 +19,10 @@ function decoded(id: string | undefined): string | undefined | null {
   }
 }
 
-function page(section: string, id: string | undefined | null, query: URLSearchParams) {
+function page(section: string, id: string | undefined | null, query: URLSearchParams, individuals: boolean) {
   if (id === null) return <Missing />;
+  // The server refuses these as well. Not asking spares the reader an error message.
+  if (!individuals && (section === "players" || (section === "matches" && id))) return <OwnersOnly />;
   if (section === "") return <Overview />;
   if (section === "matches") return id ? <Match id={id} /> : <Matches query={query} />;
   if (section === "players") return id ? <Player id={id} query={query} /> : <Players />;
@@ -29,7 +31,20 @@ function page(section: string, id: string | undefined | null, query: URLSearchPa
 }
 
 function Missing() {
-  return <h1 tabIndex={-1}>There is no such page</h1>;
+  return (
+    <div className="wrap blank">
+      <h1 tabIndex={-1}>There is no such page</h1>
+    </div>
+  );
+}
+
+function OwnersOnly() {
+  return (
+    <div className="wrap blank">
+      <h1 tabIndex={-1}>Only the owner can open this page</h1>
+      <p>It shows individual players. Results and club records are on the other pages.</p>
+    </div>
+  );
 }
 
 export function App() {
@@ -68,13 +83,13 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     if (!failed) onSignedIn();
   }
   return (
-    <main>
+    <main className="head wrap">
       <h1>ClubMetrics</h1>
-      <p className="lead">This archive is private. Sign in with the key you were given.</p>
+      <p>This archive is private. Sign in with the key you were given.</p>
       <form onSubmit={submit}>
         <label htmlFor="key">Your key</label>
         <input id="key" name="key" type="password" autoComplete="current-password" required />
-        <button type="submit" disabled={waiting}>
+        <button type="submit" className="button primary" disabled={waiting}>
           Sign in
         </button>
       </form>
@@ -103,27 +118,56 @@ function Pages({ who, onSignOut }: { who: Schema["Session"]; onSignOut: () => vo
     document.title = title ? `${title} · ClubMetrics` : "ClubMetrics";
   }, [title]);
 
+  const links = LINKS.filter(([link]) => link !== "players" || who.individuals);
+  const current = (link: string) => (link === section ? "page" : undefined);
   return (
     <>
-      <header>
-        <span className="brand">ClubMetrics</span>
-        <nav aria-label="Main">
-          {LINKS.filter(([link]) => link !== "players" || who.role === "owner").map(([link, label]) => (
-            <a key={link} href={`#/${link}`} aria-current={link === section ? "page" : undefined}>
-              {label}
-            </a>
-          ))}
-        </nav>
-        {who.login && (
-          <button type="button" onClick={() => signOut().then(onSignOut)}>
-            Sign out
-          </button>
-        )}
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault(); // The address belongs to the pages.
+          main.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <header className="bar">
+        <div className="wrap">
+          <span className="logo">
+            <img src="/icon.svg" alt="" width="34" height="34" />
+            ClubMetrics
+          </span>
+          <nav aria-label="Main">
+            {links.map(([link, label]) => (
+              <a key={link} href={`#/${link}`} aria-current={current(link)}>
+                {label}
+              </a>
+            ))}
+          </nav>
+          {who.login && (
+            <button type="button" className="button" onClick={() => signOut().then(onSignOut)}>
+              Sign out
+            </button>
+          )}
+        </div>
       </header>
-      <main ref={main} tabIndex={-1}>
-        {page(section, decoded(id), new URLSearchParams(query))}
+      <main id="main" ref={main} tabIndex={-1}>
+        <Individuals.Provider value={who.individuals}>
+          {page(section, decoded(id), new URLSearchParams(query), who.individuals)}
+        </Individuals.Provider>
       </main>
-      <footer>Private archive. It describes and does not rate anyone. Numbers come from EA.</footer>
+      <footer className="foot">
+        <div className="wrap">Private archive. It describes and does not rate anyone. Numbers come from EA.</div>
+      </footer>
+      {/* The same links within a thumb's reach. Only one of the two is ever displayed. */}
+      <nav className="tabs" aria-label="Main">
+        {links.map(([link, , label]) => (
+          <a key={link} href={`#/${link}`} aria-current={current(link)}>
+            {label}
+          </a>
+        ))}
+      </nav>
     </>
   );
 }

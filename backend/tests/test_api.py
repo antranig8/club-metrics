@@ -75,6 +75,7 @@ def test_overview_separates_what_is_stored_from_what_ea_counted(browse, archive)
     friendly, league = overview["records"]
     assert (friendly["category"], friendly["draws"], friendly["goals_for"]) == ("friendly", 1, 2)
     assert (league["matches"], league["wins"], league["unknown"]) == (2, 2, 0)
+    assert (friendly["clean_sheets"], league["clean_sheets"]) == (0, 0)
     assert overview["season"]["games"] == 40  # EA's own count, never merged with ours.
     assert overview["coverage"]["up_to_date"]
     assert sum(overview["evidence"]["states"].values()) == 6
@@ -88,8 +89,25 @@ def test_match_history_is_paged_newest_first(browse, archive):
     assert page["matches"][1]["category"] == {"value": "league", "certainty": "verified"}
     assert [m["id"] for m in get(client, "/api/matches?offset=2")["matches"]] == ["9000001"]
     assert get(client, "/api/matches?category=playoff")["total"] == 0
-    for bad in ("limit=0", "limit=101", "offset=-1", "category=cup"):
+    for bad in ("limit=0", "limit=101", "offset=-1", "category=cup", "result=won"):
         get(client, f"/api/matches?{bad}", 422)
+
+
+def test_match_history_can_be_narrowed_without_losing_sight_of_the_rest(browse, archive):
+    client = browse()
+    everything = get(client, "/api/matches")
+    newest, middle, _ = everything["matches"]
+    drawn = get(client, "/api/matches?result=draw&limit=1")
+    assert [m["id"] for m in drawn["matches"]] == ["9000003"]
+    # The records describe the selection, the dates the whole archive.
+    assert [(r["category"], r["matches"]) for r in drawn["records"]] == [("friendly", 1)]
+    assert (drawn["first"], drawn["last"]) == (everything["first"], everything["last"])
+    assert get(client, "/api/matches?result=unknown")["total"] == 0
+    # The start belongs to a period and its end does not.
+    get(client, "/api/matches?start=2026-09-21T10:00:00", 422)  # Which time zone?
+    period = f"start={middle['played_at']}&end={newest['played_at']}"
+    assert [m["id"] for m in get(client, f"/api/matches?{period}")["matches"]] == ["9000002"]
+    assert get(client, "/api/matches/9000002")["club"] == get(client, "/api/overview")["club"]
 
 
 def test_a_match_shows_both_sources_and_never_picks_one(browse, archive):
