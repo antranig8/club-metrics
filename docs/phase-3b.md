@@ -70,16 +70,21 @@ hypotheses and stay unlisted.
 
 ### The seal
 
-- **A private record lists every match** by EA ID and revision, as opened or sealed. It is made by
-  [`archive_seal.py`](../scripts/archive_seal.py) and stays in `private/`.
-- **The [readiness report](../scripts/evidence_readiness.py) requests payloads of listed opened matches
-  only.** For all others PostgreSQL returns the category, time and revision. A corrected time, a
-  revision or a new match cannot move one into the analysis. A changed opened match stops the report.
+- **The 11 opened matches are fixed.** `ADMITTED` in [`archive_seal.py`](../scripts/archive_seal.py) is
+  a digest of their EA IDs and revisions. It comes from a backup whose last match was stored on
+  27 December, before the first sealed match was played. The digest reveals no ID.
+- **A record of a store is a proposal.** `record` lists what one store holds now, by ID and revision, and
+  the file stays in `private/`. The [readiness report](../scripts/evidence_readiness.py) and the opening
+  refuse any record whose opened matches are not exactly the admitted ones. So a record made
+  after a corrected time, an exchange or a revision is refused, even if every count stays the same.
+- **The report requests payloads of admitted matches only.** For all others PostgreSQL returns the
+  time, the revision and EA's category code of each club.
 - **It cannot open anything.** Opening is a separate command.
 - `evidence` and `validate` have no such limit. Do not run them on a store with sealed matches.
 
 An earlier version of the report did load sealed payloads, although it printed only counts. Independent
-review found this at `398ef39`. Squad members may know their own results. The seal covers whoever
+review found this at `398ef39`. The next one accepted any fresh record, so a corrected time could admit
+a sealed match (`765be07`). Squad members may know their own results. The seal covers whoever
 designs or assesses the checks.
 
 ### Frozen checks
@@ -126,11 +131,13 @@ goals and the event codes named below. It skips every other code before looking 
 Each step needs the one before. Merging this page permits none of them.
 
 1. Independent review accepts the checks and the seal at one commit.
-2. Every store makes its own record, and `reconcile` joins them. Copies must be identical.
-3. The intended store holds all 11 opened and 16 sealed matches.
-4. The owner approves this one run.
+2. Every store makes its own record, and `reconcile` joins them. Copies must be identical. It prints the
+   digest of the joined record.
+3. The intended store holds the 11 admitted matches, the 7 of 28 December and the 9 of 29 December. A
+   different split between the sessions stops the opening.
+4. The owner approves this one run, naming the commit and that digest.
 5. `open` runs once with a login that can only read. Before asking for a payload it checks the commit,
-   the login, every key, revision and time, and the totals above. It stops on any difference.
+   the digest, the login, every key, revision and time, and the two sessions. It stops on any difference.
 6. It logs the attempt first and never overwrites a file. **An interrupted attempt counts.** It is kept
    and goes back to review.
 
@@ -150,14 +157,16 @@ log and the reviewers can.
 | Role weights, unmeasured work | Nothing. **Never fit them to results, ratings or who ought to win.** | Owner judgment and video |
 
 **Planning arithmetic for references.** If later matches resemble these 11 and are independent, an error
-of 0.1 takes about 11 × (error ÷ 0.1)² matches in total: 25 for the best-known statistic, 44 at 0.20, 64
-at 0.24 and 99 for the least known. Three sessions cannot show either condition. The estimates weight by
+of 0.1 takes about G × (error ÷ 0.1)² matches in total, where G is the number that contributed. For event
+counts, with G = 11, that is 25 at an error of 0.15, 44 at 0.20, 64 at 0.24 and 99 at 0.30. For named
+counts, with G = 10, it is 23, 40, 58 and 90. Three sessions cannot show either condition. The estimates weight by
 playing time, and rates from part of a match make the spread volatile. No target is approved.
 
 **The sources disagree mostly on selected rows.** Observed differences in goals, shots and assists
 cluster in rows with excess or missing named passes. The candidate method gives every match one normal
 error instead. This does not show how large the errors are, that ordinary rows have none, or who
-controlled an action.
+controlled an action. The report on this uses every event a row holds, so one malformed code makes the
+row unreadable there. The frozen checks skip codes they do not need, and their totals can differ.
 
 *Proposed, as a synthetic sensitivity case only:* treat a surplus row as unconfirmed credit. Invent the
 controller explicitly, and include cases where the surplus points to the wrong person or an ordinary row

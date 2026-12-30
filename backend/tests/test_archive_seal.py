@@ -3,9 +3,11 @@
 import json
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
-from app.db.models import Match
+from app.db.models import ClubMatch, Match
+from app.judging.classification import category
 from factories import CLUB_ID, OPPONENT_ID, match, player
 from sqlalchemy import event, func, select, update
 from sqlalchemy.orm import Session
@@ -161,31 +163,71 @@ def test_a_session_ends_with_a_long_break():
 # With a database.
 
 
+FIRST, SECOND = seal.SEALED_FROM, datetime(2026, 12, 29, 1, tzinfo=UTC)
+
+
 @pytest.fixture
-def cohort(collector, engine, settings, tmp_path):
-    """One opened match, and one exactly at the start of the seal."""
+def cohort(collector, engine, settings, tmp_path, monkeypatch):
+    """One admitted match, and one exactly at the start of the seal."""
     collector.run()
     move(engine, seal.SEALED_FROM)
     path = tmp_path / "cohort.json"
-    assert seal.record(engine, settings, path) == {
-        **{"opened": 1, "sealed": 1},
-        **{"sessions": 1, "left_out": 0},
+    found = seal.record(engine, settings, path)
+    assert found == {
+        **{"opened": 1, "opened_as_admitted": False},
+        **{"sealed": (("2026-12-28", 1),), "left_out": 0},
     }
+    admit(path, monkeypatch)
     return path
+
+
+def admit(path, monkeypatch):
+    monkeypatch.setattr(seal, "ADMITTED", seal.digest(read(path)["opened"]))
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def written(path, **changes):
+    """The same record with something else in it."""
+    other = path.with_name(f"{uuid4().hex}.json")
+    other.write_text(json.dumps(read(path) | changes), encoding="utf-8")
+    return other
 
 
 def last():
     return select(func.max(Match.id)).scalar_subquery()
 
 
+def change(engine, which=None, **values):
+    chosen = Match.id == last() if which is None else Match.ea_match_id == which
+    with engine.begin() as connection:
+        connection.execute(update(Match).where(chosen).values(**values))
+
+
 def move(engine, when, which=None):
-    with engine.begin() as connection:
-        connection.execute(update(Match).where(Match.id == last()).values(played_at=when))
+    change(engine, which, played_at=when)
 
 
-def change(engine, **values):
-    with engine.begin() as connection:
-        connection.execute(update(Match).where(Match.id == last()).values(**values))
+def add(engine, *times, raw=None):
+    """More league matches of the club, without a snapshot of the club's side."""
+    with Session(engine) as session, session.begin():
+        first = session.scalars(select(Match).order_by(Match.id)).first()
+        view = session.scalars(select(ClubMatch).filter_by(match_id=first.id)).one()
+        columns = {c.key for c in ClubMatch.__table__.columns} - {"id", "match_id"}
+        for time in times:
+            key = str(session.scalar(select(func.max(Match.id))) + 5000)
+            new = Match(
+                **{c: getattr(first, c) for c in ("edition", "platform", "api_match_type")},
+                **{"ea_match_id": key, "played_at": time, "first_seen_at": first.first_seen_at},
+                content_hash=key.rjust(64, "0"),
+                raw=first.raw if raw is None else raw,
+            )
+            session.add(new)
+            session.flush()
+            session.add(ClubMatch(match_id=new.id, **{c: getattr(view, c) for c in columns}))
+            session.flush()
 
 
 @contextmanager
@@ -210,19 +252,16 @@ def watched(engine):
 
 
 def test_the_report_never_asks_for_a_sealed_payload(cohort, engine, settings):
-    listed = seal.load_cohort(cohort, settings)
-    ((opened, _),), ((sealed, _),) = listed.opened.items(), listed.sealed.items()
+    ((opened, _),), ((sealed, _),) = (read(cohort)[name].items() for name in ("opened", "sealed"))
     with watched(engine) as (loaded, statements):
-        before = evidence.report(engine, settings, listed)
+        before = evidence.report(engine, settings, cohort)
     assert (before["matches"], before["sealed"]) == (1, {"matches": 1, "sessions": 1})
     with Session(engine) as session:
         assert loaded == [session.scalar(select(Match.id).filter_by(ea_match_id=opened))]
     selection, payloads = statements
-    assert (
-        selection[0].count("matches.raw")
-        == 1
-        == selection[0].count("jsonb_path_query_array(matches.raw")
-    )
+    # Before that, only the clubs object is touched, and only its category codes are returned.
+    asked = str(seal.CODES.element)
+    assert asked in selection[0] and "matches.raw" not in selection[0].replace(asked, "")
     assert opened in payloads[1] and sealed not in payloads[1]
 
     # Another value and another revision show nowhere, not even in the fingerprint.
@@ -230,49 +269,119 @@ def test_the_report_never_asks_for_a_sealed_payload(cohort, engine, settings):
         raw = json.loads(json.dumps(session.scalar(select(Match.raw).where(Match.id == last()))))
     raw["players"][CLUB_ID]["501"]["shots"] = "9"
     change(engine, raw=raw, content_hash="f" * 64)
-    assert evidence.report(engine, settings, listed) == before
+    assert evidence.report(engine, settings, cohort) == before
 
 
 def test_a_corrected_time_or_a_new_match_opens_nothing(cohort, engine, settings):
-    listed = seal.load_cohort(cohort, settings)
-    before = evidence.report(engine, settings, listed)
+    before = evidence.report(engine, settings, cohort)
     move(engine, seal.SEALED_FROM - timedelta(seconds=1))
     with watched(engine) as (loaded, _):
-        moved = evidence.report(engine, settings, listed)
+        moved = evidence.report(engine, settings, cohort)
     assert len(loaded) == 1
     for name in ("matches", "sealed", "archive_checks", "our_rows_by_role", "source_differences"):
         assert moved[name] == before[name]
     assert before["unlisted"] == 0
-    unlisted = evidence.report(engine, settings, listed.model_copy(update={"sealed": {}}))
+    unlisted = evidence.report(engine, settings, written(cohort, sealed={}))
     assert (unlisted["matches"], unlisted["unlisted"]) == (1, 1)
 
 
-def test_a_changed_opened_match_stops_the_report(cohort, engine, settings):
-    listed = seal.load_cohort(cohort, settings)
-    wrong = listed.model_copy(update={"opened": dict.fromkeys(listed.opened, "0" * 64)})
-    with pytest.raises(seal.SealError, match="revised"):
-        evidence.report(engine, settings, wrong)
-    with pytest.raises(seal.SealError, match="moved in time"):
-        evidence.report(engine, settings, listed.model_copy(update={"opened": listed.sealed}))
-    with pytest.raises(seal.SealError, match="missing"):
-        evidence.report(engine, settings, listed.model_copy(update={"opened": {"1": "0" * 64}}))
+def test_a_fresh_record_cannot_admit_a_match(cohort, engine, settings, tmp_path):
+    """Review of 765be07. A corrected time put a sealed match into the next record as opened."""
+
+    def refused(name):
+        path = tmp_path / f"{name}.json"
+        found = seal.record(engine, settings, path)
+        with (
+            watched(engine) as (loaded, statements),
+            pytest.raises(seal.SealError, match="admitted before the seal"),
+        ):
+            evidence.report(engine, settings, path)
+        assert not loaded and not statements
+        assert not found["opened_as_admitted"]
+        with pytest.raises(seal.SealError, match="admitted before the seal"):
+            seal.reconcile([path], tmp_path / f"{name}-out.json")
+        return found["opened"]
+
+    ((opened, _),), ((sealed, _),) = (read(cohort)[name].items() for name in ("opened", "sealed"))
+    before = seal.SEALED_FROM - timedelta(seconds=1)
+    move(engine, before, sealed)
+    assert refused("moved") == 2
+    # Exchanging two matches keeps every count.
+    move(engine, seal.SEALED_FROM, opened)
+    assert refused("exchanged") == 1
+    # So does another revision of an admitted match.
+    move(engine, seal.SEALED_FROM, sealed)
+    move(engine, before, opened)
+    change(engine, opened, content_hash="e" * 64)
+    assert refused("revised") == 1
+
+
+def test_a_changed_admitted_match_stops_the_report(cohort, engine, settings, monkeypatch):
+    def stopped(message, opened):
+        path = written(cohort, opened=opened, sealed={})
+        admit(path, monkeypatch)
+        with watched(engine) as (loaded, _), pytest.raises(seal.SealError, match=message):
+            evidence.report(engine, settings, path)
+        assert not loaded
+
+    listed = read(cohort)
+    stopped("revised", dict.fromkeys(listed["opened"], "0" * 64))
+    stopped("moved in time", listed["sealed"])
+    stopped("missing", {"1": "0" * 64})
+
+
+CODE = {"matchType": "1"}
+
+
+@pytest.mark.parametrize(
+    ("clubs", "expected"),
+    [
+        ({"1": CODE, "2": CODE}, "league"),
+        ({"1": CODE, "2": {"matchType": 1}}, "league"),
+        *(
+            (clubs, "unknown")
+            for clubs in (
+                {"1": CODE, "2": {"matchType": "5"}},
+                {"1": CODE},
+                {"1": CODE, "2": CODE, "3": {}},
+                {"1": CODE, "2": CODE, "3": None},
+                {"1": CODE, "2": CODE, "3": CODE},
+                *({"1": CODE, "2": side} for side in ({}, None, "1", [CODE], {"matchType": None})),
+                *({"1": CODE, "2": {"matchType": c}} for c in (True, 1.0, "x", [1], {"a": "1"})),
+                *({}, None, [CODE, CODE], "1"),
+            )
+        ),
+    ],
+)
+def test_the_category_is_the_one_the_classifier_gives(cohort, engine, clubs, expected):
+    """Review of 765be07. A third side without a code disappeared, and the match became league."""
+    raw = {"clubs": clubs, "players": {}}
+    change(engine, raw=raw)
+    with Session(engine) as session:
+        view = session.scalars(select(ClubMatch.club_id).where(ClubMatch.match_id == last())).one()
+        found = seal.metadata(session, view)[-1].category
+    assert found == expected == (category("leagueMatch", raw).value or "unknown")
 
 
 @pytest.fixture
 def run_once(engine, settings, monkeypatch):
     """`open` as the reviewed code, on this small cohort, with a role that can only read."""
     monkeypatch.setattr(seal, "reviewed_code", lambda: "reviewed")
-    monkeypatch.setattr(seal, "DECLARED", {"opened": 1, "sealed": 1, "sessions": 1})
+    monkeypatch.setattr(seal, "DECLARED", (("2026-12-28", 1),))
 
     def only_read(connection):
         connection.exec_driver_sql("set local role pg_read_all_data")
 
-    def run(path, commit="reviewed", approval="owner", reader=True):
+    def run(path, commit="reviewed", approval="owner", reader=True, approved=None):
         if reader:
             event.listen(engine, "begin", only_read)
         try:
             return seal.open_once(
-                engine, settings, path, commit=commit, operator="tester", approval=approval
+                *(engine, settings, path),
+                commit=commit,
+                record_sha256=approved or seal.file_digest(path),
+                operator="tester",
+                approval=approval,
             )
         finally:
             if reader:
@@ -282,34 +391,66 @@ def run_once(engine, settings, monkeypatch):
 
 
 def test_the_sealed_matches_open_once(cohort, run_once):
-    result = json.loads(run_once(cohort).read_text(encoding="utf-8"))
+    result = read(run_once(cohort))
     assert (result["matches"], result["sessions"], len(result["checks"])) == (1, 1, 9)
-    log = json.loads(cohort.with_suffix(".attempt.json").read_text(encoding="utf-8"))
-    assert (log["status"], log["commit"], log["cohort"]["sealed"]) == ("finished", "reviewed", 1)
+    log = read(cohort.with_suffix(".attempt.json"))
+    assert (log["status"], log["commit"]) == ("finished", "reviewed")
+    assert (log["opened"], log["sealed"]) == (1, [["2026-12-28", 1]])
+    assert log["record_sha256"] == seal.file_digest(cohort)
     with pytest.raises(seal.SealError, match="already used"):
         run_once(cohort)
 
 
-def test_nothing_is_opened_unless_everything_is_as_declared(
-    cohort, run_once, engine, settings, monkeypatch
-):
-    def refused(message, **options):
+def test_nothing_is_opened_unless_everything_is_as_declared(cohort, run_once, engine, monkeypatch):
+    def refused(message, path=cohort, **options):
         with watched(engine) as (loaded, statements), pytest.raises(seal.SealError, match=message):
-            run_once(cohort, **options)
-        assert not loaded and all("jsonb_path_query_array" in s for s, _ in statements)
-        assert not cohort.with_suffix(".attempt.json").exists()
+            run_once(path, **options)
+        assert not loaded and all("jsonb_each" in s for s, _ in statements)
+        assert not path.with_suffix(".attempt.json").exists()
 
     refused("reviewed commit", commit="another")
     refused("approval", approval=" ")
     refused("only read", reader=False)
-    monkeypatch.setitem(seal.DECLARED, "sealed", 16)
+    refused("not the record that was approved", approved="0" * 64)
+    refused("record lacks", written(cohort, sealed={}))
+    refused("admitted before the seal", written(cohort, opened={"1": "0" * 64}))
+    monkeypatch.setattr(seal, "DECLARED", (("2026-12-28", 2),))
     refused("declared")
-    monkeypatch.setitem(seal.DECLARED, "sealed", 1)
     change(engine, content_hash="f" * 64)
     refused("revised")
-    listed = json.loads(cohort.read_text(encoding="utf-8"))
-    cohort.write_text(json.dumps(listed | {"sealed": {}}), encoding="utf-8")
-    refused("record lacks")
+
+
+def test_the_split_between_sessions_is_part_of_the_declaration(
+    cohort, run_once, engine, settings, monkeypatch
+):
+    """Review of 765be07. Eight and eight matches opened as readily as seven and nine."""
+    monkeypatch.setattr(seal, "DECLARED", (("2026-12-28", 7), ("2026-12-29", 9)))
+    minutes = [timedelta(minutes=15 * i) for i in range(1, 10)]
+    add(engine, *(FIRST + m for m in minutes[:6]), *(SECOND + m for m in minutes))
+    add(engine, seal.SEALED_UNTIL)
+
+    def inventory(name):
+        path = cohort.with_name(f"{name}.json")
+        return path, seal.record(engine, settings, path)
+
+    right, found = inventory("right")
+    assert (found["sealed"], found["left_out"]) == (seal.DECLARED, 1)
+    moved = list(read(right)["sealed"])[-1]
+    move(engine, FIRST + timedelta(hours=2), moved)
+    wrong, found = inventory("wrong")
+    assert found["sealed"] == (("2026-12-28", 8), ("2026-12-29", 8))
+    with watched(engine) as (loaded, statements), pytest.raises(seal.SealError, match="declared"):
+        run_once(wrong)
+    assert not loaded and len(statements) == 1 and not wrong.with_suffix(".attempt.json").exists()
+
+    move(engine, SECOND + minutes[-1], moved)
+    assert read(run_once(right))["matches"] == 16
+
+
+def test_a_session_across_midnight_shows_both_dates():
+    late = datetime(2026, 12, 28, 23, 50, tzinfo=UTC)
+    times = [late, late + timedelta(minutes=20), late - timedelta(hours=9)]
+    assert seal.by_session(times) == (("2026-12-28", 1), ("2026-12-28", 1), ("2026-12-29", 1))
 
 
 def test_an_interrupted_opening_is_kept_and_not_repeated(cohort, run_once, monkeypatch):
@@ -326,13 +467,14 @@ def test_an_interrupted_opening_is_kept_and_not_repeated(cohort, run_once, monke
 
 
 def test_records_of_two_stores_must_agree(cohort, tmp_path):
-    one = json.loads(cohort.read_text(encoding="utf-8"))
+    one = read(cohort)
     ((key, digest),) = one["sealed"].items()
 
     def merged(name, **changes):
-        other = tmp_path / f"{name}.json"
-        other.write_text(json.dumps(one | changes), encoding="utf-8")
-        return seal.reconcile([cohort, other], tmp_path / f"{name}-out.json")
+        out = tmp_path / f"{name}-out.json"
+        found = seal.reconcile([cohort, written(cohort, **changes)], out)
+        assert found.pop("record_sha256") == seal.file_digest(out)
+        return found
 
     assert merged("more", sealed={key: digest, "77": "a" * 64}) == {"opened": 1, "sealed": 2}
     with pytest.raises(seal.SealError, match="revisions"):
@@ -346,7 +488,7 @@ def test_records_of_two_stores_must_agree(cohort, tmp_path):
 
 
 def test_a_record_belongs_to_one_declaration_and_club(cohort, settings):
-    listed = json.loads(cohort.read_text(encoding="utf-8"))
+    listed = read(cohort)
     with pytest.raises(seal.SealError, match="another club"):
         seal.load_cohort(cohort, settings.model_copy(update={"ea_club_id": "5"}))
     with pytest.raises(ValueError, match="another declaration"):

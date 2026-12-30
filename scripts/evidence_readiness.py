@@ -9,7 +9,8 @@ It names nobody, compares no players and changes no status.
     uv run --frozen python scripts/evidence_readiness.py --cohort private/cohort-local.json \
         > private/readiness.json
 
-It loads only the matches that the private record of scripts/archive_seal.py lists as opened.
+It loads only the matches that the private record of scripts/archive_seal.py lists as opened, and
+stops unless they are exactly the admitted ones.
 Sealed and unlisted ones are counted from their category and time (docs/phase-3b.md#the-seal).
 """
 
@@ -34,7 +35,7 @@ from app.judging.evidence import configured_club
 from app.judging.participation import measure
 from app.judging.statistics import CATALOGUE, FINGERPRINT, VERIFIED, total
 from app.judging.validation import Row, _sides
-from archive_seal import COMPETITIVE, Cohort, Person
+from archive_seal import COMPETITIVE, Person
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -434,7 +435,8 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
     }
 
 
-def report(engine: Engine, settings: Settings, cohort: Cohort) -> dict[str, Any]:
+def report(engine: Engine, settings: Settings, record: Path) -> dict[str, Any]:
+    cohort = archive_seal.load_cohort(record, settings)
     club_id = configured_club(engine, settings)
     with Session(archive_seal.read_only(engine)) as session:
         stored = archive_seal.metadata(session, club_id)
@@ -527,7 +529,7 @@ def main() -> None:
     settings = Settings()
     engine = make_engine(settings.database_url.get_secret_value())
     try:
-        found = report(engine, settings, archive_seal.load_cohort(chosen.cohort, settings))
+        found = report(engine, settings, chosen.cohort)
     except archive_seal.SealError as exc:
         raise SystemExit(f"stopped: {exc}") from None
     print(json.dumps(found, indent=2, default=str))

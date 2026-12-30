@@ -33,13 +33,15 @@ evidence = load("evidence_readiness")
 
 
 @pytest.fixture
-def stored(engine, settings, tmp_path):
-    """The readiness report on every match stored at that moment, all listed as opened."""
+def stored(engine, settings, tmp_path, monkeypatch):
+    """The readiness report on every match stored at that moment, all admitted."""
 
     def report():
         path = tmp_path / f"{uuid4().hex}.json"
         seal.record(engine, settings, path)
-        return evidence.report(engine, settings, seal.load_cohort(path, settings))
+        opened = json.loads(path.read_text(encoding="utf-8"))["opened"]
+        monkeypatch.setattr(seal, "ADMITTED", seal.digest(opened))
+        return evidence.report(engine, settings, path)
 
     return report
 

@@ -1,9 +1,10 @@
 """Keep unseen matches unseen, and run the checks frozen for them once.
 
 The plan, the definitions and who must approve what are in docs/phase-3b.md#archive-first.
-A private cohort record lists every match by its EA ID and revision, as opened or sealed. Payloads
-are only ever requested for listed matches, so neither a correction nor a new match can move an
-unseen one into an analysis. Messages carry counts and never an ID.
+A private record lists every match by its EA ID and revision, as opened or sealed. Payloads are only
+ever requested for listed matches, and a record counts only if its opened matches are the ones
+ADMITTED fixes. So no correction, new match or new record can move an unseen match into an analysis.
+Messages carry counts, dates and digests, never an ID.
 
     python scripts/archive_seal.py record --out private/cohort-local.json
     python scripts/archive_seal.py reconcile private/cohort-*.json --out private/cohort.json
@@ -11,7 +12,7 @@ unseen one into an analysis. Messages carry counts and never an ID.
 `open` needs independent review and the owner's approval of that one run:
 
     python scripts/archive_seal.py open --cohort private/cohort.json \
-        --commit SHA --operator NAME --approval "who approved what, and when"
+        --commit SHA --record-sha256 DIGEST --operator NAME --approval "who approved what, and when"
 """
 
 import argparse
@@ -34,15 +35,20 @@ from app.ea.parsing import to_count
 from app.judging.classification import category
 from app.judging.evidence import configured_club
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import Engine, cast, func, select, text, tuple_
-from sqlalchemy.dialects.postgresql import JSONPATH
+from sqlalchemy import Engine, literal_column, select, text, tuple_
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 # Declared 2026-12-28, amended 2026-12-29 before any opening. The end is exclusive, and later
 # matches belong to later hypotheses.
 SEALED_FROM = datetime(2026, 12, 28, tzinfo=UTC)
 SEALED_UNTIL = datetime(2026, 12, 29, 5, tzinfo=UTC)
-DECLARED = {"opened": 11, "sealed": 16, "sessions": 2}
+# Sealed matches by session and UTC date.
+DECLARED = (("2026-12-28", 7), ("2026-12-29", 9))
+# Digest of the 11 matches admitted before the seal, by EA ID and revision. From a backup whose last
+# match was stored on 2026-12-27, before the first sealed one was played. Change it only in a
+# reviewed PR that says which checks have used the matches it adds.
+ADMITTED = "7e40cb3d0b5a3ca5cdd88b38796c4951d6d311ce8743aedc4ffe2232df43640f"
 SESSION_BREAK = timedelta(hours=3)
 COMPETITIVE = ("league", "playoff")
 
@@ -278,11 +284,24 @@ def read_only(engine: Engine) -> Engine:
     return engine.execution_options(isolation_level="REPEATABLE READ", postgresql_readonly=True)
 
 
+# One entry for each club, holding only EA's category code. A club that is no object, or whose code
+# is missing or no scalar, keeps its place, so that the classifier sees how many sides there are.
+CODES = literal_column(
+    """(select jsonb_agg(case
+        when jsonb_typeof(side.value) <> 'object' then null
+        when jsonb_typeof(side.value -> 'matchType') in ('string', 'number')
+            then jsonb_build_object('matchType', side.value -> 'matchType')
+        else '{}' end)
+    from jsonb_each(case when jsonb_typeof(matches.raw -> 'clubs') = 'object'
+        then matches.raw -> 'clubs' else '{}' end) as side)""",
+    JSONB,
+).label("codes")
+
+
 def metadata(session: Session, club_id: int) -> list[Stored]:
     """Category, time and revision. PostgreSQL picks EA's category codes out of the payload."""
-    codes = func.jsonb_path_query_array(Match.raw, cast("$.clubs.*.matchType", JSONPATH))
     query = (
-        select(Match.ea_match_id, Match.api_match_type, Match.played_at, Match.content_hash, codes)
+        select(Match.ea_match_id, Match.api_match_type, Match.played_at, Match.content_hash, CODES)
         .join(ClubMatch, ClubMatch.match_id == Match.id)
         .where(ClubMatch.club_id == club_id)
         .order_by(Match.played_at, Match.id)
@@ -290,10 +309,9 @@ def metadata(session: Session, club_id: int) -> list[Stored]:
     return [
         Stored(
             *(ea_match_id, kind, played_at, content_hash),
-            category(kind, {"clubs": {n: {"matchType": c} for n, c in enumerate(found)}}).value
-            or "unknown",
+            category(kind, {"clubs": dict(enumerate(clubs or ()))}).value or "unknown",
         )
-        for ea_match_id, kind, played_at, content_hash, found in session.execute(query)
+        for ea_match_id, kind, played_at, content_hash, clubs in session.execute(query)
     ]
 
 
@@ -303,10 +321,10 @@ def verify(
     """Every listed match is here, unchanged, competitive and where it was declared."""
     found = {match.ea_match_id: match for match in stored}
     problems = Counter()
-    for key, digest in listed.items():
+    for key, revision in listed.items():
         if (match := found.get(key)) is None:
             problems["missing"] += 1
-        elif match.content_hash != digest:
+        elif match.content_hash != revision:
             problems["revised"] += 1
         elif match.category not in COMPETITIVE:
             problems["not competitive"] += 1
@@ -325,7 +343,23 @@ def admitted(settings: Settings, listed: Mapping[str, str]) -> Any:
     )
 
 
+def digest(listed: Mapping[str, str]) -> str:
+    return hashlib.sha256(json.dumps(sorted(listed.items())).encode()).hexdigest()
+
+
+def file_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def by_session(times: Iterable[datetime]) -> tuple[tuple[str, int], ...]:
+    """Matches in each session, by UTC date. A session across midnight shows as two."""
+    times = sorted(time.astimezone(UTC) for time in times)
+    found = Counter(zip(sessions(times), (str(time.date()) for time in times), strict=True))
+    return tuple((date, count) for (_, date), count in sorted(found.items()))
+
+
 def load_cohort(path: Path, settings: Settings) -> Cohort:
+    """A record of any store is only a proposal until it names exactly the admitted matches."""
     cohort = Cohort.model_validate_json(path.read_text(encoding="utf-8"))
     if (cohort.edition, cohort.platform, cohort.ea_club_id) != (
         settings.ea_game_edition,
@@ -333,11 +367,13 @@ def load_cohort(path: Path, settings: Settings) -> Cohort:
         settings.ea_club_id,
     ):
         raise SealError("the record belongs to another club, edition or platform")
+    if digest(cohort.opened) != ADMITTED:
+        raise SealError("the record does not open exactly the matches admitted before the seal")
     return cohort
 
 
-def record(engine: Engine, settings: Settings, path: Path) -> dict[str, int]:
-    """List what one store holds. Matches after the declared end are left out."""
+def record(engine: Engine, settings: Settings, path: Path) -> dict[str, Any]:
+    """List what one store holds now, as a proposal. Matches after the declared end are left out."""
     club_id = configured_club(engine, settings)
     with Session(read_only(engine)) as session:
         stored = [m for m in metadata(session, club_id) if m.category in COMPETITIVE]
@@ -355,13 +391,13 @@ def record(engine: Engine, settings: Settings, path: Path) -> dict[str, int]:
     _write(path, cohort.model_dump(mode="json"))
     return {
         "opened": len(opened),
-        "sealed": len(sealed),
-        "sessions": max(sessions(m.played_at for m in sealed), default=0),
+        "opened_as_admitted": digest(cohort.opened) == ADMITTED,
+        "sealed": by_session(m.played_at for m in sealed),
         "left_out": len(stored) - len(opened) - len(sealed),
     }
 
 
-def reconcile(paths: Iterable[Path], out: Path) -> dict[str, int]:
+def reconcile(paths: Iterable[Path], out: Path) -> dict[str, Any]:
     """One record from the records of several stores. Copies of a match must be identical."""
     records = [Cohort.model_validate_json(path.read_text(encoding="utf-8")) for path in paths]
     groups: dict[str, dict[str, str]] = {"opened": {}, "sealed": {}}
@@ -370,13 +406,16 @@ def reconcile(paths: Iterable[Path], out: Path) -> dict[str, int]:
         raise SealError("the records do not describe one club")
     for cohort in records:
         for name, known in groups.items():
-            for key, digest in getattr(cohort, name).items():
-                if known.setdefault(key, digest) != digest:
+            for key, revision in getattr(cohort, name).items():
+                if known.setdefault(key, revision) != revision:
                     raise SealError("two stores hold different revisions of one match")
     if groups["opened"].keys() & groups["sealed"].keys():
         raise SealError("a match is opened in one store and sealed in another")
+    if digest(groups["opened"]) != ADMITTED:
+        raise SealError("the records do not open exactly the matches admitted before the seal")
     _write(out, records[0].model_copy(update=groups).model_dump(mode="json"))
-    return {name: len(known) for name, known in groups.items()}
+    counts = {name: len(known) for name, known in groups.items()}
+    return counts | {"record_sha256": file_digest(out)}
 
 
 def can_write(session: Session) -> bool:
@@ -386,7 +425,14 @@ def can_write(session: Session) -> bool:
 
 
 def open_once(
-    engine: Engine, settings: Settings, path: Path, *, commit: str, operator: str, approval: str
+    engine: Engine,
+    settings: Settings,
+    path: Path,
+    *,
+    commit: str,
+    record_sha256: str,
+    operator: str,
+    approval: str,
 ) -> Path:
     """One attempt for each record. Whatever happens after the first payload is asked for counts."""
     if not (operator.strip() and approval.strip()):
@@ -396,6 +442,8 @@ def open_once(
         raise SealError("this record was already used; stop for review")
     if reviewed_code() != commit:
         raise SealError("the code is not the reviewed commit, or has uncommitted changes")
+    if file_digest(path) != record_sha256:
+        raise SealError("this is not the record that was approved")
     cohort = load_cohort(path, settings)
     club_id = configured_club(engine, settings)
     with Session(read_only(engine)) as session:
@@ -410,20 +458,16 @@ def open_once(
             for m in stored
         ):
             raise SealError("the archive holds a match of this period that the record lacks")
-        times = [m.played_at for m in stored if m.ea_match_id in cohort.sealed]
-        found = {
-            "opened": len(cohort.opened),
-            "sealed": len(cohort.sealed),
-            "sessions": max(sessions(times), default=0),
-        }
+        found = by_session(m.played_at for m in stored if m.ea_match_id in cohort.sealed)
         if found != DECLARED:
             raise SealError(f"declared {DECLARED}, found {found}")
         log = {
             "status": "started",
             "started_at": datetime.now(UTC).isoformat(),
             "commit": commit,
-            "cohort_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            "cohort": found,
+            "record_sha256": record_sha256,
+            "opened": len(cohort.opened),
+            "sealed": found,
             "operator": operator,
             "approval": approval,
         }
@@ -450,7 +494,7 @@ def open_once(
         | {
             "status": "finished",
             "finished_at": datetime.now(UTC).isoformat(),
-            "result_sha256": hashlib.sha256(result.read_bytes()).hexdigest(),
+            "result_sha256": file_digest(result),
         },
     )
     return result
@@ -493,8 +537,9 @@ def main() -> None:
     merge.add_argument("--out", type=Path, required=True)
     run = commands.add_parser("open", allow_abbrev=False)
     run.add_argument("--cohort", type=Path, required=True)
-    for name in ("commit", "operator", "approval"):
-        run.add_argument(f"--{name}", required=True)
+    details = ("commit", "record_sha256", "operator", "approval")
+    for name in details:
+        run.add_argument(f"--{name.replace('_', '-')}", required=True)
     chosen = parser.parse_args()
     try:
         if chosen.command == "reconcile":
@@ -505,8 +550,8 @@ def main() -> None:
         if chosen.command == "record":
             print(json.dumps(record(engine, settings, chosen.out)))
             return
-        details = {name: getattr(chosen, name) for name in ("commit", "operator", "approval")}
-        print("written:", open_once(engine, settings, chosen.cohort, **details))
+        given = {name: getattr(chosen, name) for name in details}
+        print("written:", open_once(engine, settings, chosen.cohort, **given))
     except SealError as exc:
         raise SystemExit(f"stopped: {exc}") from None
 
