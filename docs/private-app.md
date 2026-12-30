@@ -1,8 +1,8 @@
-# Private descriptive application
+# Descriptive application
 
 **2026-12-27 · First version built and tested on synthetic data.** It shows the stored evidence to
-one person and judges nobody. The owner approved [hosting](deployment.md) the real archive for their
-own use. Sharing it is not approved.
+people and judges nobody. The owner approved [showing it publicly](deployment.md#who-can-open-it) on
+2026-12-27 and reports that the squad agreed. Rankings are not approved.
 
 | Shows | Never shows |
 |---|---|
@@ -109,7 +109,7 @@ less. Page the overview's evidence count by period if real archives make it slow
   database access are outside this protection.
 - **Local by default.** `club-metrics app` has a fixed address. The `Host` header is checked, no
   other origin gets access and no route writes to the database. Hosting adds
-  [Vercel's login, and optionally one of its own](deployment.md#who-can-open-it).
+  [Vercel's login, one of its own, or neither once the owner makes it public](deployment.md#who-can-open-it).
 - **Two read-only layers.** Startup checks the login, membership, grants and ownership in the
   default schema. Connections default to read-only. New tables need explicit review. A database
   login can still read private raw fields in allowed tables, including other clubs in them.
@@ -157,7 +157,7 @@ uses it.
 To withdraw someone: add the entry, restart or deploy, and check as a visitor that their profile
 answers 404 and that their names are absent from the squad, the player list and their matches. The
 server logs how many entries match nobody. Expect that for someone without a match. Otherwise look for
-a typing error.
+a typing error. On a public site, follow [these steps](deployment.md#when-someone-withdraws).
 
 ## Next slices
 
@@ -166,7 +166,7 @@ a typing error.
 | 1. Real data, locally | Reader role on the private database, squad informed, one session of use | Decisions 1 and 2 |
 | 2. Reading aids | Date filter, progression over the season, export for the owner | Feedback from slice 1 |
 | 3. Player totals | Sums with the share of appearances they rest on | Decision 3 |
-| 4. Hosting | [Built](deployment.md), for the owner only | [What remains](deployment.md#before-private-data) |
+| 4. Hosting | [Built](deployment.md), and [public](deployment.md#who-can-open-it) since 2026-12-27 | [What remains](deployment.md#before-private-data) |
 
 Award pages could later use the same server, after
 [release](judging-methodology.md#prerequisites-for-scoring).
@@ -175,7 +175,7 @@ Award pages could later use the same server, after
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Use on the real archive, by the owner | **Approved 2026-12-27**, hosted behind Vercel's login |
-| 2 | The squad | Say what is shown and offer withdrawal before first use |
+| 1 | Use on the real archive, by the owner | **Approved 2026-12-27**, first behind Vercel's login and later that day publicly |
+| 2 | The squad | The owner reports that the squad agreed. Tell whoever joins and offer withdrawal, then move `APP_INFORMED_AT`. |
 | 3 | Totals per player, such as goals over a season | Not yet. Disputed counts affect some players far more than others, so sums would look like a ranking and favor whoever collects surplus. |
 | 4 | EA's rating and man of the match on match and player pages | Keep, labelled, never averaged |

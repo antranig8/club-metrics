@@ -47,7 +47,7 @@ class Archive:
         self._hold_after = min(DECLARED, settings.app_hold_after or DECLARED)
         # The owner has not decided whether EA's opinion of real players is shown.
         self._shows_rating = settings.app_show_ea_rating or settings.ea_game_edition == SYNTHETIC
-        self._withdrawn = _listed(settings.app_hidden_players)
+        self._withdrawn = settings.withdrawn
         self._unmatched: int | None = None
         self._squad_last = {same(n): i for i, n in enumerate(_listed(settings.app_squad_last))}
 

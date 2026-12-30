@@ -161,7 +161,7 @@ function Pages({ who, onSignOut }: { who: Schema["Session"]; onSignOut: () => vo
         </Individuals.Provider>
       </main>
       <footer className="foot">
-        <div className="wrap">Private archive. It describes and does not rate anyone. Numbers come from EA.</div>
+        <div className="wrap">This site describes and does not rate anyone. Numbers come from EA.</div>
       </footer>
       {/* The same links within a thumb's reach. Only one of the two is ever displayed. */}
       <nav className="tabs" aria-label="Main">
