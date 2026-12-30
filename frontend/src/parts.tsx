@@ -89,7 +89,7 @@ export function Score({ of }: {
 }
 
 /** Custom properties, which the content policy allows from scripts but not from markup. */
-const css = (properties: Record<string, string | number>) => properties as CSSProperties;
+export const css = (properties: Record<string, string | number>) => properties as CSSProperties;
 
 export function Section({ title, note, side, children }: {
   title: string;

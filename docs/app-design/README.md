@@ -129,6 +129,7 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 
 | Feature | Status | Why |
 |---|---|---|
+| The page, without standings | Supported | Built. It shows the current squad on equal plates, and says why nobody is ranked, what was approved and what is missing. |
 | Standings, movement, history | Waits for a decision | The look is approved. The placings are invented. [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. |
 | Share graphics | Waits for a decision | Sharing names outside the application needs its own decision. Export is not designed. |
 | A season from January to December | Illustration only | The start and cutoff of the annual window are open. |
@@ -170,8 +171,8 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 
 ### What is built
 
-The club page, match center, match page, players, profiles and the page that explains each
-statistic. Everything marked as waiting or illustrative is left out, and nothing stands in for it.
+The club page, match center, match page, players, profiles, the Ballon d'Or page without
+standings and the page that explains each statistic. Everything marked as waiting or illustrative is left out, and nothing stands in for it.
 
 | Left blank or out | Because |
 |---|---|

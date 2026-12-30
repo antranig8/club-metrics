@@ -1,6 +1,8 @@
 # Awards center: visual direction
 
-**2026-12-27 · Look approved by the owner. Frontend work is not authorized.**
+**2026-12-27 · Look approved by the owner. [The page is in the application](../../frontend/src/awards.tsx)
+without standings, as the owner asked. It shows the current squad on equal plates.
+Nobody is ranked.**
 This page records the approved design and keeps its source. The [methodology](../judging-methodology.md)
 decides what the awards mean. Every name, number and placing in the mockup is fictional.
 
@@ -68,10 +70,10 @@ drop the month-by-month figures from each plate.
 ## Before building it
 
 - The [prerequisites](../judging-methodology.md#prerequisites-for-scoring) still gate any real ranking.
-- Rebuild it in the planned [client](../private-app.md). The mockup files are a visual
-  reference, not components to ship.
+- The page exists in the [client](../private-app.md) and uses the plate for a month without an
+  update. Standings, months, history and share graphics are not built. The mockup files are a
+  visual reference, not components to ship.
 - Unknown shirt numbers, positions and account names need a designed blank. The mockup always has them.
 - Test long names. The longest here has nine letters.
-- Host the fonts with the application, so opening a page contacts nobody else.
 - Share graphics are fixed designs. Exporting one from live standings is not designed yet, and
   sharing names needs the owner's governance decision.

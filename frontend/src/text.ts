@@ -26,7 +26,7 @@ export const EVIDENCE: Record<string, [label: string, meaning: string]> = {
     "EA later changed the match and no longer lists this person.",
   ],
   held: ["Held back", "Waiting for the in-game screens to be read before EA's values are shown."],
-  withdrawn: ["Withdrawn", "Someone asked not to be shown."],
+  withdrawn: ["Not shown", "Someone withdrew, or has not been told about this archive yet."],
 };
 
 export const ATTENTION: Record<string, string> = {

@@ -1,5 +1,6 @@
 """Runtime configuration, read from environment variables or a local .env file."""
 
+import re
 from datetime import date, datetime
 from typing import Literal, Self
 
@@ -112,10 +113,26 @@ class AppSettings(Settings):
     app_hold_after: AwareDatetime | None = None
     # EA's rating and man of the match. Invented players always show them.
     app_show_ea_rating: bool = False
-    # EA player IDs, separated by commas, that the application never shows.
-    app_hidden_players: str = Field(
-        default="", pattern=r"^\s*([\w-]{1,32}(\s*,\s*[\w-]{1,32})*)?\s*$"
-    )
+    # People the application never shows, separated by commas: EA player IDs, or any gamertag
+    # they use or used. A name keeps working once their first match gives them an ID.
+    app_hidden_players: str = ""
+    # Everyone in the club until this moment has been told about the archive. Whoever appears
+    # later is not shown until it is moved forward. Unset shows everyone who did not withdraw.
+    app_informed_at: AwareDatetime | None = None
+    # Gamertags, separated by commas, that end the squad on the Ballon d'Or page, in this order.
+    app_squad_last: str = ""
+
+    @field_validator("app_hidden_players")
+    @classmethod
+    def _separates_people(cls, value: str) -> str:
+        """A gamertag may contain spaces. Anything that looks like a list without commas would
+        hide nobody, so it is refused."""
+        for entry in value.split(","):
+            if re.search(r"[;|\n\r\t]", entry.strip()) or re.fullmatch(
+                r"\d+(\s+\d+)+", entry.strip()
+            ):
+                raise ValueError("separate people with commas")
+        return value
 
 
 class HostedSettings(AppSettings):

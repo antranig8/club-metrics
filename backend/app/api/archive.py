@@ -1,5 +1,6 @@
 """Read-only views of the stored evidence. They describe and never score, rank or credit."""
 
+import logging
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import datetime
@@ -9,11 +10,11 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, defer
 
 from app.api import schemas as s
+from app.api.identity import People, same
 from app.config import SYNTHETIC, AppSettings
 from app.db.models import (
     Club,
     ClubMatch,
-    ClubMembership,
     ClubSnapshot,
     Match,
     MatchRevision,
@@ -30,6 +31,8 @@ from app.judging.validation import resolve_screens
 
 # Other statistics have unproven meanings and appear only in the catalogue.
 SHOWN = {c.name for c in CATALOGUE if c.status in (VERIFIED, "named_only")}
+log = logging.getLogger(__name__)
+
 UNKNOWN = s.Conclusion(value=None, certainty="unavailable")
 
 
@@ -44,7 +47,9 @@ class Archive:
         self._hold_after = min(DECLARED, settings.app_hold_after or DECLARED)
         # The owner has not decided whether EA's opinion of real players is shown.
         self._shows_rating = settings.app_show_ea_rating or settings.ea_game_edition == SYNTHETIC
-        self._hidden = {p.strip() for p in settings.app_hidden_players.split(",") if p.strip()}
+        self._withdrawn = _listed(settings.app_hidden_players)
+        self._unmatched: int | None = None
+        self._squad_last = {same(n): i for i, n in enumerate(_listed(settings.app_squad_last))}
 
     # --- Pages ---------------------------------------------------------------------------
 
@@ -64,7 +69,7 @@ class Archive:
                 .order_by(ClubSnapshot.observed_at.desc(), ClubSnapshot.id.desc())
                 .limit(1)
             ).first()
-            shown = self._appearances(session, club, views)
+            shown = self._appearances(session, club, views, self._people(session, club))
             return s.Overview(
                 club=club.name,
                 coverage=s.Coverage(
@@ -135,7 +140,7 @@ class Archive:
                 first=first,
                 last=last,
                 records=_records(found),
-                matches=self._summaries(session, club, page),
+                matches=self._summaries(session, club, page, self._people(session, club)),
             )
 
     def match(self, ea_match_id: str) -> s.MatchDetail:
@@ -150,11 +155,12 @@ class Archive:
                 .where(MatchRevision.match_id == match.id)
                 .order_by(MatchRevision.replaced_at)
             )
+            people = self._people(session, club)
             key = MatchKey(match.edition, match.platform, match.ea_match_id)
-            own = self._appearances(session, club, views)[view.id]
+            own = self._appearances(session, club, views, people)[view.id]
             return s.MatchDetail(
                 club=club.name,
-                match=self._summaries(session, club, views)[0],
+                match=self._summaries(session, club, views, people)[0],
                 corrected_at=list(revisions),
                 technical_pilot=key.award_exclusion is not None,
                 shows_rating=self._shows_rating,
@@ -167,17 +173,38 @@ class Archive:
     def players(self) -> list[s.PlayerSummary]:
         with Session(self._engine) as session:
             club = self._club(session)
-            found = self._player_summaries(session, club)
+            found = self._player_summaries(session, club, self._people(session, club))
             return sorted(found.values(), key=lambda p: (p.name.casefold(), p.id))
+
+    def squad(self) -> s.Squad:
+        """EA's latest member list, including people without a stored match. Never an order of
+        merit: alphabetical, except for the names the owner places last."""
+        with Session(self._engine) as session:
+            club = self._club(session)
+            people = self._people(session, club)
+            members = people.squad()
+            if not people.has_roster:
+                members = [
+                    (p.name, p.id)
+                    for p in self._player_summaries(session, club, people).values()
+                    if p.current_member is not False
+                ]
+        place = self._squad_last
+        members.sort(key=lambda m: (place.get(same(m[0]), -1), m[0].casefold(), m[0], m[1] or ""))
+        return s.Squad(
+            members=[s.SquadMember(name=name, id=ea_id) for name, ea_id in members],
+            some_placed_last=any(same(name) in place for name, _ in members),
+        )
 
     def player(self, ea_player_id: str, offset: int, limit: int) -> s.PlayerProfile:
         with Session(self._engine) as session:
             club = self._club(session)
-            summary = self._player_summaries(session, club).get(ea_player_id)
+            people = self._people(session, club)
+            summary = self._player_summaries(session, club, people).get(ea_player_id)
             if summary is None:  # Hidden people are as absent as unknown ones.
                 raise NotFoundError("no such player")
             views = self._views(session, club, player=ea_player_id)
-            shown = self._appearances(session, club, views, player=ea_player_id)
+            shown = self._appearances(session, club, views, people, player=ea_player_id)
             own = [(view, match, shown[view.id][0]) for view, match in reversed(views)]
             visible = [a for _, _, a in own if not a.held]
             return s.PlayerProfile(
@@ -220,6 +247,15 @@ class Archive:
             raise NotFoundError("the club has not been collected yet")
         return club
 
+    def _people(self, session: Session, club: Club) -> People:
+        people = People(session, club, self._withdrawn, self._settings.app_informed_at)
+        if people.unmatched_withdrawals != self._unmatched:
+            self._unmatched = people.unmatched_withdrawals
+            if self._unmatched:
+                # Perhaps someone without a match yet, perhaps a typing error.
+                log.warning("%d entries of APP_HIDDEN_PLAYERS match nobody", self._unmatched)
+        return people
+
     def _views(
         self, session: Session, club: Club, *where: Any, player: str | None = None, options=()
     ):
@@ -239,11 +275,12 @@ class Archive:
             )
         return session.execute(query).all()
 
-    def _player_summaries(self, session: Session, club: Club) -> dict[str, s.PlayerSummary]:
+    def _player_summaries(
+        self, session: Session, club: Club, people: People
+    ) -> dict[str, s.PlayerSummary]:
         rows = session.execute(
             select(
                 Player,
-                ClubMembership.is_active,
                 func.count(),
                 func.min(Match.played_at),
                 func.max(Match.played_at),
@@ -251,13 +288,8 @@ class Archive:
             .join(PlayerMatchStats, PlayerMatchStats.player_id == Player.id)
             .join(ClubMatch, ClubMatch.id == PlayerMatchStats.club_match_id)
             .join(Match, Match.id == ClubMatch.match_id)
-            .outerjoin(
-                ClubMembership,
-                (ClubMembership.player_id == Player.id)
-                & (ClubMembership.club_id == ClubMatch.club_id),
-            )
-            .where(ClubMatch.club_id == club.id, Player.ea_player_id.not_in(self._hidden))
-            .group_by(Player.id, ClubMembership.is_active)
+            .where(ClubMatch.club_id == club.id, Player.ea_player_id.not_in(people.hidden))
+            .group_by(Player.id)
         )
         return {
             player.ea_player_id: s.PlayerSummary(
@@ -266,15 +298,17 @@ class Archive:
                 appearances=count,
                 first=first,
                 last=last,
-                current_member=active,
+                current_member=people.current_member(player.ea_player_id),
             )
-            for player, active, count, first, last in rows
+            for player, count, first, last in rows
         }
 
-    def _summaries(self, session: Session, club: Club, views) -> list[s.MatchSummary]:
+    def _summaries(
+        self, session: Session, club: Club, views, people: People
+    ) -> list[s.MatchSummary]:
         # Rechecks the conclusions, so an outdated one appears as unavailable, not as fact.
         concluded, _ = compare_classifications(session, club.id)
-        shown = self._appearances(session, club, views)
+        shown = self._appearances(session, club, views, people)
         corrections = dict(
             session.execute(
                 select(MatchRevision.match_id, func.count())
@@ -310,9 +344,9 @@ class Archive:
         ]
 
     def _appearances(
-        self, session: Session, club: Club, views, player: str | None = None
+        self, session: Session, club: Club, views, people: People, player: str | None = None
     ) -> dict[int, list[s.Appearance | None]]:
-        """Our players per match. None stands for someone who withdrew."""
+        """Our players per match. None stands for someone who may not be shown."""
         matches = {view.id: match for view, match in views}
         current, rejected, _ = resolve_screens(
             session, club.id, {m.ea_match_id: m for m in matches.values()}, club.ea_club_id
@@ -338,7 +372,7 @@ class Archive:
         found = defaultdict(list)
         for stats, person in session.execute(query):
             match = matches[stats.club_match_id]
-            if person.ea_player_id in self._hidden:
+            if person.ea_player_id in people.hidden:
                 found[stats.club_match_id].append(None)
                 continue
             held = (
@@ -460,6 +494,10 @@ def _records(views) -> list[s.Record]:
 
 def _category(gap: dict[str, Any]) -> str:
     return gap["match_type"].removesuffix("Match")
+
+
+def _listed(setting: str) -> list[str]:
+    return [part.strip() for part in setting.split(",") if part.strip()]
 
 
 def _name(player: Player) -> str:

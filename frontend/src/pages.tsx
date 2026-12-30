@@ -84,6 +84,10 @@ export function Overview() {
                   <p>No matches are stored yet.</p>
                 )}
                 {records.length > 0 && <Latest />}
+                <a className="plate gold" href="#/ballon-dor">
+                  <h2>Ballon d’Or</h2>
+                  <p>No standings yet. See how it will be judged.</p>
+                </a>
               </div>
             </div>
             <div className="band pale">

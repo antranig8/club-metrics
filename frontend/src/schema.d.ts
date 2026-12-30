@@ -89,6 +89,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Roster */
+        get: operations["roster_api_roster_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/squad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Squad
+         * @description The same people without the note on their order. Pages that were open before /roster
+         *     existed still ask here and cannot read anything but a list.
+         */
+        get: operations["squad_api_squad_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/players/{player_id}": {
         parameters: {
             query?: never;
@@ -216,7 +254,8 @@ export interface components {
         };
         /**
          * EvidenceCounts
-         * @description How many of our appearances have which kind of evidence.
+         * @description How many of our appearances have which kind of evidence. `withdrawn` counts everyone who
+         *     may not be shown, which includes people who have not been told yet.
          */
         EvidenceCounts: {
             /** States */
@@ -481,6 +520,23 @@ export interface components {
             key: string;
         };
         /**
+         * Squad
+         * @description EA's member list without those who may not be shown. Its order says nothing about merit.
+         */
+        Squad: {
+            /** Members */
+            members: components["schemas"]["SquadMember"][];
+            /** Some Placed Last */
+            some_placed_last: boolean;
+        };
+        /** SquadMember */
+        SquadMember: {
+            /** Name */
+            name: string;
+            /** Id */
+            id: string | null;
+        };
+        /**
          * Statistic
          * @description `value` is set only where EA's two sources agree. That never proves who did it.
          */
@@ -650,6 +706,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerSummary"][];
+                };
+            };
+        };
+    };
+    roster_api_roster_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Squad"];
+                };
+            };
+        };
+    };
+    squad_api_squad_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SquadMember"][];
                 };
             };
         };
