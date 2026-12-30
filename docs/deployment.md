@@ -13,7 +13,7 @@ row is shared.
 | | Synthetic | Private |
 |---|---|---|
 | Application | `club-metrics-synthetic` | `club-metrics` |
-| Collector | `club-metrics-synthetic-collector`, schedule disabled | `club-metrics-collector`, on until the trial ends |
+| Collector | `club-metrics-synthetic-collector`, schedule disabled | `club-metrics-collector`, [paused](#the-trial) |
 | Database | Neon project `club-metrics-synthetic` | Neon project `club-metrics-neon` |
 | `EA_GAME_EDITION` | `synthetic` | `fc27` |
 
@@ -111,7 +111,7 @@ login can do more than read. The local command `club-metrics app` is unchanged a
 | `DATABASE_URL` | Collector | The collector's direct address |
 | `UNATTENDED_UNTIL`, `UNATTENDED_CLUB` | Collector | The approved end of [the trial](#the-trial), and the approved club as `edition/platform/ID`. Without both there is no collection. |
 | `EA_CLUB_NAME` | Collector | The club's name at EA. A run stops at any other name before it reads or stores a match. |
-| `HEARTBEAT_URL`, `JOB_HEARTBEAT_URL` | Collector | The two [monitor addresses](operations.md#an-outside-monitor) |
+| `HEARTBEAT_URL`, `JOB_HEARTBEAT_URL` | Collector | Optional [monitor addresses](operations.md#an-outside-monitor). Unset in the trial. |
 
 Store each as a Secret for the Production environment only. Previews then have no settings and refuse
 to start.
@@ -127,7 +127,8 @@ Set the collector project's root directory to `deploy/collector` and allow files
 2. For synthetic data only, fill the database with the collector's login:
    `uv run python scripts/synthetic_archive.py`.
 3. Add the settings with `vercel env add NAME production`, which reads the value without showing it.
-4. From a clean checkout run `vercel deploy --prod` for each project. Choose the project with
+4. From a clean checkout of `main`, after its review, merge and passing checks, run `vercel deploy --prod`
+   for each project. Choose the project with
    `vercel link`, or with `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`.
 5. Run the [checks](#checks-after-each-deployment).
 
@@ -148,7 +149,8 @@ same-origin rule would each need an exception.
 
 ## The scheduler
 
-[`deploy/collector`](../deploy/collector/vercel.json) runs the existing image every hour. It calls
+[`deploy/collector`](../deploy/collector/vercel.json) runs the existing image every 90 minutes. One cron
+line cannot say that, so two schedules, `collect` and `collect-between`, take turns. Each calls
 `club-metrics collect --unattended --classify`, because a match has no category until it is
 classified. It has no public address and needs no adapter.
 
@@ -156,23 +158,65 @@ Set its [settings](#settings) before deploying.
 
 **Deploying to production activates a schedule it has not seen before**, in the synthetic collector's
 project too. Without `UNATTENDED_UNTIL` each run exits 3 and never contacts EA. Disable every schedule
-that should not run, by name: `vercel schedules disable collect`. That choice survives later
-deployments. Renaming the schedule or rolling back past it creates a new, active one, so check
-`vercel schedules list` after each deployment.
+that should not run, by name: `vercel schedules disable collect` and
+`vercel schedules disable collect-between`. That choice survives later deployments. Renaming a
+schedule or rolling back past it creates a new, active one, so check `vercel schedules list` after
+each deployment.
 
 ### The trial
 
 | | |
 |---|---|
 | Approved | 2026-12-27, by the owner, for the intended club only |
-| Cadence | Hourly, by the owner's choice. `POLL_INTERVAL_SECONDS=3600` in both projects, and `AGGREGATE_INTERVAL_SECONDS=2400` in the collector, so that a run after a late one still reads the season totals. |
+| Cadence | Every 90 minutes, by the owner's choice. Hourly for the first runs. `POLL_INTERVAL_SECONDS=5400` in both projects, and `AGGREGATE_INTERVAL_SECONDS=2400` in the collector, so that a run after a late one still reads the season totals. |
 | Ends | 2027-01-11 02:00 UTC. Later runs exit 3 without contacting EA. |
 | First run | 2026-12-28 02:44 UTC, from Vercel. Every request succeeded and four matches were added. |
 | Main archive | Neon, from that run on. Do not also collect into the local database. |
-| Stop early | `vercel schedules disable collect` in the collector's project |
-| Unresolved | [EA access](operations.md#ea-access), a regular copy outside Neon, an outside monitor |
+| Paused | Both schedules since 2026-12-28 07:28 UTC, by the owner's decision. Resuming needs a new one. |
+| Stop early | `vercel schedules disable collect` and `vercel schedules disable collect-between` in the collector's project |
+| Unresolved | [EA access](operations.md#ea-access) |
 
 Extending it needs a new decision. Review lateness, overlap and compute use first.
+
+### What the trial accepts
+
+The owner decided on 2026-12-28 to use what Vercel and Neon offer and nothing else.
+
+- **Nobody is told when collection stops.** It is noticed when someone [looks](operations.md#an-outside-monitor). Matches
+  that leave EA's window of ten per category before then are lost.
+- **Neon is the only copy.** Its free plan has up to six hours of history, limited to 1 GB of changes, and
+  one manual snapshot, all in the same project. The snapshot grows old, and replacing it leaves a moment without one.
+- The site and the collector share one project's limits, so one can exhaust them for both.
+
+### Resuming the trial
+
+**Needs the owner's approval, and before it an independent review of merged `main` with passing checks.** Stop at
+the first surprise and leave both schedules off.
+
+1. Set the application's project to **All Deployments** while it still runs an older revision. Signed out, check
+   every production name, old deployments and `/api` addresses.
+2. Confirm that both schedules are inactive, no run is open, and the database is at revision 0003.
+3. In Neon take a manual snapshot without an expiry. Restore it with **Multi-step restore**, which makes a new
+   branch and leaves production alone. Never choose **One-step restore** or **Migrate connections and settings**.
+4. On that branch, as the owner, compare row count and content hash of all 13 tables before and after
+   `alembic upgrade head` and `scripts/collector_role.sql`, the latter with `ON_ERROR_STOP` in one transaction. Check
+   the trigger, both restricted logins and `alembic current`. Then do the same on production and delete the
+   branch. No collector may ever point at it.
+5. Check the collector's [settings](#settings): `UNATTENDED_CLUB` against the club itself, `EA_CLUB_NAME` not blank, the
+   intervals 5400 and 2400, and `UNATTENDED_UNTIL=2027-01-11T02:00:00Z`.
+6. Deploy the reviewed `main` to the collector's project. Confirm that both schedules are inactive, and again
+   a few minutes later. Never turn on or roll back to an older collector.
+7. Turn both on with the trial's own end, which Vercel then enforces as well. The option needs a current CLI,
+   and Vercel does not say whether an end survives a deployment, so check it after each one:
+   `vercel schedules enable collect --until 2027-01-11T02:00:00Z`, and the same for `collect-between`.
+8. Start nothing by hand. Check the first ordinary run: right club, complete, classified, nothing
+   rejected or refused, and in each category an overlap with stored matches. No new match can be right.
+   Once the totals had time to arrive, run `status --strict`.
+
+The site reopens later and separately. Deploy the same `main` to the application while it is closed. Through the
+login check withdrawals, by ID and every name, on the roster, players, matches and direct profile addresses, then
+the notice time, holds, shirt numbers, every production name, cache headers, and a tab opened before the deployment.
+Check signed out that everything is closed. After the owner approves, reopen and check signed out again.
 
 Vercel does not retry a failed run, can deliver one twice, and on the free plan starts it up to 15 minutes
 late. The [collector's own rules](operations.md#how-a-scheduled-run-behaves) cover each case.
@@ -197,7 +241,7 @@ it to the main one. Do not add it to the accepted names.
 | Member key | No Players page. `/api/players` answers 403. |
 | Synthetic project | The synthetic banner. Never on the private one. |
 | Project settings, Deployment Protection | Standard Protection for the public application, otherwise All Deployments. No bypass secret, exception or shareable link. |
-| `vercel schedules get collect` | `inactive` for synthetic, `active` for private during the trial |
+| `vercel schedules get collect`, and the same for `collect-between` | `inactive` for synthetic, `active` for private only while the owner has approved collection |
 | `vercel env ls` in each project | No owner login. `UNATTENDED_UNTIL` only in the private collector. |
 
 ## Before private data
@@ -215,7 +259,6 @@ Still open:
 | Open | Needed for |
 |---|---|
 | Tell anyone who joins the squad what is stored and shown, and offer withdrawal | Before their first stored match |
-| A regular copy outside Neon. The free plan keeps six hours of history. | Relying on Neon as the only copy |
 | How long to keep records | Longer use |
 | [EA access](operations.md) and a new decision | Scheduled collection after the trial |
 

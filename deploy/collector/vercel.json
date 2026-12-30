@@ -2,7 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "schedules": {
     "collect": {
-      "schedule": "0 * * * *",
+      "schedule": "0 */3 * * *",
+      "root": "../..",
+      "entrypoint": "Dockerfile",
+      "run": ["club-metrics", "collect", "--unattended", "--classify"]
+    },
+    "collect-between": {
+      "schedule": "30 1-22/3 * * *",
       "root": "../..",
       "entrypoint": "Dockerfile",
       "run": ["club-metrics", "collect", "--unattended", "--classify"]
