@@ -149,7 +149,8 @@ uses it.
 - **An old name is not freed by a departure.** Once a list since the notice has a name next to a later
   name of whoever last played under it, that entry is somebody else. It stays off the squad after
   either name leaves the list, until a match shows who it is or the time is moved to a list with only
-  one of them. If several people played under it last, one of them listed elsewhere is enough.
+  one of them. If several people played under it last, one of them listed elsewhere is enough, even
+  if another has not played since.
 - **Limits.** If a gamertag changes hands between two collections, nothing in EA's data shows it.
   Someone who withdrew by name and was renamed before their first match can only be caught by
   `APP_INFORMED_AT`. Original rows, backups, browser history, copies and other people's
