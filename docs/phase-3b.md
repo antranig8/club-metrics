@@ -133,11 +133,12 @@ Each step needs the one before. Merging this page permits none of them.
 1. Independent review accepts the checks and the seal at one commit.
 2. Every store makes its own record, and `reconcile` joins them. Copies must be identical. It prints the
    digest of the joined record.
-3. The intended store holds the 11 admitted matches, the 7 of 28 December and the 9 of 29 December. A
-   different split between the sessions stops the opening.
+3. The intended store holds the 11 admitted matches and two sealed sessions: 7 matches on 28 December
+   and 9 on 29 December (UTC). Another split stops the opening, and so does one session across midnight.
 4. The owner approves this one run, naming the commit and that digest.
 5. `open` runs once with a login that can only read. Before asking for a payload it checks the commit,
    the digest, the login, every key, revision and time, and the two sessions. It stops on any difference.
+   It reads the record once, so a file replaced afterwards has no effect.
 6. It logs the attempt first and never overwrites a file. **An interrupted attempt counts.** It is kept
    and goes back to review.
 

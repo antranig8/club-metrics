@@ -43,8 +43,8 @@ from sqlalchemy.orm import Session
 # matches belong to later hypotheses.
 SEALED_FROM = datetime(2026, 12, 28, tzinfo=UTC)
 SEALED_UNTIL = datetime(2026, 12, 29, 5, tzinfo=UTC)
-# Sealed matches by session and UTC date.
-DECLARED = (("2026-12-28", 7), ("2026-12-29", 9))
+# Sealed matches as (session, UTC date, matches).
+DECLARED = ((1, "2026-12-28", 7), (2, "2026-12-29", 9))
 # Digest of the 11 matches admitted before the seal, by EA ID and revision. From a backup whose last
 # match was stored on 2026-12-27, before the first sealed one was played. Change it only in a
 # reviewed PR that says which checks have used the matches it adds.
@@ -347,20 +347,16 @@ def digest(listed: Mapping[str, str]) -> str:
     return hashlib.sha256(json.dumps(sorted(listed.items())).encode()).hexdigest()
 
 
-def file_digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def by_session(times: Iterable[datetime]) -> tuple[tuple[str, int], ...]:
-    """Matches in each session, by UTC date. A session across midnight shows as two."""
+def by_session(times: Iterable[datetime]) -> tuple[tuple[int, str, int], ...]:
+    """Matches by session and UTC date. A session across midnight keeps its number on both."""
     times = sorted(time.astimezone(UTC) for time in times)
     found = Counter(zip(sessions(times), (str(time.date()) for time in times), strict=True))
-    return tuple((date, count) for (_, date), count in sorted(found.items()))
+    return tuple((*key, count) for key, count in sorted(found.items()))
 
 
-def load_cohort(path: Path, settings: Settings) -> Cohort:
+def load_cohort(record: bytes, settings: Settings) -> Cohort:
     """A record of any store is only a proposal until it names exactly the admitted matches."""
-    cohort = Cohort.model_validate_json(path.read_text(encoding="utf-8"))
+    cohort = Cohort.model_validate_json(record)
     if (cohort.edition, cohort.platform, cohort.ea_club_id) != (
         settings.ea_game_edition,
         settings.ea_platform,
@@ -413,9 +409,9 @@ def reconcile(paths: Iterable[Path], out: Path) -> dict[str, Any]:
         raise SealError("a match is opened in one store and sealed in another")
     if digest(groups["opened"]) != ADMITTED:
         raise SealError("the records do not open exactly the matches admitted before the seal")
-    _write(out, records[0].model_copy(update=groups).model_dump(mode="json"))
+    written = _write(out, records[0].model_copy(update=groups).model_dump(mode="json"))
     counts = {name: len(known) for name, known in groups.items()}
-    return counts | {"record_sha256": file_digest(out)}
+    return counts | {"record_sha256": written}
 
 
 def can_write(session: Session) -> bool:
@@ -442,9 +438,10 @@ def open_once(
         raise SealError("this record was already used; stop for review")
     if reviewed_code() != commit:
         raise SealError("the code is not the reviewed commit, or has uncommitted changes")
-    if file_digest(path) != record_sha256:
+    approved = path.read_bytes()  # Once. A file changed after this has no effect.
+    if hashlib.sha256(approved).hexdigest() != record_sha256:
         raise SealError("this is not the record that was approved")
-    cohort = load_cohort(path, settings)
+    cohort = load_cohort(approved, settings)
     club_id = configured_club(engine, settings)
     with Session(read_only(engine)) as session:
         if can_write(session):
@@ -483,7 +480,7 @@ def open_once(
             checks = archive_checks(
                 Payload(time, {"players": players, "clubs": clubs}) for time, players, clubs in rows
             )
-            _write(result, checks)
+            result_sha256 = _write(result, checks)
         except BaseException as exc:
             # The type only. A message could quote a value.
             _replace(attempt, log | {"status": "interrupted", "error": type(exc).__name__})
@@ -494,7 +491,7 @@ def open_once(
         | {
             "status": "finished",
             "finished_at": datetime.now(UTC).isoformat(),
-            "result_sha256": file_digest(result),
+            "result_sha256": result_sha256,
         },
     )
     return result
@@ -517,10 +514,12 @@ def reviewed_code() -> str | None:
     )
 
 
-def _write(path: Path, content: Any) -> None:
-    """Never over an existing file."""
-    with path.open("x", encoding="utf-8", newline="\n") as file:
-        json.dump(content, file, indent=2)
+def _write(path: Path, content: Any) -> str:
+    """Never over an existing file. Returns the digest of what was written."""
+    data = json.dumps(content, indent=2).encode()
+    with path.open("xb") as file:
+        file.write(data)
+    return hashlib.sha256(data).hexdigest()
 
 
 def _replace(path: Path, content: Any) -> None:

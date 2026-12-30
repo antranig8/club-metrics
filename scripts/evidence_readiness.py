@@ -436,7 +436,7 @@ def readiness(rows: list[Row], own: str, matches: int) -> dict[str, Any]:
 
 
 def report(engine: Engine, settings: Settings, record: Path) -> dict[str, Any]:
-    cohort = archive_seal.load_cohort(record, settings)
+    cohort = archive_seal.load_cohort(record.read_bytes(), settings)
     club_id = configured_club(engine, settings)
     with Session(archive_seal.read_only(engine)) as session:
         stored = archive_seal.metadata(session, club_id)

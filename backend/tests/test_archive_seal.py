@@ -1,5 +1,6 @@
 """The seal on unseen matches and the nine checks frozen for them. Every value is invented."""
 
+import hashlib
 import json
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -163,7 +164,7 @@ def test_a_session_ends_with_a_long_break():
 # With a database.
 
 
-FIRST, SECOND = seal.SEALED_FROM, datetime(2026, 12, 29, 1, tzinfo=UTC)
+DECLARED = seal.DECLARED
 
 
 @pytest.fixture
@@ -175,7 +176,7 @@ def cohort(collector, engine, settings, tmp_path, monkeypatch):
     found = seal.record(engine, settings, path)
     assert found == {
         **{"opened": 1, "opened_as_admitted": False},
-        **{"sealed": (("2026-12-28", 1),), "left_out": 0},
+        **{"sealed": ((1, "2026-12-28", 1),), "left_out": 0},
     }
     admit(path, monkeypatch)
     return path
@@ -187,6 +188,10 @@ def admit(path, monkeypatch):
 
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def digest_of(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def written(path, **changes):
@@ -367,7 +372,7 @@ def test_the_category_is_the_one_the_classifier_gives(cohort, engine, clubs, exp
 def run_once(engine, settings, monkeypatch):
     """`open` as the reviewed code, on this small cohort, with a role that can only read."""
     monkeypatch.setattr(seal, "reviewed_code", lambda: "reviewed")
-    monkeypatch.setattr(seal, "DECLARED", (("2026-12-28", 1),))
+    monkeypatch.setattr(seal, "DECLARED", ((1, "2026-12-28", 1),))
 
     def only_read(connection):
         connection.exec_driver_sql("set local role pg_read_all_data")
@@ -379,7 +384,7 @@ def run_once(engine, settings, monkeypatch):
             return seal.open_once(
                 *(engine, settings, path),
                 commit=commit,
-                record_sha256=approved or seal.file_digest(path),
+                record_sha256=approved or digest_of(path),
                 operator="tester",
                 approval=approval,
             )
@@ -395,8 +400,8 @@ def test_the_sealed_matches_open_once(cohort, run_once):
     assert (result["matches"], result["sessions"], len(result["checks"])) == (1, 1, 9)
     log = read(cohort.with_suffix(".attempt.json"))
     assert (log["status"], log["commit"]) == ("finished", "reviewed")
-    assert (log["opened"], log["sealed"]) == (1, [["2026-12-28", 1]])
-    assert log["record_sha256"] == seal.file_digest(cohort)
+    assert (log["opened"], log["sealed"]) == (1, [[1, "2026-12-28", 1]])
+    assert log["record_sha256"] == digest_of(cohort)
     with pytest.raises(seal.SealError, match="already used"):
         run_once(cohort)
 
@@ -414,43 +419,86 @@ def test_nothing_is_opened_unless_everything_is_as_declared(cohort, run_once, en
     refused("not the record that was approved", approved="0" * 64)
     refused("record lacks", written(cohort, sealed={}))
     refused("admitted before the seal", written(cohort, opened={"1": "0" * 64}))
-    monkeypatch.setattr(seal, "DECLARED", (("2026-12-28", 2),))
+    monkeypatch.setattr(seal, "DECLARED", ((1, "2026-12-28", 2),))
     refused("declared")
     change(engine, content_hash="f" * 64)
     refused("revised")
 
 
-def test_the_split_between_sessions_is_part_of_the_declaration(
-    cohort, run_once, engine, settings, monkeypatch
+def quarters(start, matches):
+    return [start + timedelta(minutes=15 * i) for i in range(matches)]
+
+
+NOON = datetime(2026, 12, 28, 12, tzinfo=UTC)
+EVENING = datetime(2026, 12, 28, 22, tzinfo=UTC)
+MIDNIGHT = datetime(2026, 12, 29, tzinfo=UTC)
+LATE = datetime(2026, 12, 29, 1, tzinfo=UTC)
+THREE_HOURS_BEFORE = LATE - timedelta(hours=4, minutes=30)  # Its last match starts at 22:00.
+
+
+@pytest.mark.parametrize(
+    ("times", "sealed"),
+    [
+        (quarters(NOON, 7) + quarters(LATE, 9), seal.DECLARED),
+        # Review of 765be07. Eight and eight opened as readily as seven and nine.
+        (quarters(NOON, 8) + quarters(LATE, 8), ((1, "2026-12-28", 8), (2, "2026-12-29", 8))),
+        # Review of 5199d4c. One session across midnight passed as two evenings.
+        (
+            quarters(EVENING, 7) + quarters(MIDNIGHT, 9),
+            ((1, "2026-12-28", 7), (1, "2026-12-29", 9)),
+        ),
+        # A break of exactly three hours does not end a session.
+        (
+            quarters(THREE_HOURS_BEFORE, 7) + quarters(LATE, 9),
+            ((1, "2026-12-28", 7), (1, "2026-12-29", 9)),
+        ),
+    ],
+    ids=["declared", "eight_and_eight", "across_midnight", "exactly_three_hours"],
+)
+def test_only_the_two_declared_sessions_open(
+    cohort, run_once, engine, settings, monkeypatch, times, sealed
 ):
-    """Review of 765be07. Eight and eight matches opened as readily as seven and nine."""
-    monkeypatch.setattr(seal, "DECLARED", (("2026-12-28", 7), ("2026-12-29", 9)))
-    minutes = [timedelta(minutes=15 * i) for i in range(1, 10)]
-    add(engine, *(FIRST + m for m in minutes[:6]), *(SECOND + m for m in minutes))
-    add(engine, seal.SEALED_UNTIL)
-
-    def inventory(name):
-        path = cohort.with_name(f"{name}.json")
-        return path, seal.record(engine, settings, path)
-
-    right, found = inventory("right")
-    assert (found["sealed"], found["left_out"]) == (seal.DECLARED, 1)
-    moved = list(read(right)["sealed"])[-1]
-    move(engine, FIRST + timedelta(hours=2), moved)
-    wrong, found = inventory("wrong")
-    assert found["sealed"] == (("2026-12-28", 8), ("2026-12-29", 8))
-    with watched(engine) as (loaded, statements), pytest.raises(seal.SealError, match="declared"):
-        run_once(wrong)
-    assert not loaded and len(statements) == 1 and not wrong.with_suffix(".attempt.json").exists()
-
-    move(engine, SECOND + minutes[-1], moved)
-    assert read(run_once(right))["matches"] == 16
+    monkeypatch.setattr(seal, "DECLARED", DECLARED)
+    move(engine, times[0])
+    add(engine, *times[1:], seal.SEALED_UNTIL)
+    path = cohort.with_name("inventory.json")
+    found = seal.record(engine, settings, path)
+    assert (found["opened_as_admitted"], found["sealed"], found["left_out"]) == (True, sealed, 1)
+    if sealed == DECLARED:
+        result = read(run_once(path))
+        assert (result["matches"], result["sessions"]) == (16, 2)
+        return
+    with (
+        watched(engine) as (loaded, statements),
+        pytest.raises(seal.SealError, match="declared"),
+    ):
+        run_once(path)
+    assert not loaded and len(statements) == 1
+    assert not path.with_suffix(".attempt.json").exists()
 
 
-def test_a_session_across_midnight_shows_both_dates():
-    late = datetime(2026, 12, 28, 23, 50, tzinfo=UTC)
-    times = [late, late + timedelta(minutes=20), late - timedelta(hours=9)]
-    assert seal.by_session(times) == (("2026-12-28", 1), ("2026-12-28", 1), ("2026-12-29", 1))
+def test_a_record_replaced_after_its_check_is_never_used(cohort, run_once, engine, monkeypatch):
+    """Review of 5199d4c. The digest and the matches came from two reads of the file."""
+    approved = cohort.read_bytes()
+    ((key, _),) = read(cohort)["sealed"].items()
+    other = written(cohort, sealed={key: "f" * 64}).read_bytes()
+    original, reads = type(cohort).read_bytes, []
+
+    def replaced(path):
+        data = original(path)
+        if path == cohort:
+            reads.append(data)
+            cohort.write_bytes(other)
+        return data
+
+    monkeypatch.setattr(type(cohort), "read_bytes", replaced)
+    digest = hashlib.sha256(approved).hexdigest()
+    # The archive agrees with the replacement, so only what was approved may decide.
+    change(engine, content_hash="f" * 64)
+    with pytest.raises(seal.SealError, match="revised"):
+        run_once(cohort, approved=digest)
+    assert reads == [approved]
+    assert not cohort.with_suffix(".attempt.json").exists()
 
 
 def test_an_interrupted_opening_is_kept_and_not_repeated(cohort, run_once, monkeypatch):
@@ -473,7 +521,7 @@ def test_records_of_two_stores_must_agree(cohort, tmp_path):
     def merged(name, **changes):
         out = tmp_path / f"{name}-out.json"
         found = seal.reconcile([cohort, written(cohort, **changes)], out)
-        assert found.pop("record_sha256") == seal.file_digest(out)
+        assert found.pop("record_sha256") == digest_of(out)
         return found
 
     assert merged("more", sealed={key: digest, "77": "a" * 64}) == {"opened": 1, "sealed": 2}
@@ -490,7 +538,7 @@ def test_records_of_two_stores_must_agree(cohort, tmp_path):
 def test_a_record_belongs_to_one_declaration_and_club(cohort, settings):
     listed = read(cohort)
     with pytest.raises(seal.SealError, match="another club"):
-        seal.load_cohort(cohort, settings.model_copy(update={"ea_club_id": "5"}))
+        seal.load_cohort(cohort.read_bytes(), settings.model_copy(update={"ea_club_id": "5"}))
     with pytest.raises(ValueError, match="another declaration"):
         seal.Cohort.model_validate(listed | {"sealed_until": "2027-01-01T00:00:00Z"})
     with pytest.raises(ValueError, match="both opened and sealed"):
