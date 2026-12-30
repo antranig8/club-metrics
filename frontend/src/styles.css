@@ -159,6 +159,9 @@ th:first-child, td:first-child { padding-left: 0; }
 tbody tr:hover > * { background: rgba(201, 157, 90, 0.1); }
 .number { text-align: right; }
 td.prose { min-width: 16rem; white-space: normal; }
+/* The tap area fills the row without changing its height. */
+tbody a { position: relative; }
+tbody a::after { content: ""; position: absolute; inset: -13px -4px; }
 th a { text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .nm { font: 500 1.125rem/1.1 var(--serif); font-variation-settings: "opsz" 15; text-transform: uppercase; }
 .score { font-family: var(--serif); font-variation-settings: "opsz" 15; font-variant-numeric: lining-nums; white-space: nowrap; }
@@ -226,7 +229,7 @@ section + section > .day { margin-top: 2.1rem; }
 .zones li:last-child { border: 0; }
 .zones b { display: block; font: 400 2.5rem/1.1 var(--serif); font-variation-settings: "opsz" 15; }
 
-/* Ballon d'Or, docs/awards-center. Plates are equal until there are standings. */
+/* Ballon d'Or, docs/awards-center. The squad's plates are equal until there are standings. */
 .award {
   position: relative; overflow: clip; isolation: isolate;
   background:
@@ -237,7 +240,7 @@ section + section > .day { margin-top: 2.1rem; }
 .award .ball { position: absolute; z-index: -1; width: 570px; top: -225px; left: max(-290px, calc(50% - 930px)); }
 .award .wrap { padding: 2.75rem 2rem 250px 300px; }
 .award h1 { font-size: 1.75rem; line-height: 1.15; }
-.award .big { font-size: 5.75rem; line-height: 1.12; }
+.award .big { font-size: 5rem; line-height: 1.12; }
 .award .wrap > p { color: #d5dce7; }
 .award .rock { position: absolute; z-index: -1; width: 520px; bottom: -30px; left: max(-150px, calc(50% - 860px)); transform: scaleX(-1); mask-image: linear-gradient(180deg, #000 66%, transparent 96%); }
 .lineup { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; margin: 3rem 0 0 -268px; }
@@ -249,9 +252,51 @@ a.person { --pt: 44px; display: grid; grid-template-columns: 166px minmax(0, 1fr
 .person .cut { position: relative; align-self: end; height: 194px; margin-left: 12px; overflow: hidden; }
 .fit { container-type: inline-size; }
 .person .nm { font-size: min(1.75rem, var(--size)); overflow-wrap: anywhere; }
-.reason { --pt: 44px; --edge: linear-gradient(90deg, #ecd2a0, rgba(160, 185, 215, 0.3)); --fill: linear-gradient(90deg, #1e3c66, #11233f); margin-top: 2.25rem; padding: 2.25rem 2rem 2.4rem 4rem; }
-.reason h2 { font-size: 2.25rem; }
-.reason p { max-width: 38rem; margin-top: 0.9rem; font-size: 1.0625rem; color: #d5dce7; }
+.titled { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.steps { display: flex; flex: none; gap: 10px; }
+.steps a { display: grid; place-items: center; width: 46px; height: 46px; color: var(--gold-ink); border: 1px solid rgba(230, 199, 141, 0.55); }
+.steps a[aria-disabled] { opacity: 0.4; }
+.months small { display: block; white-space: nowrap; font-size: 0.8125rem; font-weight: 400; }
+.award .months a { flex-basis: 6.25rem; }
+.unstarted { margin-top: 1.9rem; padding-left: 1.1rem; border-left: 3px solid var(--gold-2); }
+.unstarted h2 { font-size: 1.75rem; }
+.unstarted p { margin-top: 0.3rem; color: #d5dce7; }
+
+/* The empty board. Metal for the first three places, as approved. */
+.board { padding: 0; list-style: none; margin-bottom: 0; }
+.place { grid-column: 1 / -1; display: grid; grid-template-columns: 160px 112px minmax(0, 1fr) 270px 60px; align-items: center; height: 106px; }
+.place .cut { position: relative; align-self: end; height: 122px; margin-left: 24px; overflow: hidden; }
+.place .shirt { opacity: 0.8; }
+.num { margin-left: -26px; padding: 0 8px 6px 4px; font-size: 5.75rem; line-height: 1; font-style: italic; white-space: nowrap; font-variant-numeric: lining-nums; background: var(--gold); background-clip: text; color: transparent; filter: drop-shadow(0 2px 6px rgba(6, 14, 28, 0.75)); }
+.place .nm { font-size: 1.5rem; }
+.move { justify-self: end; padding-right: 28px; font-size: 1.5rem; font-weight: 700; }
+.trail { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); text-align: center; font-size: 0.8125rem; color: #c3cede; }
+.trail i { display: block; font-size: 1.25rem; line-height: 1.3; font-style: normal; }
+.p1 { --pt: 70px; --edge: linear-gradient(100deg, #fffaf0, #b98d4c 60%, #fff0cf); --fill: linear-gradient(95deg, #fff6df 0%, #ecd2a0 38%, #c99d5a 78%, #dcb878 100%); grid-template-columns: 300px 150px minmax(0, 1fr) auto; height: 250px; color: #0b1830; }
+.p1 .cut { height: 278px; margin-left: 26px; }
+.p1 .num { margin-left: -34px; font-size: 15.6rem; background: none; color: #0b1830; filter: none; }
+.p1 .nm { font-size: 3rem; }
+.p2, .p3 { --pt: 44px; grid-column: auto; grid-template-columns: 166px 74px minmax(0, 1fr) auto; height: 176px; }
+.p2 { --edge: linear-gradient(100deg, #f4f7fa, #8ba0b8 60%, #e6edf4); --fill: linear-gradient(95deg, #7d98b5 0%, #3f6187 34%, #1c3a60 80%); }
+.p3 { --edge: linear-gradient(100deg, #f8d9bd, #a86d42 60%, #efc39c); --fill: linear-gradient(95deg, #a47455 0%, #604a4e 36%, #1f2f50 84%); }
+.p2 .cut, .p3 .cut { height: 194px; margin-left: 12px; }
+.p2 .num, .p3 .num { margin-left: -38px; font-size: 8.9rem; background: none; color: #f1f5f9; }
+.p3 .num { color: #f6cfac; }
+.p2 .nm, .p3 .nm { font-size: 1.375rem; }
+.p2 .move, .p3 .move { padding-right: 16px; }
+
+.chart { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0.75rem; }
+.axis { display: grid; grid-template-rows: repeat(10, 48px); padding-top: 44px; }
+.axis span { display: grid; place-items: center; align-self: center; width: 32px; height: 32px; color: #35455e; background: #f3f4f2; border: 1px solid #a9b7c6; border-radius: 50%; }
+.plot { position: relative; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); height: 524px; text-align: center; }
+.plot::before { content: ""; position: absolute; inset: 44px 0 0; background: linear-gradient(transparent 23px, var(--line) 23px 25px, transparent 25px) 0 0 / 100% 48px; }
+.plot span { line-height: 41px; font-weight: 500; background: linear-gradient(#c3ccd5, #c3ccd5) 0 41px / 100% 3px no-repeat; }
+.plot .on { font-weight: 700; background: linear-gradient(#a87424, #a87424) 0 41px / 100% 3px no-repeat, rgba(201, 160, 90, 0.2); }
+.plot p { position: absolute; inset: 44px 0 0; display: grid; place-content: center; pointer-events: none; font-size: 1.75rem; }
+.leads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 20px; }
+.lead-card { --pt: 36px; --edge: #c3cdd6; --fill: linear-gradient(90deg, #d5dde3, #e9ecec); display: grid; align-content: center; height: 124px; padding: 0 1.25rem 0 3.5rem; color: #35455e; }
+.lead-card div { font-style: italic; font-size: 1.125rem; }
+.lead-card h3 { font-size: 1.5rem; font-weight: 500; line-height: 1.15; }
 .points { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.5rem 2.5rem; }
 .points li { padding-top: 0.9rem; border-top: 1px solid var(--line); }
 .points p { margin-top: 0.3rem; color: var(--soft); }
@@ -274,6 +319,8 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
 .button.primary { background: var(--gold-2); border-color: var(--gold-2); color: #0b1830; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* An empty movement mark says nothing. The names need its room. */
+@media (max-width: 1240px) { .move.none { display: none; } }
 @media (max-width: 1080px) {
   .cols, .cols.even { grid-template-columns: minmax(0, 1fr); }
   .hero h1 { font-size: 3.625rem; }
@@ -290,6 +337,15 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
   .lineup { grid-template-columns: 120px minmax(0, 1fr); margin-left: -148px; }
   .vert { font-size: 7rem; }
   .plates { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .award .big { font-size: 3.75rem; }
+  .place { grid-template-columns: 140px 104px minmax(0, 1fr) auto; }
+  .trail { display: none; }
+  .p1 { grid-template-columns: 216px 84px minmax(0, 1fr) auto; height: 200px; }
+  .p1 .cut { height: 222px; }
+  .p1 .num { font-size: 11.9rem; }
+  .p1 .nm { font-size: 2rem; }
+  .p2, .p3 { grid-template-columns: 160px 100px minmax(0, 1fr) auto; height: 136px; }
+  .p2 .cut, .p3 .cut { height: 154px; }
   a.person { grid-template-columns: 160px minmax(0, 1fr); height: 136px; }
   .person .cut { height: 154px; }
 }
@@ -344,7 +400,24 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
   .award .ball { width: 250px; top: -118px; left: -128px; }
   .award .wrap { padding: 150px 1rem 180px; }
   .award h1 { font-size: 1.4375rem; }
-  .award .big { font-size: 3.375rem; }
+  .award .big { font-size: 2.5rem; }
+  .steps a { width: 44px; height: 44px; }
+  .unstarted h2 { font-size: 1.5rem; }
+  .place { --pt: 26px; grid-template-columns: 94px 44px minmax(0, 1fr) auto; height: 92px; }
+  .place .cut { height: 104px; margin-left: 10px; }
+  .place .num { margin-left: -20px; padding: 0 4px 4px 2px; font-size: 3.875rem; }
+  .p10 .num { margin-left: -22px; font-size: 2.75rem; }
+  .place .nm { font-size: 1.125rem; }
+  .move { padding-right: 12px; }
+  .p1 { grid-template-columns: 104px 40px minmax(0, 1fr) auto; height: 150px; }
+  .p1 .cut { height: 134px; }
+  .p1 .num { margin-left: -24px; font-size: 7.5rem; }
+  .p2, .p3 { height: 104px; }
+  .p2 .num, .p3 .num { font-size: 5.4rem; }
+  .plot span { font-size: 0.8125rem; }
+  .plot p { font-size: 1.375rem; }
+  .leads { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .lead-card { height: 92px; }
   .award .rock { width: 150px; left: -74px; bottom: 0; }
   .lineup { grid-template-columns: 50px minmax(0, 1fr); gap: 10px; margin: 2.25rem 0 0; }
   .lineup h2 { font-size: 1.75rem; }
@@ -353,8 +426,6 @@ input { flex: 0 1 24rem; height: 44px; padding: 0 0.9rem; background: rgba(255, 
   a.person { --pt: 26px; grid-template-columns: 94px minmax(0, 1fr); gap: 0.6rem; height: 92px; padding-right: 1rem; }
   .person .cut { height: 104px; margin-left: 10px; }
   .person .nm { font-size: clamp(0.8125rem, var(--size), 1.25rem); }
-  .reason { --pt: 26px; padding: 1.75rem 1rem 1.9rem 2.4rem; }
-  .reason h2 { font-size: 1.75rem; }
   a.gold { --pt: 26px; padding: 1.4rem 1rem 1.5rem 2.4rem; }
   .zones li { font-size: 0.8125rem; }
 }

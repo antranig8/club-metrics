@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Schema } from "./api";
 import { App } from "./App";
+import { monthName, monthsBetween } from "./text";
 
 const at = "2026-12-01T20:00:00Z";
 const known = (value: string) => ({ value, certainty: "verified" as const });
@@ -236,7 +237,7 @@ test("a member finds no way to pages about individuals, and none is requested", 
     await screen.findByRole("heading", { level: 1 });
     if (address === "" || address === "#/matches") expect((await screen.findAllByText("<b>Rivals</b>")).length).toBeGreaterThan(0);
     for (const link of screen.getAllByRole("link")) {
-      expect(link.getAttribute("href")).not.toMatch(/^#\/(matches\/|players)/);
+      expect(link.getAttribute("href") ?? "").not.toMatch(/^#\/(matches\/|players)/);
     }
     cleanup();
   }
@@ -264,6 +265,15 @@ test("an ended session returns to the sign-in page", async () => {
   expect(await screen.findByLabelText("Your key")).toBeTruthy();
 });
 
+test("month names are short, distinct and free of the year in any language", () => {
+  const months = monthsBetween("2026-12-01T00:00", "2027-08-01T00:00");
+  for (const locale of ["en-US", "ja-JP", "de-DE", "hu-HU"]) {
+    const names = months.map((m) => monthName(m, locale));
+    expect(new Set(names).size).toBe(9);
+    expect(names.join()).not.toMatch(/202/);
+  }
+});
+
 test("the Ballon d'Or page shows the current squad and ranks nobody", async () => {
   const asked: string[] = [];
   const answer = fetch;
@@ -273,7 +283,7 @@ test("the Ballon d'Or page shows the current squad and ranks nobody", async () =
     members: [{ id: "7", name: "Cy" }, { id: null, name: "Bo" }, { id: null, name: "Bo" }], some_placed_last: true,
   } satisfies Schema["Squad"];
   open("#/ballon-dor");
-  expect(await screen.findByRole("heading", { name: "No standings yet" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Standings haven’t started" })).toBeTruthy();
   await screen.findByText("Playoff");
   expect(asked.toSorted()).toEqual(["/api/overview", "/api/roster", "/api/session"]);
   // The order given, a name and nothing else on each plate.
@@ -282,6 +292,24 @@ test("the Ballon d'Or page shows the current squad and ranks nobody", async () =
   expect([...document.querySelectorAll(".person")].map((p) => p.getAttribute("href"))).toEqual(["#/players/7", null, null]);
   // The one exception to the alphabet is explained.
   expect(screen.getByText(/a few that the owner placed last. Their place says nothing about merit/)).toBeTruthy();
-  expect(document.querySelector("ol")).toBeNull();
-  expect(screen.queryByText(/Rank 1|winner/i)).toBeNull();
+  // Ten empty places. No name may ever reach the board, the chart or the monthly cards.
+  const places = [...document.querySelectorAll(".board > li")];
+  expect(places.map((p) => p.querySelector(".num")!.textContent)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  expect(places.every((p) => p.querySelector(".nm")!.textContent === "To be decided")).toBe(true);
+  for (const part of [".board", ".chart", ".leads"]) {
+    expect(document.querySelector(part)!.textContent).not.toMatch(/Cy|Bo/);
+  }
+  expect(document.querySelectorAll(".lead-card")).toHaveLength(9);
+  // The visible words name each month, and the year is added for whoever cannot see the title.
+  const strip = within(screen.getByRole("navigation", { name: "Month" })).getAllByRole("link");
+  expect(strip).toHaveLength(9);
+  expect(strip.every((link) => !link.hasAttribute("aria-label"))).toBe(true);
+  expect(strip[0]!.textContent).toMatch(/ 2026/);
+  // Approved rules alone would release nothing, and the months are not Player of the Month.
+  expect(screen.getByText(/one step of several before anything is published/)).toBeTruthy();
+  expect(screen.getByText(/provisional. Player of the Month is a separate award/)).toBeTruthy();
+  expect(screen.queryByText(/winner/i)).toBeNull();
+  location.hash = "#/ballon-dor?month=2027-08";
+  await vi.waitFor(() => expect(document.querySelector(".big")!.textContent).toBe("August 2027"));
+  expect(screen.getByRole("link", { name: "Next month" }).getAttribute("href")).toBeNull();
 });

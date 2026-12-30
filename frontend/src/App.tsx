@@ -28,7 +28,7 @@ function page(section: string, id: string | undefined | null, query: URLSearchPa
   if (section === "") return <Overview />;
   if (section === "matches") return id ? <Match id={id} /> : <Matches query={query} />;
   if (section === "players") return id ? <Player id={id} query={query} /> : <Players />;
-  if (section === "ballon-dor") return <BallonDor />;
+  if (section === "ballon-dor") return <BallonDor query={query} />;
   if (section === "statistics") return <Statistics />;
   return <Missing />;
 }
