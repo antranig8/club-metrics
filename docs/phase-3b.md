@@ -57,61 +57,121 @@ by itself (decision 14). Nothing here ranks, scores or compares club members.
 |---|---:|---:|---|
 | 24 and 25 December | 10 | 2 | Discovery. They suggested every reading below. |
 | 27 December, the pilot | 1 | 1 | Research only |
-| From 28 December UTC | 7 | 1 | **Sealed** |
+| 28 December UTC, declared 28 December | 7 | 1 | **Sealed** |
+| 29 December until 05:00 UTC, added by the amendment | 9 | 1 | **Sealed** |
 
 No playoff is stored. A session ends with a break of more than three hours.
 
+**Amended 2026-12-29, before any opening.** The first declaration covered every match from 28 December
+UTC, then seven. One approved collection has since stored nine more from the next evening, so far only
+in the local database. Only counts, times and run status were read. Both sessions stay sealed and
+**open together, once**. The cohort ends at 2026-12-29 05:00 UTC. Later matches belong to later
+hypotheses and stay unlisted.
+
 ### The seal
 
-Only the number, category and times of the sealed matches have been read. The
-[readiness report](../scripts/evidence_readiness.py) only counts them, unless `--open-sealed` runs
-the frozen checks. `evidence` and `validate` have no such limit. Do not run them on the main archive until the seal is lifted. Squad
-members may know their own results. The seal covers whoever designs or assesses the checks.
+- **A private record lists every match** by EA ID and revision, as opened or sealed. It is made by
+  [`archive_seal.py`](../scripts/archive_seal.py) and stays in `private/`.
+- **The [readiness report](../scripts/evidence_readiness.py) requests payloads of listed opened matches
+  only.** For all others PostgreSQL returns the category, time and revision. A corrected time, a
+  revision or a new match cannot move one into the analysis. A changed opened match stops the report.
+- **It cannot open anything.** Opening is a separate command.
+- `evidence` and `validate` have no such limit. Do not run them on a store with sealed matches.
+
+An earlier version of the report did load sealed payloads, although it printed only counts. Independent
+review found this at `398ef39`. Squad members may know their own results. The seal covers whoever
+designs or assesses the checks.
 
 ### Frozen checks
 
-The code is `archive_checks`. The same checks on the opened matches:
+The code is `archive_checks`. It reads completed passes, goals, shots, assists, playing time, the team's
+goals and the event codes named below. It skips every other code before looking at its value, so the
+[possession codes](#possession) stay unread.
 
-| Check | Opened matches | If it fails once |
-|---|---:|---|
-| Goals, shots and assists agree between EA's two sources wherever completed passes do | 38, 60 and 29 of all nonzero pairs | Ordinary rows are not safe either, and need the same treatment as surplus rows |
-| A side with fewer than eleven people and no zeroed row has exactly one pass surplus | 17 of 17 | The surplus is not simply the account on ANY |
-| A full side has none | 1 of 1 | Same |
-| Events, with named goals on the surplus row, rebuild the score | 16 of 16 | Goals are lost or moved in a way nobody has described |
-| Codes 217 = 13 + 18, 157 = 36 + 37, 219 = 99 to 103 | 70, 35 and 81, all | That code loses its proposed meaning |
+**Definitions, the same for every check**
 
-- **The score check leaves out matches with a zero-time record.** That limit was added after it failed
-  on the pilot, where the striker's record and goal were lost, and before the seal is opened.
-- **One failure refutes "always".** The result is reported whatever it is. No check is changed or repeated.
-- **Passing proves little.** Seven matches of one evening are [one session](#rules-for-every-test), which
-  leaves a failure rate of up to 95% open. No status changes.
+| Term | Meaning |
+|---|---|
+| Pass difference | Named completed passes minus codes 215 + 153 |
+| Ordinary row | At least one named pass, and a difference of at most 2 either way |
+| Surplus, deficit | More than 2 above, more than 2 below |
+| Blank, no passes | No named passes although EA recorded some, or none in either source |
+| Unreadable | One of the two counts cannot be read |
+| Lost record, unknown time | Playing time of zero, or none stated. Zero does not prove absence. |
+| Nonzero pair | At least one of the two sides is above zero. Two zeros are counted apart and support nothing. |
+
+**The checks.** Earlier totals are exploratory. They suggested the checks and confirm nothing.
+
+| Check | Unit and exclusions | Earlier matches | If it fails once |
+|---|---|---:|---|
+| Goals, shots and assists agree exactly on ordinary rows | Row with positive time | 38, 60 and 29, all | Ordinary rows are not safe either |
+| A side with fewer than eleven recorded people has exactly one surplus | Side. Left out with a lost, unknown, unreadable or blank row | 14 of 14 | The surplus is not simply the account on ANY |
+| A side with eleven has none | Same | 1 of 1 | Same |
+| Named goals on surplus rows and code 214 on all others add up to the score | Side. Both sides are left out if either has a lost or unknown time | 16 of 16 | The reconstruction does not hold. It does not say why. |
+| 217 = 13 + 18, 157 = 36 + 37, 219 = 99 to 103 | Row with positive time | 70, 35 and 81, all | That code loses its proposed meaning |
+
+- **Each result comes with its coverage:** nonzero pairs, double zeros, unreadable inputs, every
+  exclusion by reason, and the sessions that said anything. Without a test the result is *untested*.
+- **The score check leaves out matches with a lost record.** It failed on the pilot, where the striker's
+  record and goal were lost. The limit was added after that and before any opening. The pilot stays a
+  counterexample to the unrestricted claim.
+- **Goals can still be lost in ways the score check hides.** Errors within a side can cancel.
+- **One failure refutes "always".** The result is reported whatever it is. No check is changed or
+  repeated.
+- **Passing proves little.** Even two independent sessions without a failure leave a failure rate of up
+  to 78% open for one question. These share players, and there are nine questions. No status changes.
+
+### Opening once
+
+Each step needs the one before. Merging this page permits none of them.
+
+1. Independent review accepts the checks and the seal at one commit.
+2. Every store makes its own record, and `reconcile` joins them. Copies must be identical.
+3. The intended store holds all 11 opened and 16 sealed matches.
+4. The owner approves this one run.
+5. `open` runs once with a login that can only read. Before asking for a payload it checks the commit,
+   the login, every key, revision and time, and the totals above. It stops on any difference.
+6. It logs the attempt first and never overwrites a file. **An interrupted attempt counts.** It is kept
+   and goes back to review.
+
+The tool cannot stop someone with the database password from copying the record and trying again. The
+log and the reviewers can.
 
 ### What the archive can give the method
 
 | Input | Opened matches show | Still missing |
 |---|---|---|
-| Role references (decision 16) | Forwards and midfielders: 22 and 25 opponents in 11 matches. Averages are known to 0.15–0.30 of a spread, for each statistic. **Defenders: 5 opponents in 2 matches. Keepers: 1.** | About 45–65 matches for an error of 0.1. Defenders and keepers are out of reach this way. |
-| Size of recording errors | 81 ordinary rows: goals, shots and assists never differ, passes hardly. 17 surplus rows: 1.4–1.6 spreads on those three, over 11 on passes. | Both sources can be wrong together. Only an independent record shows that. |
-| Who was on ANY (decisions 11 and 17) | One surplus row on each short side suggests who | A note of who it was |
+| Role references (decision 16) | Forwards and midfielders: 22 and 25 opponents. Averages are known to 0.15–0.30 of a spread, from 11 matches for event counts and 10 for named ones. **Defenders: 5 opponents in 2 matches. Keepers: 1.** | See below. Defenders and keepers are out of reach this way. |
+| Disagreement between EA's sources | 96 ordinary rows: goals, shots and assists never differ. 19 surplus rows: they differ on 4, 11 and 4. 8 blank rows: on 2, 4 and 3. | The error of either source. Both can be wrong together, or count different things. |
+| Who was on ANY (decisions 11 and 17) | One surplus row on each of 14 short sides that could be checked suggests who | A note of who it was |
 | Errors shared by a session, likeness of its matches | Nothing usable from three sessions | More sessions |
 | Lost records | 3 zero-time club rows | Causes, and a season counter noted at both ends of a window |
 | Stakes | Inferred phases only | The phase, saved before kickoff |
 | Role weights, unmeasured work | Nothing. **Never fit them to results, ratings or who ought to win.** | Owner judgment and video |
 
-**Recording errors are not evenly spread noise.** The candidate method gives every match one normal error.
-Here nearly all disagreement sits on one identifiable row per short side. *Proposed, for a synthetic
-test before any use:* keep the error small for ordinary rows and treat a surplus row as ANY with
-unconfirmed credit, which the method already defers on. No new rule is needed.
+**Planning arithmetic for references.** If later matches resemble these 11 and are independent, an error
+of 0.1 takes about 11 × (error ÷ 0.1)² matches in total: 25 for the best-known statistic, 44 at 0.20, 64
+at 0.24 and 99 for the least known. Three sessions cannot show either condition. The estimates weight by
+playing time, and rates from part of a match make the spread volatile. No target is approved.
+
+**The sources disagree mostly on selected rows.** Observed differences in goals, shots and assists
+cluster in rows with excess or missing named passes. The candidate method gives every match one normal
+error instead. This does not show how large the errors are, that ordinary rows have none, or who
+controlled an action.
+
+*Proposed, as a synthetic sensitivity case only:* treat a surplus row as unconfirmed credit. Invent the
+controller explicitly, and include cases where the surplus points to the wrong person or an ordinary row
+shares the error. Who was on ANY stays unknown without separate evidence. A gap can defer a result if it
+is material. It does not always do so.
 
 ### Order of work
 
 1. **Independent review** of the frozen checks and the seal.
-2. **Open once.** Run the checks on the main archive with a login that can only read, and keep the output
-   private. Publish anonymized totals in a PR, including failures.
+2. **[Open once](#opening-once)**, and publish anonymized totals in a PR, including failures.
 3. **Pair the [three stored summaries](#unpaired-screens)** by the rule written beforehand, and test the
-   [possession hypotheses](#possession). The frozen checks leave these codes unread.
+   [possession hypotheses](#possession). This is a separate step with its own review and approval.
 4. **Lift the seal** in that PR and repeat the readiness report on all matches.
-5. **Repeat after each further session.** Seal it first if a check still needs unseen matches.
+5. **Declare a new cohort for a new question.** Later sessions are not added to this one.
 6. **Set experimental inputs** from opponents and unnamed totals, and rerun the synthetic scenarios with
    them. Bring the sizes to the owner. Nothing is approved by measurement.
 
@@ -142,16 +202,17 @@ are measured or named as gaps. Until then every real window is *undetermined*, a
 With the local database running, from the repository root:
 
 ```sh
-uv run --frozen python scripts/evidence_readiness.py > private/readiness.json
+uv run --frozen python scripts/archive_seal.py record --out private/cohort-local.json
+uv run --frozen python scripts/evidence_readiness.py --cohort private/cohort-local.json > private/readiness.json
 ```
 
 The report uses a read-only snapshot for the matches and season counter. It names nobody. It reports
 outfield reliability by statistic for all readable rows and for reconciled rows, plus lost evidence
 and outside player counts by role. Readable, exactly agreeing, unusable and fitted rows are counted
-separately. Sealed matches are only counted. Two ranges show the effect of leaving out one person or match, with
+separately. Sealed and unlisted matches are only counted. Two ranges show the effect of leaving out one person or match, with
 role norms kept or measured again. **Neither is a confidence interval.** A manifest records the club's local row,
 edition, platform, selection rules, season snapshot and code version. The fingerprint covers these,
-the counter value and stored match references and hashes. The report includes the pilot for
+the counter value, the opened matches with their revisions, and the category and time of all others. The report includes the pilot for
 technical analysis. Zero-time club rows appear separately in `lost_evidence.unrecorded_by_role` and
 never enter the reliability estimates.
 
