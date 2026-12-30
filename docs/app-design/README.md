@@ -109,7 +109,8 @@ When a status changes, update [status.js](mockup/status.js) and this section tog
 |---|---|---|
 | Name, appearances, recorded time, match log | Supported | The same limits as the match page. |
 | Share of appearances by broad role | Supported | Built with four areas. The concept draws exact positions, which wait for data. |
-| Exact position, shirt number, separate in-game name | Waits for data | Need a squad list kept by the owner. |
+| Shirt number | Supported | Built. The owner supplies it. |
+| Exact position, separate in-game name | Waits for data | Need a squad list kept by the owner. |
 | Season totals, rates, monthly trend, squad comparison | Waits for a decision | Player totals, [decision 3](../private-app.md#decisions-needed). Tackles and saves also wait for data. |
 | Tackles, tackle success and saves | Waits for data | As on the match page. |
 | Award history | Waits for a decision | [Scoring prerequisites](../judging-methodology.md#prerequisites-for-scoring) and a release. |
@@ -176,7 +177,7 @@ standings and the page that explains each statistic. Everything marked as waitin
 
 | Left blank or out | Because |
 |---|---|
-| Shirt numbers | EA does not supply them. The shirt shows a dashed blank. |
+| Shirt numbers | EA does not supply them. The owner sets known ones in a private setting. Other shirts show a dashed blank. |
 | Club crests, people in the club header, AI teammates, reports, line-ups, team comparison | See the tables above |
 | Player totals, leaderboards, comparison, awards | They wait for a decision |
 

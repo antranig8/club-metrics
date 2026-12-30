@@ -50,6 +50,7 @@ class Archive:
         self._withdrawn = settings.withdrawn
         self._unmatched: int | None = None
         self._squad_last = {same(n): i for i, n in enumerate(_listed(settings.app_squad_last))}
+        self._shirts = _shirt_numbers(settings.app_shirt_numbers)
 
     # --- Pages ---------------------------------------------------------------------------
 
@@ -183,6 +184,7 @@ class Archive:
             club = self._club(session)
             people = self._people(session, club)
             members = people.squad()
+            shirts = people.shirts(self._shirts)
             if not people.has_roster:
                 members = [
                     (p.name, p.id)
@@ -192,7 +194,10 @@ class Archive:
         place = self._squad_last
         members.sort(key=lambda m: (place.get(same(m[0]), -1), m[0].casefold(), m[0], m[1] or ""))
         return s.Squad(
-            members=[s.SquadMember(name=name, id=ea_id) for name, ea_id in members],
+            members=[
+                s.SquadMember(name=name, id=ea_id, shirt=shirts.get(ea_id))
+                for name, ea_id in members
+            ],
             some_placed_last=any(same(name) in place for name, _ in members),
         )
 
@@ -278,6 +283,7 @@ class Archive:
     def _player_summaries(
         self, session: Session, club: Club, people: People
     ) -> dict[str, s.PlayerSummary]:
+        shirts = people.shirts(self._shirts)
         rows = session.execute(
             select(
                 Player,
@@ -299,6 +305,7 @@ class Archive:
                 first=first,
                 last=last,
                 current_member=people.current_member(player.ea_player_id),
+                shirt=shirts.get(player.ea_player_id),
             )
             for player, count, first, last in rows
         }
@@ -498,6 +505,14 @@ def _category(gap: dict[str, Any]) -> str:
 
 def _listed(setting: str) -> list[str]:
     return [part.strip() for part in setting.split(",") if part.strip()]
+
+
+def _shirt_numbers(setting: str) -> dict[str, int]:
+    entries = [entry.rsplit(":", 1) for entry in _listed(setting)]
+    numbers = {same(who): int(number) for who, number in entries}
+    if len(numbers) != len(entries):
+        raise ValueError("APP_SHIRT_NUMBERS gives one person two numbers")
+    return numbers
 
 
 def _name(player: Player) -> str:

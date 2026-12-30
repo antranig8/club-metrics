@@ -7,7 +7,7 @@ who must not be shown, it is not shown.
 
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import dropwhile, groupby, pairwise
@@ -164,21 +164,24 @@ class People:
         return self._owners[name] == {ea_id} and self._still_theirs(name, ea_id)
 
     def _still_theirs(self, name: str, ea_id: str) -> bool:
-        """Whether no member list since their last match puts their name in doubt. It does if two
-        members share it, or if it leaves the list and returns. Who returned, or who of the two
-        stayed, is unknown until they play."""
+        """Whether this is their name and no member list since their last match puts it in doubt."""
         person = self._people[ea_id]
-        played = person.last_as.get(name)
-        if same(person.name or "") != name or played is None:
-            return False
+        is_current = same(person.name or "") == name and name in person.last_as
+        return is_current and not self._doubted(name, ea_id)
+
+    def _doubted(self, name: str, ea_id: str) -> bool:
+        """Whether two members shared this name, or it left the list and returned, since this person
+        last played under it. Who returned, or who of the two stayed, is unknown until they play."""
+        person = self._people[ea_id]
+        played = person.last_as.get(name, person.first_match)
         # A list seen on both sides of that match counts on both.
         before = [seen.used[name] for seen in self._lists if seen.first <= played]
         since = [seen.used[name] for seen in self._lists if seen.last > played]
         if max(before[-1:] + since, default=0) > 1:
-            return False
+            return True
         if not any(before):  # The list may take a while to show a name for the first time.
             since = list(dropwhile(lambda times: times == 0, since))
-        return not any(times == 0 and later for times, later in pairwise(since))
+        return any(times == 0 and later for times, later in pairwise(since))
 
     def squad(self) -> list[tuple[str, str | None]]:
         """The latest member list as (name, ID). An ID only where the name can mean nobody else."""
@@ -190,6 +193,26 @@ class People:
                 continue
             members.append((name, next((o for o in owners if self._means(key, o)), None)))
         return members
+
+    def shirts(self, numbers: Mapping[str, int]) -> dict[str, int]:
+        """Numbers by ID, given for an ID or a name. A name counts only while it can mean one
+        person, so whoever takes over a gamertag never takes over the number."""
+        used = Counter(same(name) for name in self._roster)
+        by_name: dict[str, set[int]] = defaultdict(set)
+        for name, number in numbers.items():
+            owners = self._owners.get(name, set())
+            if name in self._people or len(owners) != 1:
+                continue
+            if self._notice and self._notice.ambiguous(name):
+                continue
+            [ea_id] = owners
+            # After a rename the old name still belongs to them, unless someone on the list has it.
+            is_current = same(self._people[ea_id].name or "") == name
+            if used[name] <= (1 if is_current else 0) and not self._doubted(name, ea_id):
+                by_name[ea_id].add(number)
+        found = {ea_id: min(given) for ea_id, given in by_name.items() if len(given) == 1}
+        found |= {ea_id: numbers[ea_id] for ea_id in self._people.keys() & numbers.keys()}
+        return {ea_id: number for ea_id, number in found.items() if ea_id not in self.hidden}
 
     def _entered_told(self, ea_id: str, person: _Person) -> bool:
         """Whether someone who first played after the notice was on the list it went to. Only the

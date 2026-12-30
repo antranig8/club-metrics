@@ -188,7 +188,7 @@ function Plates({ of }: { of: Schema["Squad"] }) {
             // Two members can share a name, and neither then has an ID.
             <li key={p.id ?? `${p.name} ${place}`}>
               <a className="plate person" href={p.id === null ? undefined : `#/players/${encodeURIComponent(p.id)}`}>
-                <div className="cut"><Shirt name={p.name} /></div>
+                <div className="cut"><Shirt name={p.name} number={p.shirt} /></div>
                 <div className="fit"><div className="nm" style={css({ "--size": `${130 / p.name.length}cqw` })}>{p.name}</div></div>
               </a>
             </li>

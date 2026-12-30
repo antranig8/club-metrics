@@ -467,8 +467,8 @@ export function Players() {
             <div className="gilt big">The squad</div>
           </div>
           <p>
-            In alphabetical order. Shirt numbers are blank because EA does not supply them. Membership is a
-            name match only. Names can change or be shared.
+            In alphabetical order. EA does not supply shirt numbers, so a shirt stays blank until the squad
+            names one. Membership is a name match only. Names can change or be shared.
           </p>
         </div>
       </div>
@@ -483,7 +483,7 @@ export function Players() {
                   {found.map((p) => (
                     <li key={p.id}>
                       <a href={`#/players/${encodeURIComponent(p.id)}`}>
-                        <Shirt name={p.name} />
+                        <Shirt name={p.name} number={p.shirt} />
                         <div className="nm">{p.name}</div>
                         <div className="soft">{count(p.appearances, "stored appearance")}</div>
                         <div className="quiet small">
@@ -518,7 +518,7 @@ export function Player({ id, query }: { id: string; query: URLSearchParams }) {
           <>
             <section className="ident">
               <div className="wrap">
-                <Shirt name={player.name} />
+                <Shirt name={player.name} number={player.shirt} />
                 <div>
                   <a className="link" href="#/players">
                     All players

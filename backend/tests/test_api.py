@@ -23,6 +23,7 @@ from app.judging.statistics import DECLARED
 from conftest import ROOT, plain_url
 from factories import CLUB_ID, NO_FLAGS, OPPONENT_ID, match, player
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError
 
@@ -196,10 +197,10 @@ def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
     # Mia left. Bea and newcomer have no stored match, so there is no page to open.
     assert get(browse(), "/api/roster") == {
         "members": [
-            {"name": "adam", "id": "502"},
-            {"name": "Bea", "id": None},
-            {"name": "newcomer", "id": None},
-            {"name": "Zelda", "id": "501"},
+            {"name": "adam", "id": "502", "shirt": None},
+            {"name": "Bea", "id": None, "shirt": None},
+            {"name": "newcomer", "id": None, "shirt": None},
+            {"name": "Zelda", "id": "501", "shirt": None},
         ],
         "some_placed_last": False,
     }
@@ -208,6 +209,14 @@ def test_the_squad_is_eas_member_list_and_never_an_order_of_merit(
     )
     assert [p["name"] for p in placed["members"]] == ["newcomer", "Bea", "adam"]
     assert placed["some_placed_last"] is True
+    # A name on the list proves no identity, so a number waits for the first stored match.
+    numbered = browse(app_shirt_numbers="Adam: 9, newcomer:95")
+    shirts = {p["name"]: p["shirt"] for p in get(numbered, "/api/roster")["members"]}
+    assert shirts == {"adam": 9, "Bea": None, "newcomer": None, "Zelda": None}
+    assert get(numbered, "/api/players/502")["player"]["shirt"] == 9
+    for wrong in ("adam", "adam:0", "adam:100", "adam:9,", "9:adam"):
+        with pytest.raises(ValidationError):
+            browse(app_shirt_numbers=wrong)
     unseen = browse(app_hidden_players="newcomer")
     assert "newcomer" not in unseen.get("/api/roster").text
 
@@ -368,12 +377,135 @@ def test_a_name_that_could_be_two_people_links_to_neither(browse, archive, play)
     }  # fmt: skip
 
 
+def shirts(client):
+    return {p["id"]: p["shirt"] for p in get(client, "/api/players") if p["shirt"] is not None}
+
+
+def test_a_shirt_number_stays_with_the_person_and_never_with_a_reused_name(browse, archive, play):
+    by_name, by_id = browse(app_shirt_numbers="Adam:9"), browse(app_shirt_numbers="502:9")
+    play(members=["Zelda", "adam"])
+    assert shirts(by_name) == shirts(by_id) == {"502": 9}
+    # They change their name. The list still has the old one, so it may be someone else's by now.
+    play(match(4, players={"502": player("Fresh")}))
+    assert shirts(by_name) == {}
+    assert shirts(by_id) == {"502": 9}
+    assert [p["shirt"] for p in get(by_id, "/api/roster")["members"]] == [None, None]
+    play(members=["Zelda", "Fresh"])
+    assert shirts(by_name) == shirts(by_id) == {"502": 9}
+    # Someone else takes the old name, first on the list and then in a match.
+    play(members=["Zelda", "Fresh", "adam"])
+    assert shirts(by_name) == {}
+    play(match(5, players={"888": player("adam")}))
+    for client, expected in ((by_name, {}), (by_id, {"502": 9})):
+        assert shirts(client) == expected
+        squad = {p["name"]: p["shirt"] for p in get(client, "/api/roster")["members"]}
+        assert squad == {"adam": None, "Fresh": expected.get("502"), "Zelda": None}
+
+
+@pytest.mark.parametrize("between", [["Zelda"], ["Zelda", "adam", "ADAM"]])
+def test_a_returning_name_has_no_number_until_its_player_plays(
+    browse, archive, play, clock, between
+):
+    play(members=["Zelda", "adam"])
+    by_name = {"app_shirt_numbers": "adam:9, Zelda:1"}
+    told, private = browse(app_informed_at=clock.now, **by_name), browse(**by_name)
+    by_id = browse(app_informed_at=clock.now, app_shirt_numbers="502:9, 501:1")
+    everyone = {"501": 1, "502": 9}
+    assert shirts(told) == shirts(private) == shirts(by_id) == everyone
+    play(members=between)
+    play(members=["Zelda", "adam"])
+    again = browse(app_informed_at=clock.now, **by_name)
+    for client in (told, private, again):
+        assert shirts(client) == {"501": 1}
+        assert get(client, "/api/players/502")["player"]["shirt"] is None
+    # Given to the ID it stays with their earlier matches, and does not reach the squad.
+    assert shirts(by_id) == everyone
+    for client in (told, private, again, by_id):
+        squad = {p["name"]: p["shirt"] for p in get(client, "/api/roster")["members"]}
+        assert squad == ({"Zelda": 1} if client in (told, by_id) else {"adam": None, "Zelda": 1})
+    play(later(5, clock, {"502": player("adam")}), members=["Zelda", "adam"])
+    assert shirts(private) == shirts(again) == everyone
+
+
+@pytest.mark.parametrize("change", ["nothing", "totals", "teammate"])
+def test_a_name_still_missing_after_its_player_played_returns_without_a_number(
+    browse, archive, play, clock, ea, change
+):
+    play(members=["Zelda", "adam"])
+    by_name = browse(app_informed_at=clock.now, app_shirt_numbers="adam:9, Zelda:1")
+    by_id = browse(app_informed_at=clock.now, app_shirt_numbers="502:9, 501:1")
+    play(members=["Zelda"])
+    see_again(ea, play, change, later(5, clock, {"502": player("adam")}))
+    # Nobody else has had the name so far.
+    assert shirts(by_name) == shirts(by_id) == {"501": 1, "502": 9}
+    play(members=["Zelda", "adam"])
+    renewed = browse(app_informed_at=clock.now, app_shirt_numbers="adam:9, Zelda:1")
+    assert shirts(by_name) == shirts(renewed) == {"501": 1}
+    assert shirts(by_id) == {"501": 1, "502": 9}
+    squad = {p["name"]: p["shirt"] for p in get(by_id, "/api/roster")["members"]}
+    assert squad == {"Zelda": 1}
+    play(later(6, clock, {"502": player("adam")}))
+    for client in (by_name, by_id, renewed):
+        assert shirts(client) == {"501": 1, "502": 9}
+        squad = {p["name"]: p["shirt"] for p in get(client, "/api/roster")["members"]}
+        assert squad == {"adam": 9, "Zelda": 1}
+
+
+def test_a_number_given_to_an_old_name_survives_only_while_nobody_else_had_it(
+    browse, archive, play, clock
+):
+    client = browse(app_shirt_numbers="adam:9")
+    play(members=["Zelda", "adam"])
+    play(later(5, clock, {"502": player("Fresh")}), members=["Zelda", "Fresh"])
+    assert shirts(client) == {"502": 9}
+    # Someone had the old name for one list. Nobody can say whom the number was meant for.
+    play(members=["Zelda", "Fresh", "adam"])
+    play(members=["Zelda", "Fresh"])
+    assert shirts(client) == {}
+
+
+def test_a_shared_name_a_withdrawal_and_a_contradiction_give_no_number(browse, archive, play):
+    play(match(4, players={"888": player("ADAM")}), members=["adam", "Zelda", "Mia", "mia"])
+    assert shirts(browse(app_shirt_numbers="adam:9, Mia:7, Zelda:1")) == {"501": 1}
+    # An ID settles it.
+    assert shirts(browse(app_shirt_numbers="adam:9, 888:5, Zelda:1, 501:4")) == {"501": 4, "888": 5}
+    hidden = browse(app_shirt_numbers="501:1, 502:9", app_hidden_players="502")
+    assert shirts(hidden) == {"501": 1}
+    for twice in ("Zelda:1, zelda:2", "501:1,501:1"):
+        with pytest.raises(ValueError, match="two numbers") as error:
+            browse(app_shirt_numbers=twice)
+        assert "elda" not in str(error.value)
+
+
+def test_a_number_given_to_a_name_waits_until_the_name_means_one_person(
+    browse, archive, play, clock
+):
+    numbers = "adam:9, Quill:7, 501:1"
+    play(members=["Zelda", "adam", "Quill"])
+    client = browse(app_informed_at=clock.now, app_shirt_numbers=numbers)
+    assert shirts(client) == {"501": 1, "502": 9}
+    # A newcomer takes a told name that has a number. Neither the number nor they appear.
+    play(later(5, clock, {"777": player("Guest")}))
+    play(later(6, clock, {"777": player("Quill")}))
+    assert_unseen(client, "777", "Quill")
+    assert shirts(client) == {"501": 1, "502": 9}
+    # Two members were called adam for a while. The number may have been meant for either.
+    play(members=["Zelda", "adam", "ADAM"])
+    play(members=["Zelda", "adam"])
+    assert shirts(client) == {"501": 1}
+    # Telling everyone shows the newcomer. Which adam stayed is known once they play.
+    told = browse(app_informed_at=clock.now, app_shirt_numbers=numbers)
+    assert shirts(told) == {"501": 1, "777": 7}
+    play(later(7, clock, {"502": player("adam")}))
+    assert shirts(told) == {"501": 1, "502": 9, "777": 7}
+
+
 def test_an_outdated_list_does_not_link_an_abandoned_name(browse, archive, play):
     play(members=["Zelda", "adam"])
     play(match(4, players={"502": player("Fresh")}))
     assert get(browse(), "/api/roster")["members"] == [
-        {"name": "adam", "id": None},
-        {"name": "Zelda", "id": "501"},
+        {"name": "adam", "id": None, "shirt": None},
+        {"name": "Zelda", "id": "501", "shirt": None},
     ]
 
 
