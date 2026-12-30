@@ -652,6 +652,38 @@ def test_a_name_two_players_had_in_one_match_waits_for_both(browse, archive, pla
     assert linked(client) == {left: {"Fresh": "502", "Nova": "777"}[left], "Zelda": "501"}
 
 
+@pytest.mark.parametrize("renamed, silent", [("502", "777"), ("777", "502")])
+def test_a_tied_name_is_withheld_though_one_holder_never_played_again(
+    browse, archive, play, clock, renamed, silent
+):
+    both = {"502": player("adam"), "777": player("ADAM")}
+    play(later(5, clock, both), members=["Zelda", "adam"])
+    client = browse(app_informed_at=clock.now)
+    assert linked(client) == {"adam": None, "Zelda": "501"}
+    # The other one's current name is still adam. That does not say whom the list means.
+    play(later(6, clock, {renamed: player("Fresh")}), members=["Zelda", "ADAM", "Fresh"])
+    assert linked(client) == {"Fresh": renamed, "Zelda": "501"}
+    play(members=["Zelda", "ADAM"])
+    assert linked(client) == {"Zelda": "501"}
+    assert membership(client, silent) is None
+    # Telling whoever is listed now settles it, and so does a match under the name.
+    assert linked(browse(app_informed_at=clock.now)) == {"ADAM": None, "Zelda": "501"}
+    play(later(7, clock, {silent: player("adam")}))
+    assert linked(client) == {"ADAM": None, "Zelda": "501"}
+
+
+def test_the_only_last_player_of_a_name_keeps_it_when_an_earlier_one_is_renamed(
+    browse, archive, play, clock
+):
+    play(later(5, clock, {"502": player("adam")}), members=["Zelda", "adam"])
+    play(later(6, clock, {"777": player("ADAM")}))
+    client = browse(app_informed_at=clock.now)
+    play(later(7, clock, {"502": player("Fresh")}), members=["Zelda", "adam", "Fresh"])
+    assert linked(client) == {"adam": None, "Fresh": "502", "Zelda": "501"}
+    play(members=["Zelda", "adam"])
+    assert linked(client) == {"adam": None, "Zelda": "501"}
+
+
 def test_a_later_player_of_a_name_is_not_mistaken_for_the_one_before(browse, archive, play, clock):
     play(later(5, clock, {"502": player("Fresh")}), members=["Zelda", "adam"])
     play(later(6, clock, {"888": player("adam")}), members=["Zelda", "Fresh", "adam"])

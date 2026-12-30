@@ -229,13 +229,14 @@ class People:
             return True
         if self._notice.ambiguous(key):
             return False
-        if any(self._still_theirs(key, ea_id) for ea_id in owners):
-            return True
-        # Nobody is known to be meant, so the name itself must have been told. Once whoever had it
-        # last was listed next to it under a later name, it is somebody else's.
+        # Once whoever had it last was listed next to it under a later name, it is somebody else's.
+        # That also holds if another one had it in the same match and has not played since.
         holders = self._last_holders(key, owners)
         if any(self._notice.apart(key, person.names_since(key)) for person in holders):
             return False
+        if any(self._still_theirs(key, ea_id) for ea_id in owners):
+            return True
+        # Nobody is known to be meant, so the name itself must have been told.
         return self._notice.covers(key)
 
     def _last_holders(self, name: str, owners: set[str]) -> list[_Person]:
