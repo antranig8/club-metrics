@@ -147,6 +147,8 @@ results. 5. Defer if the outcome is still unresolved.
 
 ## Owner decisions still open
 
+A [draft of scoring rules](scoring-rules-draft.md) proposes an answer to several of these. It is not approved.
+
 | Decision | Why it matters | Proposed |
 |---|---|---|
 | **Can a thin record block an award?** | Decision 1 forbids passing over someone with higher merit, and decision 15 forbids a thin record from winning. Together they defer whenever a guest shines. In [simulations](phase-3c.md#thin-records) one single-match guest halves the confirmed months, and three leave almost none. | Keep the strict reading. Ignoring guests would pass over someone who played better in 16–37% of the awards. If it proves impractical, name the contenders before a window opens. |

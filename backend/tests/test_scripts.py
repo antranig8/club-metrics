@@ -334,3 +334,10 @@ def test_a_rating_the_collector_refused_cannot_break_the_report(collector, engin
     collector.run()
     found = evidence.report(engine, settings)["reliability"]["ea_rating"]["all_readable_rows"]
     assert (found["readable_rows"], found["invalid"]) == (2, 2)
+
+
+def test_the_draft_scoring_rules_favor_no_role_by_construction():
+    draft = load("scoring_draft")
+    assert {sum(shares) for shares in draft.SHARES.values()} == {100}
+    found = draft.try_out(4, equal=True, runs=2)
+    assert sum(share for name, share in found.items() if name.endswith("shown first")) == 100
